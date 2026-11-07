@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SCHEMAS_FILE, schemasJson } from "@/scripts/mcp/schemas";
 import { PRIOS, STATUSES, TYPES } from "@/lib/trips/model";
-import { COLLECTIONS, dayIn, FIELD_HINTS, handleRpc, memoryRows, TRIP_CARD_PRIOS, TRIP_CARD_STATUSES, TRIP_CARD_TYPES, type Ctx, type Item } from "@/supabase/functions/_shared/backlog-tools";
+import { COLLECTIONS as CONFIGS } from "@/config/collections";
+import { COLLECTIONS, DERIVE, dayIn, FIELD_HINTS, handleRpc, memoryRows, TRIP_CARD_PRIOS, TRIP_CARD_STATUSES, TRIP_CARD_TYPES, type Ctx, type Item } from "@/supabase/functions/_shared/backlog-tools";
 
 const ctxWith = (initial: Record<string, Item[]> = {}) => {
   const rows = memoryRows(initial);
@@ -38,6 +39,18 @@ describe("MCP field descriptions", () => {
     expect(patch.required).toBeUndefined();
     const add = tools.find((t) => t.name === "add_movies")!.inputSchema.properties.items as unknown as { items: { properties: Record<string, { description: string }> } };
     expect(add.items.properties.runtime.description).toMatch(/minutes/);
+  });
+});
+
+describe("MCP derive", () => {
+  it("fills in older rows like config/collections", () => {
+    const samples = [
+      { id: "1", platform: "Pirated", source: "" }, { id: "2", platform: "GamePass" }, { id: "3", platform: "Steam", owned: true },
+      { id: "4", platform: "Steam", price: 10 }, { id: "5", platform: "Steam" }, { id: "6", platform: "Pirated", source: "Gift" },
+    ];
+    for (const [key, c] of Object.entries(CONFIGS)) {
+      for (const g of samples) expect([key, DERIVE[key]?.(g) ?? g]).toEqual([key, c.derive?.(g) ?? g]);
+    }
   });
 });
 
@@ -208,6 +221,24 @@ describe("MCP tools", () => {
     expect(rows.data.trip_cards.get(added[0].id)).toMatchObject({ status: "booked", day: 2, trip: "t1" });
     expect((await call(ctx, "add_trip_cards", { trip: "t1", cards: [{ title: "X", type: "bar" }] })).text).toMatch(/type must be one of/);
     expect((await call(ctx, "add_trip_cards", { trip: "nope", cards: [{ title: "X" }] })).text).toMatch(/No trip/);
+  });
+
+  it("reads older games as the page does, and edits them", async () => {
+    const { rows, ctx } = ctxWith({
+      games: [
+        { id: "rdr", title: "Red Dead Redemption 2", platform: "Pirated", source: "", tags: [] },
+        { id: "gris", title: "Gris", platform: "GamePass", tags: [] },
+        { id: "old", title: "Old", platform: "Origin", tags: [] },
+      ],
+    });
+    expect((await call(ctx, "update_games", { id: "rdr", patch: { tags: ["western"] } })).isError).toBe(false);
+    expect(rows.data.games.get("rdr")).toMatchObject({ source: "Pirated", platform: "", tags: ["western"] });
+    const gris = (await call(ctx, "list_items", { collection: "games", query: "gris" })).json().items[0];
+    expect(gris).toMatchObject({ source: "Game Pass", platform: "" });
+    // An unknown older value doesn't block an edit of another field, but can't be set anew.
+    expect((await call(ctx, "update_games", { id: "old", patch: { score: 7 } })).isError).toBe(false);
+    expect(rows.data.games.get("old")).toMatchObject({ platform: "Origin", score: 7 });
+    expect((await call(ctx, "update_games", { id: "old", patch: { platform: "Origin" } })).text).toMatch(/must be one of/);
   });
 
   it("deletes only with confirm: true", async () => {

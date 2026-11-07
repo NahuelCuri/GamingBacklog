@@ -35,6 +35,22 @@ export interface CollectionSchema {
 
 export const COLLECTIONS = collections as CollectionSchema[];
 
+/**
+ * What the page fills in when it reads older rows (the collection config's `derive`), so tools see
+ * and save items as the page does. Games: "how I got it" used to be the Pirated / GamePass platforms.
+ * tests/mcp.test.ts checks these against config/collections.
+ */
+export const DERIVE: Record<string, (g: Item) => Item> = {
+  games: (g) => {
+    if (g.source) return g;
+    if (g.platform === "Pirated") return { ...g, source: "Pirated", platform: "" };
+    if (g.platform === "GamePass") return { ...g, source: "Game Pass", platform: "" };
+    if (g.owned || Number(g.price) > 0) return { ...g, source: "Bought" };
+    return g;
+  },
+};
+const derived = (c: string, items: Item[]) => (DERIVE[c] ? items.map(DERIVE[c]) : items);
+
 const schemaOf = (key: unknown): CollectionSchema => {
   const s = COLLECTIONS.find((c) => c.key === key);
   if (!s) throw new Error(`Unknown collection "${key}". One of: ${COLLECTIONS.map((c) => c.key).join(", ")}`);
@@ -73,12 +89,12 @@ export function supabaseRows(sb: Sb, uid: string): Rows {
       let q = sb.from(c).select("data");
       if (range?.from) q = q.gte(`data->>${range.field}`, range.from);
       if (range?.to) q = q.lte(`data->>${range.field}`, range.to);
-      return unwrap(await q);
+      return derived(c, unwrap(await q));
     },
     async get(c, id) {
       let q = sb.from(c).select("data").eq("id", id);
       if (!shared(c)) q = q.eq("user_id", uid);
-      return unwrap(await q)[0] ?? null;
+      return derived(c, unwrap(await q))[0] ?? null;
     },
     async put(c, items) {
       if (!items.length) return;
@@ -106,14 +122,15 @@ export function memoryRows(initial: Record<string, Item[]> = {}): Rows & { data:
   return {
     data,
     async list(c, range) {
-      return [...t(c).values()].filter((g) => {
+      return derived(c, [...t(c).values()]).filter((g) => {
         if (!range) return true;
         const v = String(g[range.field] ?? "");
         return (!range.from || v >= range.from) && (!range.to || v <= range.to);
       });
     },
     async get(c, id) {
-      return t(c).get(id) ?? null;
+      const g = t(c).get(id);
+      return g ? derived(c, [g])[0] : null;
     },
     async put(c, items) {
       items.forEach((g) => t(c).set(g.id, g));
@@ -161,7 +178,8 @@ function checkKeys(s: CollectionSchema, patch: Record<string, unknown>) {
 }
 
 /** Coerces and checks fields the way the add form stores them (itemFromDraft), or throws a readable error. */
-export function normalize(s: CollectionSchema, input: Record<string, unknown>): Record<string, unknown> {
+/** `checked` limits the choice/date checks to those fields (an edit only answers for what it changes). */
+export function normalize(s: CollectionSchema, input: Record<string, unknown>, checked?: string[]): Record<string, unknown> {
   const out: Record<string, unknown> = { ...input };
   for (const f of s.fields) {
     const k = f.key, v = input[k];
@@ -182,9 +200,10 @@ export function normalize(s: CollectionSchema, input: Record<string, unknown>): 
     } else if (s.yearFields.includes(k)) out[k] = v === "" || v == null ? null : String(v);
     else {
       const t = typeof v === "string" ? v.trim() : v == null ? "" : String(v);
-      if (f.kind === "status" && !s.statuses.includes(t)) throw new Error(`${where} must be one of ${s.statuses.join(", ")}`);
-      if (f.kind === "enum" && t && f.options && !f.options.includes(t)) throw new Error(`${where} must be one of ${f.options.join(", ")} (or empty)`);
-      if (f.kind === "date" && t && !DAY.test(t)) throw new Error(`${where} must be YYYY-MM-DD (got ${JSON.stringify(v)})`);
+      const check = !checked || checked.includes(k);
+      if (check && f.kind === "status" && !s.statuses.includes(t)) throw new Error(`${where} must be one of ${s.statuses.join(", ")}`);
+      if (check && f.kind === "enum" && t && f.options && !f.options.includes(t)) throw new Error(`${where} must be one of ${f.options.join(", ")} (or empty)`);
+      if (check && f.kind === "date" && t && !DAY.test(t)) throw new Error(`${where} must be YYYY-MM-DD (got ${JSON.stringify(v)})`);
       out[k] = t;
     }
   }
@@ -771,7 +790,7 @@ export const TOOLS: Record<string, Tool> = {
           checkKeys(s, patch);
           const cur = await ctx.rows.get(s.key, String(a.id));
           if (!cur) throw new Error(`No ${s.noun} with id ${a.id} in ${s.key}`);
-          const next = { ...normalize(s, { ...cur, ...patch }), id: cur.id } as Item;
+          const next = { ...normalize(s, { ...cur, ...patch }, Object.keys(patch)), id: cur.id } as Item;
           await ctx.rows.put(s.key, [next]);
           return { updated: next };
         },
