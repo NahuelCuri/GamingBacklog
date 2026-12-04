@@ -40,7 +40,7 @@ const ENTER_STEPS = 12;
 const MAX_FLASH = 3;
 
 export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, onTag, onMore }: Props) {
-  const { cfg, isMobile, money, openEdit, openShare } = useCollectionCtx();
+  const { cfg, isMobile, money, openEdit, openShare, editingId, setDockSlot } = useCollectionCtx();
   const { visible, gridCols } = tableGrid(cfg, isMobile);
   const body = useRef<HTMLDivElement>(null);
   const rowEls = useRef(new Map<string, HTMLDivElement>());
@@ -151,9 +151,12 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
         <div />
       </div>
 
-      <div ref={body}>
+      <div ref={body} className="relative">
+        {/* The docked form's lane, as tall as the rows; the form sticks inside it as you scroll. */}
+        {setDockSlot && <div ref={setDockSlot} className="absolute inset-y-0 left-[calc(100%+var(--dock-gap))] w-(--dock-w)" />}
         {view.rows.map((g) => {
           const open = expandedId === g.id;
+          const editing = editingId === g.id;
           const built = open || opened.current.has(g.id);
           const review = reviewOf(cfg, g);
           const corner = cornerLink(cfg, g);
@@ -165,7 +168,11 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
                 if (el) rowEls.current.set(g.id, el);
                 else rowEls.current.delete(g.id);
               }}
-              className={"relative isolate mb-[2px] overflow-hidden rounded-[9px] transition-colors duration-200 " + (open ? "bg-wa" : "")}
+              aria-current={editing || undefined}
+              className={
+                "relative isolate mb-[2px] overflow-hidden rounded-[9px] transition-[background-color,box-shadow] duration-200 " +
+                (editing ? "bg-accent/10 shadow-[inset_3px_0_0_var(--accent)]" : open ? "bg-wa" : "")
+              }
             >
               <span data-flash aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-accent/10 opacity-0" />
               {/* The whole row opens on a click; for the keyboard and screen readers the title is

@@ -2,7 +2,7 @@
 
 // Add / edit form, generated from cfg.modal.groups. Conditional groups slide
 // open and closed; hiding a group blanks its fields.
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { CaretRightIcon, CloseIcon } from "@/components/icons";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { accentButton, closeButton, dangerButton, neutralButton, toggleChip } from "@/components/ui/Pills";
@@ -20,6 +20,8 @@ export interface ModalState {
   draft: Draft;
   lookup?: "loading" | "done" | "error";
   lookupMsg?: string;
+  /** The draft as opened (JSON), to tell whether it has unsaved edits. */
+  base?: string;
 }
 
 const label = "mb-[7px] text-[11px] font-semibold tracking-[.06em] text-muted uppercase";
@@ -31,14 +33,48 @@ export function ItemModal({
   modal,
   setModal,
   onClose,
+  docked = false,
+  pending = null,
 }: {
   modal: ModalState;
   setModal: Dispatch<SetStateAction<ModalState | null>>;
   onClose(): void;
+  /** Wide screens: a panel beside the table instead of a dialog over it. */
+  docked?: boolean;
+  /** Another row was picked while this draft has unsaved edits. `title` is null for a new one. */
+  pending?: { title: string | null; go(): void; stay(): void } | null;
 }) {
   const { cfg, items, actions, isMobile, openShare, removeItem } = useCollectionCtx();
   const dialog = useRef<HTMLDivElement>(null);
-  useDialog(dialog, onClose);
+  useDialog(dialog, onClose, true, !docked);
+
+  // Docked: from the first row (or just under the sticky header once scrolled) down to
+  // the last row on screen, so Save is always in view.
+  useEffect(() => {
+    const el = dialog.current;
+    const lane = el?.parentElement;
+    if (!docked || !el || !lane) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      const top = (document.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 12;
+      const r = lane.getBoundingClientRect();
+      el.style.top = top + "px";
+      el.style.height = Math.max(240, Math.min(r.bottom, innerHeight - 12) - Math.max(r.top, top)) + "px";
+    };
+    const queue = () => (frame ||= requestAnimationFrame(fit));
+    fit();
+    const ro = new ResizeObserver(queue);
+    ro.observe(lane);
+    addEventListener("scroll", queue, { passive: true });
+    addEventListener("resize", queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      removeEventListener("scroll", queue);
+      removeEventListener("resize", queue);
+    };
+  }, [docked]);
 
   const { draft } = modal;
   const titleKey = cfg.modal.titleField;
@@ -62,6 +98,11 @@ export function ItemModal({
     if (!valid || !actions) return;
     actions.save(itemFromDraft(cfg, draft));
     onClose();
+  };
+  const saveAndGo = () => {
+    if (!valid || !actions || !pending) return;
+    actions.save(itemFromDraft(cfg, draft));
+    pending.go();
   };
   // One click: the page offers Undo.
   const del = () => {
@@ -325,7 +366,20 @@ export function ItemModal({
   const cols = (n: number, fields: ModalField[]) =>
     isMobile && !fields.every((f) => f.kind === "number") ? "1fr" : n === 3 ? "1fr 1fr 1fr" : n === 2 ? "1fr 1fr" : "1fr";
 
-  return (
+  const shell = (children: ReactNode) =>
+    docked ? (
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="false"
+        aria-label={title}
+        tabIndex={-1}
+        className="g-scroll sticky z-[1] flex flex-col overflow-y-auto overscroll-contain rounded-2xl border border-wg bg-card outline-none"
+        style={{ boxShadow: "var(--shadow-pop)", animation: "gdock .32s var(--ease-out)" }}
+      >
+        {children}
+      </div>
+    ) : (
     <div
       onClick={onClose}
       className="g-scroll fixed inset-0 z-(--z-overlay) flex items-start justify-center overflow-auto overscroll-contain px-5 py-12 backdrop-blur-[3px] max-[720px]:px-3 max-[720px]:pt-4"
@@ -341,13 +395,39 @@ export function ItemModal({
         className="w-[560px] max-w-full rounded-2xl border border-wg bg-card outline-none"
         style={{ boxShadow: "var(--shadow-pop)", animation: "gpop .2s ease" }}
       >
+        {children}
+      </div>
+    </div>
+    );
+
+  return shell(
+    <>
         <div className="flex items-center justify-between border-b border-wd px-6 py-5">
           <span className="text-base font-bold">{title}</span>
           <button type="button" onClick={onClose} aria-label="Close dialog" className={closeButton + " -mr-2"}>
             <CloseIcon size={15} />
           </button>
         </div>
-        <div className="flex flex-col gap-[17px] px-6 py-[22px]">
+        {pending && (
+          <div role="alert" className="flex flex-col gap-3 border-b border-wd bg-accent/8 px-6 py-4">
+            <div className="text-[13px] leading-[1.5] text-text2">
+              Unsaved changes to <span className="font-semibold text-text">{String(draft[titleKey] || "this " + cfg.noun)}</span>. Open{" "}
+              {pending.title ? <span className="font-semibold text-text">{pending.title}</span> : "a new " + cfg.noun} anyway?
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={saveAndGo} aria-disabled={!valid} className={accentButton + " px-3.5 py-[7px] text-[12.5px] font-bold"}>
+                Save and open
+              </button>
+              <button type="button" onClick={pending.go} className={neutralButton + " px-3.5 py-[7px] text-[12.5px]"}>
+                Discard changes
+              </button>
+              <button type="button" onClick={pending.stay} className={neutralButton + " px-3.5 py-[7px] text-[12.5px]"}>
+                Keep editing
+              </button>
+            </div>
+          </div>
+        )}
+        <div className={"flex flex-col gap-[17px] px-6 py-[22px]" + (docked ? " flex-1" : "")}>
           {cfg.modal.groups.map((gr, i) => {
             if (gr.more) return null;
             const shown = groupVisible(gr, draft);
@@ -441,8 +521,7 @@ export function ItemModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </>,
   );
 }
 

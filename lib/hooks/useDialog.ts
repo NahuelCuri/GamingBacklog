@@ -8,7 +8,7 @@ const FOCUSABLE = 'a[href],button,input,select,textarea,[tabindex]:not([tabindex
  * Modal dialog behaviour: Escape closes, Tab stays inside, the first field (or
  * the panel) gets focus, page scroll is locked, and focus returns on close.
  */
-export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => void, focusFirstField = true) {
+export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => void, focusFirstField = true, modal = true) {
   // Latest onClose without re-running the effect (which would steal focus again).
   const close = useRef(onClose);
   useEffect(() => {
@@ -18,7 +18,8 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    // A docked panel sits beside the page: the page keeps scrolling and Tab can leave it.
+    if (modal) document.body.style.overflow = "hidden";
 
     const t = window.setTimeout(() => {
       const root = ref.current;
@@ -38,7 +39,7 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
         close.current();
         return;
       }
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || !modal) return;
       const root = ref.current;
       if (!root) return;
       const f = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
@@ -58,8 +59,8 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
     return () => {
       window.clearTimeout(t);
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
+      if (modal) document.body.style.overflow = prevOverflow;
       prevFocus?.focus?.();
     };
-  }, [ref, focusFirstField]);
+  }, [ref, focusFirstField, modal]);
 }
