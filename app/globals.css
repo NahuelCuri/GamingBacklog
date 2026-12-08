@@ -161,8 +161,8 @@
   /* Where the Trip Planner leaves its phone layout (TRIPS_MOBILE_QUERY). */
   --breakpoint-tp: 760px;
 
-  --font-sans: var(--font-hanken), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-sans: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
   /* Legacy used the browser's `normal` line height everywhere; keep named text
      sizes from imposing Tailwind's taller defaults. */
