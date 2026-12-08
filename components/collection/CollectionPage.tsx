@@ -42,13 +42,12 @@ export function CollectionPage({ collection }: { collection: CollectionKey }) {
   useCollectionTheme(collection);
   return (
     <AuthGate>
-      {/* Prototype: the docked form is on in local development only, never in the built site. */}
-      <CollectionBody collection={collection} dockPreview={process.env.NODE_ENV === "development"} />
+      <CollectionBody collection={collection} />
     </AuthGate>
   );
 }
 
-// Docked form (prototype): the panel rides beside the table's rows, DOCK_GAP to the
+// Docked form: on wide screens the add/edit panel rides beside the table's rows, DOCK_GAP to the
 // right of them. DOCK_MIN is the narrowest window where the table and panel both fit.
 const DOCK_W = 520;
 const DOCK_GAP = 24;
@@ -63,13 +62,10 @@ export function CollectionBody({
   collection,
   store,
   goalStore,
-  dockPreview = false,
 }: {
   collection: CollectionKey;
   store?: CollectionStore | null;
   goalStore?: GoalStore | null;
-  /** Prototype: on wide screens the add/edit form docks beside the table (dev preview, ?dock). */
-  dockPreview?: boolean;
 }) {
   const cfg = COLLECTIONS[collection];
   const userStore = useStore(collection);
@@ -134,7 +130,7 @@ export function CollectionBody({
 
   // Ledgers show one month at a time; kept here so adding from the header lands in it too.
   const [month, setMonth] = useState(currentMonthKey);
-  const dockable = dockPreview && wide;
+  const dockable = wide;
   // The table offers a slot beside its rows; views without one keep the dialog.
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
   const docked = dockable && !!modal && !!dockSlot;
@@ -189,11 +185,12 @@ export function CollectionBody({
     () => ({
       collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem,
       editingId,
+      dockOpen: docked,
       setDockSlot: dockable ? setDockSlot : undefined,
       openShare: setShareItem,
       openStatsImage: () => setStatsImage(true),
     }),
-    [collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem, editingId, dockable],
+    [collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem, editingId, docked, dockable],
   );
 
   return (

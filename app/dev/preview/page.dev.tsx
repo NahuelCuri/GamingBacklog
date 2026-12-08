@@ -2,7 +2,7 @@
 
 // Development-only: a collection UI running on its starter seed in memory,
 // without signing in or touching Supabase. /dev/preview/?c=books
-// (?dock docks the add/edit form beside the table on wide screens; ?c=trips shows the Trip Planner on its example trip; ?c=home the library
+// (?c=trips shows the Trip Planner on its example trip; ?c=home the library
 // picker with sample numbers.)
 import { useEffect, useState } from "react";
 import { CollectionBody } from "@/components/collection/CollectionPage";
@@ -70,6 +70,5 @@ function Preview({ collection }: { collection: CollectionKey }) {
       .then((r) => r.json())
       .then((items) => setStore(memoryStore(items)));
   }, [collection]);
-  const [dock] = useState(() => new URLSearchParams(location.search).has("dock"));
-  return store ? <CollectionBody collection={collection} store={store} goalStore={goalStore} dockPreview={dock} /> : null;
+  return store ? <CollectionBody collection={collection} store={store} goalStore={goalStore} /> : null;
 }

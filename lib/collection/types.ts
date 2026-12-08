@@ -101,12 +101,16 @@ export interface ModalField {
   lookup?: LookupConfig;
   /** Warns when this number and `vs` are `times` apart or more, either way (a likely typo). */
   warnRatio?: { vs: string; times: number; vsLabel: string };
+  /** Docked form (wide screens): moves beside the status buttons, in a narrow column. For a short number (score). */
+  dockBeside?: boolean;
 }
 
 export interface ModalGroup {
   cols: 1 | 2 | 3;
   /** Folded under "More details": what's not needed to add one. */
   more?: boolean;
+  /** Docked form (wide screens): shown above "More details" even though `more` is set. */
+  pinDocked?: boolean;
   showWhen?: Cond;
   fields: ModalField[];
 }

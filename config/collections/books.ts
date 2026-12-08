@@ -183,7 +183,7 @@ export const books: CollectionConfig = {
       {
         cols: 2,
         fields: [
-          { key: "score", label: "Rating /10", kind: "number", min: 0, max: 10, step: 0.5 },
+          { key: "score", label: "Rating /10", kind: "number", min: 0, max: 10, step: 0.5, dockBeside: true },
           { key: "language", label: "Language", kind: "text", placeholder: "e.g. English" },
         ],
       },

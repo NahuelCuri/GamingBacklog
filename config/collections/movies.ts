@@ -241,7 +241,7 @@ export const movies: CollectionConfig = {
         cols: 2,
         fields: [
           { key: "year", label: "Release year", kind: "number", min: 1900, max: 2035 },
-          { key: "rating", label: "My rating /10", kind: "number", min: 0, max: 10, step: 0.5 },
+          { key: "rating", label: "My rating /10", kind: "number", min: 0, max: 10, step: 0.5, dockBeside: true },
         ],
       },
       {

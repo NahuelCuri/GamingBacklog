@@ -40,7 +40,9 @@ const ENTER_STEPS = 12;
 const MAX_FLASH = 3;
 
 export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, onTag, onMore }: Props) {
-  const { cfg, isMobile, money, openEdit, openShare, editingId, setDockSlot } = useCollectionCtx();
+  const { cfg, isMobile, money, openEdit, openShare, editingId, dockOpen, setDockSlot } = useCollectionCtx();
+  // With the form docked, a row click loads that row in it instead of expanding the row.
+  const pick = (g: Item) => (dockOpen ? openEdit(g) : onToggle(g.id));
   const { visible, gridCols } = tableGrid(cfg, isMobile);
   const body = useRef<HTMLDivElement>(null);
   const rowEls = useRef(new Map<string, HTMLDivElement>());
@@ -120,7 +122,9 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
   };
 
   return (
-    <div>
+    <div className="relative">
+      {/* The docked form's lane: from the column heads to the last row; the form sticks inside it as you scroll. */}
+      {setDockSlot && <div ref={setDockSlot} className="absolute inset-y-0 left-[calc(100%+var(--dock-gap))] w-(--dock-w)" />}
       <div
         className="grid px-3 pb-[9px] text-[11px] font-semibold tracking-[.08em] text-dim uppercase"
         style={{ gridTemplateColumns: gridCols }}
@@ -151,9 +155,7 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
         <div />
       </div>
 
-      <div ref={body} className="relative">
-        {/* The docked form's lane, as tall as the rows; the form sticks inside it as you scroll. */}
-        {setDockSlot && <div ref={setDockSlot} className="absolute inset-y-0 left-[calc(100%+var(--dock-gap))] w-(--dock-w)" />}
+      <div ref={body}>
         {view.rows.map((g) => {
           const open = expandedId === g.id;
           const editing = editingId === g.id;
@@ -179,7 +181,7 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
                   the button, so the tag buttons beside it aren't nested inside another control. */}
               <div
                 onClick={(e) => {
-                  if (!(e.target as HTMLElement).closest("button, a")) onToggle(g.id);
+                  if (!(e.target as HTMLElement).closest("button, a")) pick(g);
                 }}
                 className="group grid cursor-pointer items-center border-b border-wc px-3 transition-colors duration-150 hover:bg-wa"
                 style={{ gridTemplateColumns: gridCols, paddingTop: "var(--rowpad)", paddingBottom: "var(--rowpad)" }}
@@ -191,10 +193,10 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
                       {cell.kind === "title" && (
                         <button
                           type="button"
-                          aria-expanded={open}
-                          aria-controls={"detail-" + g.id}
+                          aria-expanded={dockOpen ? undefined : open}
+                          aria-controls={dockOpen ? undefined : "detail-" + g.id}
                           title={title}
-                          onClick={() => onToggle(g.id)}
+                          onClick={() => pick(g)}
                           className="block w-full cursor-pointer truncate rounded-[5px] border-none bg-transparent p-0 pr-2.5 text-left font-medium tracking-[-.01em] text-inherit"
                         >
                           {cell.text}

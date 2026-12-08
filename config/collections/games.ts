@@ -161,7 +161,7 @@ export const games: CollectionConfig = {
       },
       { cols: 1, fields: [{ key: "status", label: "Status", kind: "status" }] },
       { cols: 1, fields: [{ key: "tags", label: "Tags", kind: "tags" }] },
-      { cols: 3, fields: [{ key: "score", label: "Score /10", kind: "number", min: 0, max: 10, step: 0.5 }] },
+      { cols: 3, fields: [{ key: "score", label: "Score /10", kind: "number", min: 0, max: 10, step: 0.5, dockBeside: true }] },
       {
         cols: 1,
         fields: [{ key: "review", label: "My thoughts", kind: "longtext", placeholder: "What you liked, what you didn't…" }],
@@ -169,6 +169,7 @@ export const games: CollectionConfig = {
       {
         cols: 2,
         more: true,
+        pinDocked: true,
         fields: [
           { key: "hours", label: "Hours played", kind: "number", min: 0, step: 0.5, warnRatio: { vs: "hltb", times: 10, vsLabel: "HLTB" } },
           { key: "hltb", label: "HLTB", kind: "number", min: 0, step: 0.5 },

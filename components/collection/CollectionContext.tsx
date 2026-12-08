@@ -30,6 +30,8 @@ export interface CollectionCtx {
   openEdit(item: Item): void;
   /** The row open in the docked form, to highlight it in the table. */
   editingId?: string | null;
+  /** The add/edit form is docked beside the table: rows don't expand, a click loads the row in the form. */
+  dockOpen?: boolean;
   /** Set when the form can dock: the table hands over the element beside its rows. */
   setDockSlot?(el: HTMLElement | null): void;
   /** Deletes at once and offers Undo for a few seconds. */

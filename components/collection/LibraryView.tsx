@@ -16,8 +16,14 @@ import { GoalCard } from "./goal/Goal";
 import { ItemTable, ItemTableSkeleton } from "./ItemTable";
 
 export function LibraryView() {
-  const { cfg, data, items, actions, money, isMobile, url, setUrl, month, setMonth, openAdd, removeItem } = useCollectionCtx();
+  const { cfg, data, items, actions, money, isMobile, url, setUrl, month, setMonth, openAdd, removeItem, dockOpen } = useCollectionCtx();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Opening the docked form folds the open row, so its details aren't shown twice.
+  const [wasDocked, setWasDocked] = useState(dockOpen);
+  if (wasDocked !== dockOpen) {
+    setWasDocked(dockOpen);
+    if (dockOpen) setExpandedId(null);
+  }
   // Expenses read one month from the server at a time; this asks for the one picked.
   useEffect(() => {
     if (cfg.ledgerMonth) actions?.loadMonth(month);
