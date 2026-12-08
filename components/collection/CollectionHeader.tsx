@@ -17,7 +17,7 @@ import { canTransfer } from "@/lib/data/collection-state";
 import { isShared, supabaseStore } from "@/lib/data/store";
 import { buildExports, diffImport, downloadAll, parseImport } from "@/lib/data/transfer";
 import { errorMessage, getSupabase } from "@/lib/supabase";
-import { useCollectionCtx } from "./CollectionContext";
+import { dockShift, useCollectionCtx } from "./CollectionContext";
 
 export function CollectionHeader() {
   const { cfg, collection, data, actions, currency, isMobile, url, setUrl, openAdd } = useCollectionCtx();
@@ -88,7 +88,7 @@ export function CollectionHeader() {
         className="sticky top-0 z-(--z-sticky) border-b border-we backdrop-blur-[10px]"
         style={{ background: "color-mix(in srgb, var(--bg) 86%, transparent)" }}
       >
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center" style={{ padding: isMobile ? "12px 14px" : "14px 26px", gap: isMobile ? "12px 10px" : 18 }}>
+        <div className={"mx-auto flex max-w-[1180px] flex-wrap items-center" + dockShift} style={{ padding: isMobile ? "12px 14px" : "14px 26px", gap: isMobile ? "12px 10px" : 18 }}>
           <h1 className="m-0 text-lg font-bold tracking-[-.02em]">
             <button
               type="button"

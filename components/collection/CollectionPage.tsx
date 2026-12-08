@@ -3,6 +3,7 @@
 // Collection route: loads the data, owns the URL-synced view and filters, and
 // hosts the header, the active tab, the add/edit form and the library switcher.
 import dynamic from "next/dynamic";
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CloseIcon } from "@/components/icons";
 import { accentButton, closeButton } from "@/components/ui/Pills";
@@ -22,7 +23,7 @@ import { useGoals, useGoalStore } from "@/lib/hooks/useGoals";
 import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import { hasView } from "@/lib/collection/url-state";
 import { useUrlState } from "@/lib/hooks/useUrlState";
-import { CollectionContext, type CollectionCtx } from "./CollectionContext";
+import { CollectionContext, dockShift, type CollectionCtx } from "./CollectionContext";
 import { CollectionHeader } from "./CollectionHeader";
 import { ItemModal, type ModalState } from "./ItemModal";
 import { LibraryFab } from "./LibraryFab";
@@ -46,10 +47,26 @@ export function CollectionPage({ collection }: { collection: CollectionKey }) {
   );
 }
 
+// Docked form: on wide screens the add/edit panel rides beside the table's rows, DOCK_GAP to the
+// right of them. DOCK_MIN is the narrowest window where the table and panel both fit.
+const DOCK_W = 520;
+const DOCK_GAP = 24;
+const DOCK_MIN = 1180 + DOCK_GAP + DOCK_W;
+
+const isDirty = (m: ModalState) => m.base !== undefined && JSON.stringify(m.draft) !== m.base;
+
 const alertClass = "mt-6 rounded-xl border border-neg/25 bg-neg/8 px-4 py-3 text-sm text-neg";
 
 /** The collection UI. `store` and `goalStore` override the signed-in user's Supabase ones (dev preview). */
-export function CollectionBody({ collection, store, goalStore }: { collection: CollectionKey; store?: CollectionStore | null; goalStore?: GoalStore | null }) {
+export function CollectionBody({
+  collection,
+  store,
+  goalStore,
+}: {
+  collection: CollectionKey;
+  store?: CollectionStore | null;
+  goalStore?: GoalStore | null;
+}) {
   const cfg = COLLECTIONS[collection];
   const userStore = useStore(collection);
   const userGoalStore = useGoalStore();
@@ -57,6 +74,7 @@ export function CollectionBody({ collection, store, goalStore }: { collection: C
   // Ledgers (expenses) read one month at a time; every other library reads everything.
   const { state: data, actions } = useCollection(collection, store === undefined ? userStore : store, { byMonth: !!cfg.ledgerMonth });
   const isMobile = useIsMobile();
+  const wide = !useIsMobile(`(max-width: ${DOCK_MIN - 1}px)`);
   const { money, toggle: currency } = useCurrency(cfg.currency);
   const [rawUrl, setUrl] = useUrlState();
   const url = useMemo(() => (hasView(cfg, rawUrl.view) ? rawUrl : { ...rawUrl, view: "library" as const }), [cfg, rawUrl]);
@@ -112,27 +130,85 @@ export function CollectionBody({ collection, store, goalStore }: { collection: C
 
   // Ledgers show one month at a time; kept here so adding from the header lands in it too.
   const [month, setMonth] = useState(currentMonthKey);
-  const openAdd = useCallback(
-    () => setModal({ mode: "add", draft: blankDraft(cfg, new Date(), cfg.ledgerMonth ? month : undefined) }),
+  const dockable = wide;
+  // The table offers a slot beside its rows; views without one keep the dialog.
+  const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
+  const docked = dockable && !!modal && !!dockSlot;
+  // The docked form stays open while you pick other rows. Switching away from unsaved
+  // edits waits for an answer in the panel (save, discard or keep editing).
+  const [pending, setPending] = useState<Item | "add" | null>(null);
+  const modalNow = useRef(modal);
+  useEffect(() => {
+    modalNow.current = modal;
+  }, [modal]);
+  const show = useCallback(
+    (to: Item | "add") => {
+      const draft = to === "add" ? blankDraft(cfg, new Date(), cfg.ledgerMonth ? month : undefined) : draftFromItem(cfg, to);
+      setPending(null);
+      setModal({ mode: to === "add" ? "add" : "edit", draft, base: JSON.stringify(draft) });
+    },
     [cfg, month],
   );
-  const openEdit = useCallback((g: Item) => setModal({ mode: "edit", draft: draftFromItem(cfg, g) }), [cfg]);
-  const closeModal = useCallback(() => setModal(null), []);
+  const request = useCallback(
+    (to: Item | "add") => {
+      const m = modalNow.current;
+      const same = !!m && (to === "add" ? m.mode === "add" : m.draft.id === to.id);
+      if (dockable && m && !same && isDirty(m)) setPending(to);
+      else if (!same) show(to);
+    },
+    [dockable, show],
+  );
+  const openAdd = useCallback(() => request("add"), [request]);
+  const openEdit = useCallback((g: Item) => request(g), [request]);
+  const closeModal = useCallback(() => {
+    setPending(null);
+    setModal(null);
+  }, []);
+  const editingId = docked && modal?.mode === "edit" ? String(modal.draft.id) : null;
+  // Docked, the form renders in the table's lane (see ItemTable); otherwise as a dialog.
+  const form = modal && (
+    <ItemModal
+      key={docked ? String(modal.draft.id ?? "new") : "modal"}
+      modal={modal}
+      setModal={setModal}
+      onClose={closeModal}
+      docked={docked}
+      pending={
+        docked && pending
+          ? { title: pending === "add" ? null : String(pending[cfg.modal.titleField] || pending.title || ""), go: () => show(pending), stay: () => setPending(null) }
+          : null
+      }
+    />
+  );
 
   const ctx = useMemo<CollectionCtx>(
     () => ({
       collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem,
+      editingId,
+      dockOpen: docked,
+      setDockSlot: dockable ? setDockSlot : undefined,
       openShare: setShareItem,
       openStatsImage: () => setStatsImage(true),
     }),
-    [collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem],
+    [collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem, editingId, docked, dockable],
   );
 
   return (
     <CollectionContext.Provider value={ctx}>
-      <div className="min-h-dvh" style={{ "--rowpad": isMobile ? "11px" : "7px" } as CSSProperties}>
+      <div
+        className="min-h-dvh"
+        style={
+          {
+            "--rowpad": isMobile ? "11px" : "7px",
+            "--dock-w": DOCK_W + "px",
+            "--dock-gap": DOCK_GAP + "px",
+            // Centres the table and the panel together.
+            "--dock-shift": docked ? (DOCK_GAP + DOCK_W) / 2 + "px" : "0px",
+          } as CSSProperties
+        }
+      >
         <CollectionHeader />
-        <main className="mx-auto max-w-[1180px]" style={{ padding: isMobile ? "0 14px calc(env(safe-area-inset-bottom, 0px) + 104px)" : "0 26px 80px" }}>
+        <main className={"mx-auto max-w-[1180px]" + dockShift} style={{ padding: isMobile ? "0 14px calc(env(safe-area-inset-bottom, 0px) + 104px)" : "0 26px 80px" }}>
           {data.status === "error" && (
             <div role="alert" className={alertClass}>
               Could not load your {cfg.nounPlural}: {data.loadError}{" "}
@@ -160,7 +236,7 @@ export function CollectionBody({ collection, store, goalStore }: { collection: C
           {all && url.view === "roulette" && <RouletteView />}
           {all && url.view === "map" && <GeoMapView />}
         </main>
-        {modal && <ItemModal modal={modal} setModal={setModal} onClose={closeModal} />}
+        {form && (docked ? createPortal(form, dockSlot!) : form)}
         {statsImage && <ShareImageDialog onClose={() => setStatsImage(false)} />}
         {shareItem && <ShareCardDialog item={shareItem} onClose={() => setShareItem(null)} />}
         {undo && (

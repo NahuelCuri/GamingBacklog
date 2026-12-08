@@ -2,7 +2,7 @@
 
 // Add / edit form, generated from cfg.modal.groups. Conditional groups slide
 // open and closed; hiding a group blanks its fields.
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { CaretRightIcon, CloseIcon } from "@/components/icons";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { accentButton, closeButton, dangerButton, neutralButton, toggleChip } from "@/components/ui/Pills";
@@ -20,9 +20,13 @@ export interface ModalState {
   draft: Draft;
   lookup?: "loading" | "done" | "error";
   lookupMsg?: string;
+  /** The draft as opened (JSON), to tell whether it has unsaved edits. */
+  base?: string;
 }
 
 const label = "mb-[7px] text-[11px] font-semibold tracking-[.06em] text-muted uppercase";
+/** Docked labels read as quiet secondary text, so the panel doesn't shout next to the table. */
+const dockLabel = "mb-1.5 text-[12.5px] text-muted";
 const input = "w-full rounded-[9px] border border-wh bg-inset px-3 py-2.5 text-sm text-text";
 const chipBtn =
   "cursor-pointer rounded-[20px] border border-wd bg-chip px-2.5 py-1 text-[11.5px] text-muted2 transition-[color,border-color] duration-150 hover:border-wi hover:text-text";
@@ -31,21 +35,63 @@ export function ItemModal({
   modal,
   setModal,
   onClose,
+  docked = false,
+  pending = null,
 }: {
   modal: ModalState;
   setModal: Dispatch<SetStateAction<ModalState | null>>;
   onClose(): void;
+  /** Wide screens: a panel beside the table instead of a dialog over it. */
+  docked?: boolean;
+  /** Another row was picked while this draft has unsaved edits. `title` is null for a new one. */
+  pending?: { title: string | null; go(): void; stay(): void } | null;
 }) {
   const { cfg, items, actions, isMobile, openShare, removeItem } = useCollectionCtx();
   const dialog = useRef<HTMLDivElement>(null);
-  useDialog(dialog, onClose);
+  useDialog(dialog, onClose, true, !docked);
+
+  // Docked: from the first row (or just under the sticky header once scrolled) down to
+  // the last row on screen (or the screen's bottom, for a short list), so Save is always in view.
+  useEffect(() => {
+    const el = dialog.current;
+    const lane = el?.parentElement;
+    if (!docked || !el || !lane) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      const top = (document.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 12;
+      const r = lane.getBoundingClientRect();
+      el.style.top = top + "px";
+      // A short list (a few rows) would squeeze the form, so then it runs to the bottom of the screen.
+      const bottom = r.height < innerHeight ? innerHeight - 12 : Math.min(r.bottom, innerHeight - 12);
+      el.style.height = Math.max(240, bottom - Math.max(r.top, top)) + "px";
+    };
+    const queue = () => (frame ||= requestAnimationFrame(fit));
+    fit();
+    const ro = new ResizeObserver(queue);
+    ro.observe(lane);
+    addEventListener("scroll", queue, { passive: true });
+    addEventListener("resize", queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      removeEventListener("scroll", queue);
+      removeEventListener("resize", queue);
+    };
+  }, [docked]);
 
   const { draft } = modal;
   const titleKey = cfg.modal.titleField;
   const valid = isDraftValid(cfg, draft);
   const isEdit = modal.mode === "edit";
   // "More details" starts open when editing something that already has some of them.
-  const moreFields = cfg.modal.groups.filter((g) => g.more).flatMap((g) => g.fields);
+  // Docked, some "More details" groups (hours played) move up into the main form.
+  const pinned = (g: (typeof cfg.modal.groups)[number]) => docked && !!g.pinDocked;
+  const mainGroups = cfg.modal.groups.filter((g) => !g.more || pinned(g));
+  const moreGroups = cfg.modal.groups.filter((g) => g.more && !pinned(g));
+  const moreFields = moreGroups.flatMap((g) => g.fields);
+  // Docked, a short number (score) leaves its group to sit beside the status buttons.
+  const beside = docked ? mainGroups.flatMap((g) => g.fields).find((f) => f.dockBeside) : undefined;
   const [more, setMore] = useState(() => isEdit && moreFields.some((f) => f.kind !== "toggle" && draft[f.key] != null && draft[f.key] !== ""));
 
   const patch = (fields: Record<string, unknown>) => setModal((m) => (m ? { ...m, draft: { ...m.draft, ...fields } } : m));
@@ -62,6 +108,11 @@ export function ItemModal({
     if (!valid || !actions) return;
     actions.save(itemFromDraft(cfg, draft));
     onClose();
+  };
+  const saveAndGo = () => {
+    if (!valid || !actions || !pending) return;
+    actions.save(itemFromDraft(cfg, draft));
+    pending.go();
   };
   // One click: the page offers Undo.
   const del = () => {
@@ -94,6 +145,7 @@ export function ItemModal({
     });
   };
 
+  const lab = docked ? dockLabel : label;
   const renderField = (f: ModalField) => {
     const v = draft[f.key];
     switch (f.kind) {
@@ -103,7 +155,7 @@ export function ItemModal({
         const dup = f.dupCheck ? findDuplicate(cfg, items, draft) : null;
         return (
           <>
-            <div className={label}>{f.label}</div>
+            <div className={lab}>{f.label}</div>
             {f.lookup ? (
               <>
                 <div className="flex items-center gap-2">
@@ -175,16 +227,16 @@ export function ItemModal({
       case "date":
         return (
           <>
-            <div className={label}>{f.label}</div>
+            <div className={lab}>{f.label}</div>
             <DatePicker value={String(v ?? "")} placeholder={f.placeholder || f.label} onChange={(iso) => set(f.key, iso)} />
           </>
         );
       case "longtext":
         return (
           <>
-            <div className={label}>{f.label}</div>
+            <div className={lab}>{f.label}</div>
             <textarea
-              className={input + " min-h-[88px] resize-y text-[13.5px] leading-[1.55]"}
+              className={input + " min-h-[88px] text-[13.5px] leading-[1.55]" + (docked ? " resize-none [field-sizing:content]" : " resize-y")}
               value={String(v ?? "")}
               onChange={(e) => set(f.key, e.target.value)}
               aria-label={f.label}
@@ -198,7 +250,7 @@ export function ItemModal({
         const suggest = tagSuggestions(items, f.key, draft);
         return (
           <>
-            <div className={label}>{f.label}</div>
+            <div className={lab}>{f.label}</div>
             <div className="mb-2 flex flex-wrap gap-1.5">
               {tags.map((t, i) => (
                 <button
@@ -254,7 +306,7 @@ export function ItemModal({
         const options = f.kind === "status" ? cfg.statuses.map((s) => ({ value: s.value, label: s.label })) : (f.options || []).map((o) => ({ value: o, label: o }));
         return (
           <>
-            <div className={label}>{f.label}</div>
+            <div className={lab}>{f.label}</div>
             <div className="flex flex-wrap gap-1.5">
               {options.map((o) => {
                 const on = v === o.value;
@@ -278,7 +330,7 @@ export function ItemModal({
         const suggest = comboSuggestions(items, f, v);
         return (
           <>
-            <div className={label}>{f.label}</div>
+            <div className={lab}>{f.label}</div>
             <input
               className={input}
               value={String(v ?? "")}
@@ -325,7 +377,28 @@ export function ItemModal({
   const cols = (n: number, fields: ModalField[]) =>
     isMobile && !fields.every((f) => f.kind === "number") ? "1fr" : n === 3 ? "1fr 1fr 1fr" : n === 2 ? "1fr 1fr" : "1fr";
 
-  return (
+  const fieldGrid = (fields: ModalField[], n: 1 | 2 | 3) => (
+    <div className="grid gap-[14px]" style={{ gridTemplateColumns: cols(n, fields) }}>
+      {fields.map((f) => (
+        <div key={f.key}>{renderField(f)}</div>
+      ))}
+    </div>
+  );
+
+  const shell = (children: ReactNode) =>
+    docked ? (
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="false"
+        aria-label={title}
+        tabIndex={-1}
+        className="g-scroll sticky z-[1] flex flex-col overflow-y-auto overscroll-contain rounded-[14px] border border-wd bg-surface outline-none"
+        style={{ animation: "gdock .32s var(--ease-out)" }}
+      >
+        {children}
+      </div>
+    ) : (
     <div
       onClick={onClose}
       className="g-scroll fixed inset-0 z-(--z-overlay) flex items-start justify-center overflow-auto overscroll-contain px-5 py-12 backdrop-blur-[3px] max-[720px]:px-3 max-[720px]:pt-4"
@@ -341,15 +414,60 @@ export function ItemModal({
         className="w-[560px] max-w-full rounded-2xl border border-wg bg-card outline-none"
         style={{ boxShadow: "var(--shadow-pop)", animation: "gpop .2s ease" }}
       >
-        <div className="flex items-center justify-between border-b border-wd px-6 py-5">
-          <span className="text-base font-bold">{title}</span>
-          <button type="button" onClick={onClose} aria-label="Close dialog" className={closeButton + " -mr-2"}>
-            <CloseIcon size={15} />
-          </button>
-        </div>
-        <div className="flex flex-col gap-[17px] px-6 py-[22px]">
-          {cfg.modal.groups.map((gr, i) => {
-            if (gr.more) return null;
+        {children}
+      </div>
+    </div>
+    );
+
+  return shell(
+    <>
+        {docked ? (
+          <div className="sticky top-0 z-[2] flex items-start gap-1 border-b border-wd bg-surface py-3.5 pr-3 pl-5">
+            <div className="min-w-0 flex-1 pt-px">
+              <div className="text-[11.5px] text-muted">{isEdit ? "Editing" : "New " + cfg.noun}</div>
+              <div className="truncate text-[17px] leading-[1.35] font-bold tracking-[-.01em]">{String(draft[titleKey] || "").trim() || "Untitled"}</div>
+            </div>
+            {isEdit && (
+              <button type="button" onClick={() => openShare(itemFromDraft(cfg, draft) as Item)} aria-label={"Share " + cfg.noun} title="Share" className={closeButton}>
+                <ShareGlyph />
+              </button>
+            )}
+            <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className={closeButton}>
+              <CloseIcon size={15} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between border-b border-wd px-6 py-5">
+            <span className="text-base font-bold">{title}</span>
+            <button type="button" onClick={onClose} aria-label="Close dialog" className={closeButton + " -mr-2"}>
+              <CloseIcon size={15} />
+            </button>
+          </div>
+        )}
+        {pending && (
+          <div role="alert" className={"flex flex-col gap-3 border-b border-wd bg-accent/8 py-4 " + (docked ? "px-5" : "px-6")}>
+            <div className="text-[13px] leading-[1.5] text-text2">
+              Unsaved changes to <span className="font-semibold text-text">{String(draft[titleKey] || "this " + cfg.noun)}</span>. Open{" "}
+              {pending.title ? <span className="font-semibold text-text">{pending.title}</span> : "a new " + cfg.noun} anyway?
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={saveAndGo} aria-disabled={!valid} className={accentButton + " px-3.5 py-[7px] text-[12.5px] font-bold"}>
+                Save and open
+              </button>
+              <button type="button" onClick={pending.go} className={neutralButton + " px-3.5 py-[7px] text-[12.5px]"}>
+                Discard changes
+              </button>
+              <button type="button" onClick={pending.stay} className={neutralButton + " px-3.5 py-[7px] text-[12.5px]"}>
+                Keep editing
+              </button>
+            </div>
+          </div>
+        )}
+        <div className={"flex flex-col " + (docked ? "flex-1 gap-[15px] px-5 py-5" : "gap-[17px] px-6 py-[22px]")}>
+          {mainGroups.map((gr, i) => {
+            const fields = beside ? gr.fields.filter((f) => f !== beside) : gr.fields;
+            if (!fields.length) return null;
+            const join = beside && fields.some((f) => f.kind === "status");
             const shown = groupVisible(gr, draft);
             return (
               <div
@@ -363,17 +481,20 @@ export function ItemModal({
                 }}
               >
                 <div className="min-h-0" style={{ overflow: gr.showWhen ? "hidden" : "visible" }} inert={!shown}>
-                  <div className="grid gap-[14px]" style={{ gridTemplateColumns: cols(gr.cols, gr.fields) }}>
-                    {gr.fields.map((f) => (
-                      <div key={f.key}>{renderField(f)}</div>
-                    ))}
-                  </div>
+                  {join ? (
+                    <div className="grid grid-cols-[minmax(0,1fr)_104px] gap-[14px]">
+                      {fieldGrid(fields, gr.cols)}
+                      {fieldGrid([beside], 1)}
+                    </div>
+                  ) : (
+                    fieldGrid(fields, gr.cols)
+                  )}
                 </div>
               </div>
             );
           })}
           {moreFields.length > 0 && (
-            <div className="rounded-xl border border-wd">
+            <div className={"rounded-xl border " + (docked ? "border-wc" : "border-wd")}>
               <button
                 type="button"
                 aria-expanded={more}
@@ -390,14 +511,10 @@ export function ItemModal({
               <div className="grid transition-[grid-template-rows] duration-300 ease-out" style={{ gridTemplateRows: more ? "1fr" : "0fr" }}>
                 <div id="item-more" className="min-h-0 overflow-hidden" inert={!more}>
                   <div className="flex flex-col gap-[17px] px-3.5 pt-1 pb-4">
-                    {cfg.modal.groups
-                      .filter((gr) => gr.more && groupVisible(gr, draft))
+                    {moreGroups
+                      .filter((gr) => groupVisible(gr, draft))
                       .map((gr, i) => (
-                        <div key={i} className="grid gap-[14px]" style={{ gridTemplateColumns: cols(gr.cols, gr.fields) }}>
-                          {gr.fields.map((f) => (
-                            <div key={f.key}>{renderField(f)}</div>
-                          ))}
-                        </div>
+                        <div key={i}>{fieldGrid(gr.fields, gr.cols)}</div>
                       ))}
                   </div>
                 </div>
@@ -406,6 +523,21 @@ export function ItemModal({
           )}
         </div>
         {/* Sticks to the bottom of the screen so saving never needs a scroll to the end. */}
+        {docked ? (
+          // Docked: close is the × and Esc, Share sits in the header, so the footer is Save and a quiet Delete.
+          <div className="sticky bottom-0 flex items-center justify-between gap-2 border-t border-wd bg-surface px-5 py-3.5">
+            {isEdit ? (
+              <button type="button" onClick={del} className="cursor-pointer rounded-md border-none bg-transparent px-1 py-1 text-[13px] text-neg/75 transition-colors duration-150 hover:text-neg">
+                Delete
+              </button>
+            ) : (
+              <span />
+            )}
+            <button type="button" onClick={save} aria-disabled={!valid} className={accentButton + " px-7 py-[9px] text-[13px] font-bold"}>
+              {isEdit ? "Save" : cfg.addLabel.replace("+ ", "")}
+            </button>
+          </div>
+        ) : (
         <div className="sticky bottom-0 flex items-center justify-between gap-2 rounded-b-2xl border-t border-wd bg-card px-6 py-4 max-[720px]:px-4">
           {isEdit ? (
             <button
@@ -441,8 +573,17 @@ export function ItemModal({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+        )}
+    </>,
+  );
+}
+
+/** Share: an arrow leaving a tray. */
+function ShareGlyph() {
+  return (
+    <svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 10V2.5M5 5.5l3-3 3 3M3 9v3.5A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V9" />
+    </svg>
   );
 }
 

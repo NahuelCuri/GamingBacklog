@@ -1,20 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk, JetBrains_Mono } from "next/font/google";
+// Self-hosted from npm: next/font/google fetches from Google at build time, which broke
+// the build when Google changed its font file URLs.
+import "@fontsource-variable/hanken-grotesk";
+import "@fontsource-variable/jetbrains-mono";
 import { themeInitScript } from "@/lib/theme";
 import { Providers } from "./providers";
 import "./globals.css";
-
-const hanken = Hanken_Grotesk({
-  variable: "--font-hanken",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "700", "800"],
-});
-
-const jetbrains = JetBrains_Mono({
-  variable: "--font-jetbrains",
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600"],
-});
 
 export const metadata: Metadata = {
   title: "Backlog",
@@ -31,13 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    // Font variables live on <html> so the :root-level tokens can resolve them.
-    <html
-      lang="es"
-      data-theme="dark"
-      className={`${hanken.variable} ${jetbrains.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="es" data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
