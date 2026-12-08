@@ -3,6 +3,7 @@
 // Themed date picker (legacy DatePicker): day grid with keyboard navigation,
 // month and year views, Clear and Today. Value is an ISO YYYY-MM-DD string.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 
 type View = "days" | "months" | "years";
 
@@ -45,32 +46,34 @@ export function DatePicker({ value, onChange, placeholder = "Select a date" }: {
   const p = parse(value);
   const label = p ? fmt.long.format(new Date(p.y, p.mo, p.d)) : placeholder;
 
-  // Opens below, left-aligned. Inside something that clips (the docked form beside the
-  // table scrolls), it lines up with the field's right edge or opens upward if that's
-  // what keeps the whole calendar in view.
+  // The calendar renders on <body> at a fixed spot, so the docked form's scrolling and
+  // "More details" folding can't clip it. It opens below the field, left-aligned, and
+  // moves up or right-aligns when the screen has no room there; it follows the field
+  // if anything scrolls while it's open.
   useLayoutEffect(() => {
     const el = pop.current;
-    if (!open || !el) return;
-    let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
-    for (let a = el.parentElement?.parentElement; a && a !== document.body; a = a.parentElement) {
-      const cs = getComputedStyle(a);
-      if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
-        const r = a.getBoundingClientRect();
-        box = { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, innerWidth), bottom: Math.min(r.bottom, innerHeight) };
-        break;
-      }
-    }
-    const field = el.parentElement!.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    if (r.right > box.right - 8 && field.right - r.width >= box.left + 8) {
-      el.style.left = "auto";
-      el.style.right = "0";
-    }
-    if (r.bottom > box.bottom - 8 && field.top - 8 - r.height >= box.top + 8) {
-      el.style.top = "auto";
-      el.style.bottom = "calc(100% + 8px)";
-    }
-  }, [open]);
+    const t = trigger.current;
+    if (!open || !el || !t) return;
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const f = t.getBoundingClientRect();
+      const w = el.offsetWidth, h = el.offsetHeight, gap = 8, edge = 8;
+      const left = f.left + w > innerWidth - edge ? Math.max(edge, f.right - w) : f.left;
+      const below = f.bottom + gap + h <= innerHeight - edge || f.top - gap - h < edge;
+      el.style.left = left + "px";
+      el.style.top = (below ? f.bottom + gap : f.top - gap - h) + "px";
+    };
+    const queue = () => (frame ||= requestAnimationFrame(place));
+    place();
+    addEventListener("scroll", queue, { capture: true, passive: true });
+    addEventListener("resize", queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      removeEventListener("scroll", queue, { capture: true });
+      removeEventListener("resize", queue);
+    };
+  }, [open, view]);
 
   useEffect(() => {
     if (!open || !focusPending.current) return;
@@ -185,16 +188,17 @@ export function DatePicker({ value, onChange, placeholder = "Select a date" }: {
         </svg>
       </button>
 
-      {open && (
+      {open &&
+        createPortal(
         <>
-          <div aria-hidden onClick={() => close(false)} className="fixed inset-0 z-(--z-popover)" />
+          <div aria-hidden onClick={() => close(false)} className="fixed inset-0 z-(--z-modal)" />
           <div
             ref={pop}
             role="dialog"
             aria-modal="false"
             aria-label="Choose a date"
             onKeyDown={onKey}
-            className="absolute top-[calc(100%+8px)] left-0 z-(--z-popover) w-[280px] max-w-[calc(100vw-40px)] rounded-[13px] border border-wi bg-card p-[14px] overscroll-contain"
+            className="fixed top-0 left-0 z-(--z-modal) w-[280px] max-w-[calc(100vw-40px)] rounded-[13px] border border-wi bg-card p-[14px] overscroll-contain"
             style={{ boxShadow: "var(--shadow-pop)", animation: "dpop .14s ease" }}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -289,7 +293,8 @@ export function DatePicker({ value, onChange, placeholder = "Select a date" }: {
               </button>
             </div>
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   );
