@@ -2,7 +2,7 @@
 
 // Themed date picker (legacy DatePicker): day grid with keyboard navigation,
 // month and year views, Clear and Today. Value is an ISO YYYY-MM-DD string.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 type View = "days" | "months" | "years";
 
@@ -44,6 +44,33 @@ export function DatePicker({ value, onChange, placeholder = "Select a date" }: {
 
   const p = parse(value);
   const label = p ? fmt.long.format(new Date(p.y, p.mo, p.d)) : placeholder;
+
+  // Opens below, left-aligned. Inside something that clips (the docked form beside the
+  // table scrolls), it lines up with the field's right edge or opens upward if that's
+  // what keeps the whole calendar in view.
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el) return;
+    let box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    for (let a = el.parentElement?.parentElement; a && a !== document.body; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
+        const r = a.getBoundingClientRect();
+        box = { left: Math.max(r.left, 0), top: Math.max(r.top, 0), right: Math.min(r.right, innerWidth), bottom: Math.min(r.bottom, innerHeight) };
+        break;
+      }
+    }
+    const field = el.parentElement!.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.right > box.right - 8 && field.right - r.width >= box.left + 8) {
+      el.style.left = "auto";
+      el.style.right = "0";
+    }
+    if (r.bottom > box.bottom - 8 && field.top - 8 - r.height >= box.top + 8) {
+      el.style.top = "auto";
+      el.style.bottom = "calc(100% + 8px)";
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open || !focusPending.current) return;
