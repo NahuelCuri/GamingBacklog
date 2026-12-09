@@ -489,7 +489,7 @@ This step checks what's actually in `data`: key names, value types per key, and 
 5. **Game prices:** USD. `games.price` is documented as USD; no currency column.
 
 ### Step 2: expand
-Progress: **games** done locally (`20261209231424_games_expand.sql`): platforms table, typed columns, sync trigger, `migration_rejects`, shared helpers in the `private` schema, `set_updated_at`. Tested on a local copy of the backup: 276/276 rows converted, 0 rejects, and a game added through the app fills its columns. Not pushed to production yet. Books, movies, expenses, wines, trips and trip cards are next.
+Progress: **games** done locally (`20261209231424_games_expand.sql`): platforms table, typed columns, sync trigger, `migration_rejects`, shared helpers in the `private` schema, `set_updated_at`. Tested on a local copy of the backup: 276/276 rows converted, 0 rejects, and a game added through the app fills its columns. **books** done locally (`20261209231807_books_expand.sql`): 76/76 rows, 0 rejects; language mapped to ISO codes (unknown names kept in `extra`), ISBN stored without hyphens, `notes` merged into `review`, `tags` and `rereads` dropped. Not pushed to production yet. Movies, expenses, wines, trips and trip cards are next.
 
 One migration per table:
 - Add the typed columns, nullable, with no constraints yet.

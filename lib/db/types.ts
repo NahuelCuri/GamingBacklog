@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "books": {
                   Row: {
-                    "data": NonNullable<Json>,"id": string,"updated_at": string,"user_id": string
+                    "author": string | null,"created_at": string,"data": NonNullable<Json>,"date_added": string | null,"extra": NonNullable<Json>,"finished": string | null,"genres": (string)[],"id": string,"isbn": string | null,"language": string | null,"pages": number | null,"pub_year": number | null,"review": string | null,"score": number | null,"series": string | null,"started": string | null,"status": string | null,"synopsis": string | null,"title": string | null,"updated_at": string,"user_id": string,"visibility": string,"volume": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "data": NonNullable<Json>,"id": string,"updated_at"?: string,"user_id": string
+                    "author"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"date_added"?: string | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id": string,"isbn"?: string | null,"language"?: string | null,"pages"?: number | null,"pub_year"?: number | null,"review"?: string | null,"score"?: number | null,"series"?: string | null,"started"?: string | null,"status"?: string | null,"synopsis"?: string | null,"title"?: string | null,"updated_at"?: string,"user_id": string,"visibility"?: string,"volume"?: number | null
                   }
                   Update: {
-                    "data"?: NonNullable<Json>,"id"?: string,"updated_at"?: string,"user_id"?: string
+                    "author"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"date_added"?: string | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id"?: string,"isbn"?: string | null,"language"?: string | null,"pages"?: number | null,"pub_year"?: number | null,"review"?: string | null,"score"?: number | null,"series"?: string | null,"started"?: string | null,"status"?: string | null,"synopsis"?: string | null,"title"?: string | null,"updated_at"?: string,"user_id"?: string,"visibility"?: string,"volume"?: number | null
                   }
                   Relationships: [
                     
