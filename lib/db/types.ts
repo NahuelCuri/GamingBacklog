@@ -37,6 +37,40 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"cellar_members": {
+                  Row: {
+                    "cellar_id": string,"created_at": string,"role": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cellar_id": string,"created_at"?: string,"role"?: string,"user_id": string
+                  }
+                  Update: {
+                    "cellar_id"?: string,"created_at"?: string,"role"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "cellar_members_cellar_id_fkey"
+      columns: ["cellar_id"]
+isOneToOne: false
+      referencedRelation: "cellars"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"cellars": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"name": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"expenses": {
                   Row: {
                     "account": string | null,"amount": number | null,"category": string | null,"created_at": string,"data": NonNullable<Json>,"date": string | null,"extra": NonNullable<Json>,"id": string,"notes": string | null,"title": string | null,"type": string | null,"updated_at": string,"user_id": string
@@ -191,17 +225,23 @@ isOneToOne: false
                   ]
                 },"wines": {
                   Row: {
-                    "added_by": string | null,"data": NonNullable<Json>,"id": string,"updated_at": string
+                    "added_by": string | null,"aging": string | null,"awards": string | null,"cellar_id": string | null,"created_at": string,"data": NonNullable<Json>,"extra": NonNullable<Json>,"grape": (string)[],"id": string,"notes": string | null,"pairings": (string)[],"region": string | null,"status": string | null,"storage": string | null,"title": string | null,"updated_at": string,"vintage": number | null,"visibility": string,"winery": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"data": NonNullable<Json>,"id": string,"updated_at"?: string
+                    "added_by"?: string | null,"aging"?: string | null,"awards"?: string | null,"cellar_id"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"extra"?: NonNullable<Json>,"grape"?: (string)[],"id": string,"notes"?: string | null,"pairings"?: (string)[],"region"?: string | null,"status"?: string | null,"storage"?: string | null,"title"?: string | null,"updated_at"?: string,"vintage"?: number | null,"visibility"?: string,"winery"?: string | null
                   }
                   Update: {
-                    "added_by"?: string | null,"data"?: NonNullable<Json>,"id"?: string,"updated_at"?: string
+                    "added_by"?: string | null,"aging"?: string | null,"awards"?: string | null,"cellar_id"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"extra"?: NonNullable<Json>,"grape"?: (string)[],"id"?: string,"notes"?: string | null,"pairings"?: (string)[],"region"?: string | null,"status"?: string | null,"storage"?: string | null,"title"?: string | null,"updated_at"?: string,"vintage"?: number | null,"visibility"?: string,"winery"?: string | null
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "wines_cellar_id_fkey"
+      columns: ["cellar_id"]
+isOneToOne: false
+      referencedRelation: "cellars"
+      referencedColumns: ["id"]
+    }
                   ]
                 }
           }
@@ -217,6 +257,9 @@ isOneToOne: false
                            },
 "can_read_trip":
 { Args: { "t": string }; Returns: boolean
+                           },
+"is_cellar_member":
+{ Args: { "p_cellar": string }; Returns: boolean
                            },
 "is_trip_owner":
 { Args: { "t": string }; Returns: boolean
