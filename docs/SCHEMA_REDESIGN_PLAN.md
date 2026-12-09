@@ -449,7 +449,10 @@ Things that would be triggers today but aren't needed:
 
 This is the standard way to change a live schema without downtime or data loss.
 
-### Step 0: tooling, before touching the schema
+### Step 0: tooling, before touching the schema ✅ (2026-12-08)
+Done: Supabase CLI 3.5 as a dev dependency, `supabase/config.jsonc`, baseline `supabase/migrations/20261209021938_remote_schema.sql` (recorded as applied in production), `lib/db/types.ts`, and the scripts `db:start`, `db:stop`, `db:reset`, `db:types` and `dev:local` (Next against the local stack; plain `npm run dev` still uses production). Notes: CLI 3.x commands target the local stack by default, so production needs `--remote`. Commands that write to production ask for confirmation and must be run by you in a terminal. If Docker Desktop crashes on start with "The file cannot be accessed by the system", quit it and rename `%LOCALAPPDATA%\Docker\run` and `%LOCALAPPDATA%\docker-secrets-engine` (sockets left from the previous run can't be deleted on this Windows build).
+
+The original checklist:
 1. Install the Supabase CLI. `supabase init`, `supabase link`, then `supabase db pull` captures today's production schema (including the dashboard-made tables) as the first file in `supabase/migrations/`. From then on, the repo is the source of truth.
 2. Run Supabase locally (`supabase start`, needs Docker) and point `npm run dev` at it. Today local dev writes to production. Migrations are tested locally first, then applied with `supabase db push`.
 3. Run `supabase gen types typescript` into `lib/db/types.ts`, plus a `npm run db:types` script. The stores use these types, so a renamed column fails to compile.
