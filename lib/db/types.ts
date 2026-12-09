@@ -163,17 +163,23 @@ isOneToOne: false
                   ]
                 },"trip_cards": {
                   Row: {
-                    "added_by": string | null,"data": Json | null,"id": string,"trip_id": string | null,"updated_at": string | null
+                    "added_by": string | null,"country": string | null,"created_at": string,"data": Json | null,"day": number | null,"duration": string | null,"extra": NonNullable<Json>,"id": string,"lat": number | null,"lng": number | null,"notes": string | null,"price": number | null,"priority": string | null,"region": string | null,"sort_order": number | null,"source": string | null,"start_time": string | null,"status": string | null,"tags": (string)[],"title": string | null,"trip_id": string | null,"type": string | null,"updated_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"data"?: Json | null,"id": string,"trip_id"?: never,"updated_at"?: string | null
+                    "added_by"?: string | null,"country"?: string | null,"created_at"?: string,"data"?: Json | null,"day"?: number | null,"duration"?: string | null,"extra"?: NonNullable<Json>,"id": string,"lat"?: number | null,"lng"?: number | null,"notes"?: string | null,"price"?: number | null,"priority"?: string | null,"region"?: string | null,"sort_order"?: number | null,"source"?: string | null,"start_time"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"trip_id"?: string | null,"type"?: string | null,"updated_at"?: string | null
                   }
                   Update: {
-                    "added_by"?: string | null,"data"?: Json | null,"id"?: string,"trip_id"?: never,"updated_at"?: string | null
+                    "added_by"?: string | null,"country"?: string | null,"created_at"?: string,"data"?: Json | null,"day"?: number | null,"duration"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"lat"?: number | null,"lng"?: number | null,"notes"?: string | null,"price"?: number | null,"priority"?: string | null,"region"?: string | null,"sort_order"?: number | null,"source"?: string | null,"start_time"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"trip_id"?: string | null,"type"?: string | null,"updated_at"?: string | null
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "trip_cards_trip_fk"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"trip_shares": {
                   Row: {
@@ -197,14 +203,14 @@ isOneToOne: false
                   ]
                 },"trips": {
                   Row: {
-                    "added_by": string | null,"data": Json | null,"id": string,"owner_id": string,"updated_at": string | null
+                    "added_by": string | null,"budget": number | null,"companions": NonNullable<Json>,"cover": string | null,"created_at": string,"currency": string,"data": Json | null,"day_count": number | null,"end_date": string | null,"extra": NonNullable<Json>,"id": string,"name": string | null,"owner_id": string,"start_date": string | null,"subtitle": string | null,"updated_at": string | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"data"?: Json | null,"id": string,"owner_id"?: string,"updated_at"?: string | null
+                    "added_by"?: string | null,"budget"?: number | null,"companions"?: NonNullable<Json>,"cover"?: string | null,"created_at"?: string,"currency"?: string,"data"?: Json | null,"day_count"?: number | null,"end_date"?: string | null,"extra"?: NonNullable<Json>,"id": string,"name"?: string | null,"owner_id"?: string,"start_date"?: string | null,"subtitle"?: string | null,"updated_at"?: string | null,"visibility"?: string
                   }
                   Update: {
-                    "added_by"?: string | null,"data"?: Json | null,"id"?: string,"owner_id"?: string,"updated_at"?: string | null
+                    "added_by"?: string | null,"budget"?: number | null,"companions"?: NonNullable<Json>,"cover"?: string | null,"created_at"?: string,"currency"?: string,"data"?: Json | null,"day_count"?: number | null,"end_date"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"name"?: string | null,"owner_id"?: string,"start_date"?: string | null,"subtitle"?: string | null,"updated_at"?: string | null,"visibility"?: string
                   }
                   Relationships: [
                     
