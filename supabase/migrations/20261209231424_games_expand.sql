@@ -78,15 +78,18 @@ end
 $$;
 
 -- A JSON array of strings as text[], trimmed, without blanks or duplicates.
+-- Keeps the original order (cast billing, tags as entered); a duplicate keeps its first place.
 create or replace function private.text_array(v jsonb) returns text[]
 language sql immutable
 as $$
-  select coalesce(array_agg(distinct t order by t), '{}')
+  select coalesce(array_agg(t order by first_pos), '{}')
   from (
-    select btrim(e) as t
-    from jsonb_array_elements_text(case when jsonb_typeof(v) = 'array' then v else '[]'::jsonb end) e
+    select btrim(e) as t, min(pos) as first_pos
+    from jsonb_array_elements_text(case when jsonb_typeof(v) = 'array' then v else '[]'::jsonb end)
+         with ordinality as a(e, pos)
+    where btrim(e) <> ''
+    group by btrim(e)
   ) x
-  where t <> ''
 $$;
 
 revoke all on all functions in schema private from public, anon, authenticated;

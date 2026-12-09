@@ -101,14 +101,14 @@ isOneToOne: false
                   ]
                 },"movies": {
                   Row: {
-                    "data": NonNullable<Json>,"id": string,"user_id": string
+                    "awards": string | null,"cast": (string)[],"created_at": string,"creator": string | null,"data": NonNullable<Json>,"date_added": string | null,"director": string | null,"ep_length": number | null,"episodes": number | null,"extra": NonNullable<Json>,"finished": string | null,"genres": (string)[],"id": string,"imdb": number | null,"notes": string | null,"rating": number | null,"rt": number | null,"runtime": number | null,"seasons": number | null,"status": string | null,"studio": string | null,"title": string | null,"type": string | null,"updated_at": string,"user_id": string,"visibility": string,"watched_on": string | null,"year": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "data": NonNullable<Json>,"id": string,"user_id": string
+                    "awards"?: string | null,"cast"?: (string)[],"created_at"?: string,"creator"?: string | null,"data": NonNullable<Json>,"date_added"?: string | null,"director"?: string | null,"ep_length"?: number | null,"episodes"?: number | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id": string,"imdb"?: number | null,"notes"?: string | null,"rating"?: number | null,"rt"?: number | null,"runtime"?: number | null,"seasons"?: number | null,"status"?: string | null,"studio"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id": string,"visibility"?: string,"watched_on"?: string | null,"year"?: number | null
                   }
                   Update: {
-                    "data"?: NonNullable<Json>,"id"?: string,"user_id"?: string
+                    "awards"?: string | null,"cast"?: (string)[],"created_at"?: string,"creator"?: string | null,"data"?: NonNullable<Json>,"date_added"?: string | null,"director"?: string | null,"ep_length"?: number | null,"episodes"?: number | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id"?: string,"imdb"?: number | null,"notes"?: string | null,"rating"?: number | null,"rt"?: number | null,"runtime"?: number | null,"seasons"?: number | null,"status"?: string | null,"studio"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id"?: string,"visibility"?: string,"watched_on"?: string | null,"year"?: number | null
                   }
                   Relationships: [
                     
