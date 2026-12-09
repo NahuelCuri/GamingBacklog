@@ -489,6 +489,8 @@ This step checks what's actually in `data`: key names, value types per key, and 
 5. **Game prices:** USD. `games.price` is documented as USD; no currency column.
 
 ### Step 2: expand
+Progress: **games** done locally (`20261209231424_games_expand.sql`): platforms table, typed columns, sync trigger, `migration_rejects`, shared helpers in the `private` schema, `set_updated_at`. Tested on a local copy of the backup: 276/276 rows converted, 0 rejects, and a game added through the app fills its columns. Not pushed to production yet. Books, movies, expenses, wines, trips and trip cards are next.
+
 One migration per table:
 - Add the typed columns, nullable, with no constraints yet.
 - Backfill from `data` with cleaning (`nullif(data->>'score', '')::numeric`, and so on). Rows that can't be cast go into a `migration_rejects` table instead of failing the whole migration.

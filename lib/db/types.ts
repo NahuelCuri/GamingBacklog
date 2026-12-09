@@ -53,17 +53,23 @@ export type Database = {
                   ]
                 },"games": {
                   Row: {
-                    "data": NonNullable<Json>,"id": string,"updated_at": string | null,"user_id": string
+                    "cover_id": string | null,"created_at": string,"data": NonNullable<Json>,"extra": NonNullable<Json>,"hltb": number | null,"hours": number | null,"id": string,"igdb_id": number | null,"owned": boolean,"platform_id": number | null,"price": number | null,"purchase_date": string | null,"release_date": string | null,"review": string | null,"score": number | null,"source": string | null,"status": string | null,"tags": (string)[],"title": string | null,"updated_at": string | null,"user_id": string,"visibility": string,"year_completed": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "data": NonNullable<Json>,"id": string,"updated_at"?: string | null,"user_id": string
+                    "cover_id"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"extra"?: NonNullable<Json>,"hltb"?: number | null,"hours"?: number | null,"id": string,"igdb_id"?: number | null,"owned"?: boolean,"platform_id"?: number | null,"price"?: number | null,"purchase_date"?: string | null,"release_date"?: string | null,"review"?: string | null,"score"?: number | null,"source"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"updated_at"?: string | null,"user_id": string,"visibility"?: string,"year_completed"?: number | null
                   }
                   Update: {
-                    "data"?: NonNullable<Json>,"id"?: string,"updated_at"?: string | null,"user_id"?: string
+                    "cover_id"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"extra"?: NonNullable<Json>,"hltb"?: number | null,"hours"?: number | null,"id"?: string,"igdb_id"?: number | null,"owned"?: boolean,"platform_id"?: number | null,"price"?: number | null,"purchase_date"?: string | null,"release_date"?: string | null,"review"?: string | null,"score"?: number | null,"source"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"updated_at"?: string | null,"user_id"?: string,"visibility"?: string,"year_completed"?: number | null
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "games_platform_id_fkey"
+      columns: ["platform_id"]
+isOneToOne: false
+      referencedRelation: "platforms"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"goals": {
                   Row: {
@@ -79,6 +85,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"migration_rejects": {
+                  Row: {
+                    "created_at": string,"field": string,"id": number,"reason": string,"row_id": string | null,"table_name": string,"user_id": string | null,"value": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"field": string,"id"?: never,"reason": string,"row_id"?: string | null,"table_name": string,"user_id"?: string | null,"value"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"field"?: string,"id"?: never,"reason"?: string,"row_id"?: string | null,"table_name"?: string,"user_id"?: string | null,"value"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"movies": {
                   Row: {
                     "data": NonNullable<Json>,"id": string,"user_id": string
@@ -89,6 +109,20 @@ export type Database = {
                   }
                   Update: {
                     "data"?: NonNullable<Json>,"id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"platforms": {
+                  Row: {
+                    "family": string,"id": number,"name": string,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "family": string,"id"?: never,"name": string,"sort_order"?: number
+                  }
+                  Update: {
+                    "family"?: string,"id"?: never,"name"?: string,"sort_order"?: number
                   }
                   Relationships: [
                     
