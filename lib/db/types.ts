@@ -39,14 +39,14 @@ export type Database = {
                   ]
                 },"expenses": {
                   Row: {
-                    "data": NonNullable<Json>,"id": string,"updated_at": string,"user_id": string
+                    "account": string | null,"amount": number | null,"category": string | null,"created_at": string,"data": NonNullable<Json>,"date": string | null,"extra": NonNullable<Json>,"id": string,"notes": string | null,"title": string | null,"type": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "data": NonNullable<Json>,"id": string,"updated_at"?: string,"user_id": string
+                    "account"?: string | null,"amount"?: number | null,"category"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"date"?: string | null,"extra"?: NonNullable<Json>,"id": string,"notes"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "data"?: NonNullable<Json>,"id"?: string,"updated_at"?: string,"user_id"?: string
+                    "account"?: string | null,"amount"?: number | null,"category"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"date"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"notes"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
