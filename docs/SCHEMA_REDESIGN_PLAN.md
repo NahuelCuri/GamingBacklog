@@ -491,7 +491,7 @@ This step checks what's actually in `data`: key names, value types per key, and 
 ### Step 2: expand
 Progress: **games** done locally (`20261209231424_games_expand.sql`): platforms table, typed columns, sync trigger, `migration_rejects`, shared helpers in the `private` schema, `set_updated_at`. Tested on a local copy of the backup: 276/276 rows converted, 0 rejects, and a game added through the app fills its columns. **books** done locally (`20261209231807_books_expand.sql`): 76/76 rows, 0 rejects; language mapped to ISO codes (unknown names kept in `extra`), ISBN stored without hyphens, `notes` merged into `review`, `tags` and `rereads` dropped. **movies** done locally (`20261209232046_movies_expand.sql`): 152/152 rows, 0 rejects; adds the missing `updated_at`, and a shared `private.num_in` range helper. List columns keep their original order (cast billing, tags as entered). The three migrations replay cleanly from the baseline on a fresh copy of the data. **expenses** done locally (`20261209232902_expenses_expand.sql`): 163/163 rows, 0 rejects, totals match to the cent; indexes on `(user_id, date desc)` and `(user_id, category)`; no `visibility` (expenses are never shared). **wines** done locally (`20261209233436_wines_expand.sql`): 8/8 rows, 0 rejects. New `cellars` + `cellar_members` (owner / editor / viewer), seeded with one "Shared cellar" from `wine_members` (the member who added the wines is owner); `wines.cellar_id` is backfilled and new wines go into the writer's cellar. Members can read their cellar and its members; outsiders and anon see nothing. The current wines policy and `wine_members` stay until step 3/4, so until then a new member must be added to both. Non-year vintages such as `NV` are kept in `extra`. All five migrations replay cleanly from the baseline. **trips + trip cards** done locally (`20261209233729_trips_expand.sql`): 1/1 trips, 97/97 cards. `trip_cards.trip_id` is no longer generated: it's a real column with a foreign key to trips (`on delete cascade`), filled by the trigger; the old `trips_delete_cards` trigger goes in step 4. Currency symbols become ISO codes (`$` → `USD`), start times become `time`, `loc` becomes `lat`/`lng`. One reject: card `c1785092233417` ("sad") points at trip `t1`, which doesn't exist; it is kept, unlinked, with `t1` in `extra` (decide in step 4 whether to delete it). Access checked: a shared editor can add cards, an outsider sees and adds nothing, deleting a trip removes its cards. The app's sample trip, created through the UI on `dev:local`, fills every column.
 
-**Step 2 is complete locally.** All seven migrations replay from the baseline. Next: a fresh production backup, then `npx supabase db push --remote` (run by you), then step 3.
+**Step 2 is live on production** (2026-12-10). Backup first: `Documents\Backups\backlog\2026-12-10_0939`. After `db push --remote`, every row has its typed columns (games 278, books 76, movies 152, expenses 164, wines 8, trips 1, trip cards 97); the only reject is the orphan card. The app and the MCP keep working unchanged. Next: step 3.
 
 One migration per table:
 - Add the typed columns, nullable, with no constraints yet.
@@ -500,11 +500,53 @@ One migration per table:
 - Add the constraints as `NOT VALID`, fix the rejects, then `VALIDATE CONSTRAINT`.
 
 ### Step 3: switch the code
-- `lib/data/store.ts`, `lib/trips/store.ts` and `backlog-tools.ts` read and write columns through per-collection mappers (generated from the configs where possible).
-- Range filters become real column filters (`.gte("date", …)`).
-- Realtime payloads go through the same mapper.
-- Tests: existing store tests are updated, and mapper tests are round-tripped against the seeds (`public/seeds/*.json`).
-- Deploy the app and the MCP Edge Function together.
+
+**Survey (2026-12-10).** Every database read and write is in the three files above; no page or component calls Supabase directly (besides `goals` and the `admin_usage` RPC, which don't touch these tables). The pages work on `Item` objects keyed by the config field names (`releaseDate`, `epLength`, `watchedOn`…), and so do export/import, the starter seeds and the MCP. So the plan is: **keep `Item` / `Trip` / `TripCard` exactly as they are and convert at the store boundary.** Pages only change where a column holds a value in a different form than the object did.
+
+#### 3a. Row mappers (one shared module)
+- `supabase/functions/_shared/rows.ts`: plain TypeScript, no imports, so the app (Node/Next) and the Edge Function (Deno) both use it, like `collections.json`.
+- Per table, a column map `field → column` (`releaseDate → release_date`, `startTime → start_time`, `order → sort_order`, `trip → trip_id`, `loc → lat`/`lng`…).
+- `toItem(row)`: columns → fields, `null` → left out, `extra` spread back in. `fromItem(item)`: fields → columns, `""` → `null`, numbers parsed, any field with no column → `extra`. So unknown keys survive a round trip and old backups still import unchanged.
+- Value conversions that need lookups:
+  - **games.platform**: the object keeps the platform *name*; the mapper writes `platform_id`. Names, aliases (`Epic` → Epic Games, `Xbox` → Xbox app (PC), `PS5`…) and ids come from the `platforms` table, loaded once per session (17 rows) and cached.
+  - **books.language**: stored as an ISO code (`en`); see 3c.
+  - **books.isbn**: digits only; the lookup already works with that.
+  - **trips.currency**: symbols → ISO (`$` → `USD`), same table as `private.currency_code`.
+- Tests: round-trip every seed (`public/seeds/*.json`) and a sample of the backup's shapes through `fromItem` → `toItem` and compare; one case per conversion above.
+
+#### 3b. Stores
+- `lib/data/store.ts`: `select("*")` + `toItem`; upsert `fromItem` rows (no `data`); `loadMonth` filters the `date` column. Wines: drop `added_by`/`updated_at` from the payload (the trigger sets the cellar, `set_updated_at` the time); the realtime handler maps `payload.new` with `toItem`.
+- `lib/trips/store.ts`: same for trips and cards; realtime through the mapper. Card `addedBy` (a display initial, "Me") is not the `added_by` user id: it stays a field and goes to `extra` unless we add a column.
+- `backlog-tools.ts` (`supabaseRows`): same; range filters become `.gte(field column, …)`. The `DERIVE` for games goes away (the database derived `source` already); keep the in-memory version for tests.
+- Games `derive` in `config/collections/games.ts`: can stay for imported old backups; harmless.
+- Use the generated `lib/db/types.ts` for the row types.
+
+#### 3c. Pages that change
+| Page / part | Change |
+|---|---|
+| Games, modal "Platform" | Options come from the `platforms` table, grouped PC / Xbox / PlayStation / Nintendo / mobile (adds consoles). The old short names stop being offered; stored ones already map. |
+| Games, stats "Platforms" and the share card | Show the full name; nothing else. |
+| Books, modal "Language" | A picker of languages instead of free text, shown in the UI language (`Intl.DisplayNames`), stored as the code. Table, detail, search and the "Languages" stat show the name. |
+| Books, `tags` / `notes` / `rereads` | Already not in the config; nothing to do (`notes` is part of `review` now). |
+| Wines | Nothing visible. Access moves from `wine_members` to the cellar (3d). |
+| Expenses | Nothing visible; month loading uses the column. |
+| Movies | Nothing visible. |
+| Trips | Nothing visible if the mapper is right; most risk is here (`loc`, `order`, `startTime`, `currency`, card ↔ trip link), so it gets the most tests: the sample trip and the backup's trip round-trip exactly. |
+| Settings, export all | Unchanged (goes through `load`); exported JSON keeps today's shape. |
+| Home picker, goals, admin usage | Unchanged. |
+
+#### 3d. Database changes for step 3 (one migration)
+- The sync triggers must not undo code writes: an `insert … on conflict` fires `BEFORE INSERT`, which would refill the columns from `data`. Make `data` default `'{}'` and nullable, and have each trigger copy only when `data` carries values.
+- The other way round, until step 4: a trigger fills `data` from the columns when the code didn't send it. Old open tabs, a not-yet-deployed MCP and a rollback to the previous build keep working.
+- Wines policy: replace `wines_member_all` (via `wine_members`) with cellar policies (`is_cellar_member`; editors and owners write, viewers read).
+
+#### 3e. Order and rollout
+1. Migration 3d, local; run the current app against it to confirm nothing changes.
+2. Mappers + tests (3a).
+3. Stores + MCP (3b), with `tsc`, vitest and the MCP tests.
+4. Page changes (3c).
+5. Check on `dev:local` with the backup copy: every library, add/edit/delete, wines live sync between two accounts, the trip planner (drag, itinerary, map, share), export then re-import with no diff.
+6. Production: backup, `db push` (the user), then deploy the app and the MCP Edge Function together; check counts and `migration_rejects` again.
 
 ### Step 4: contract
 After a week with no problems:
