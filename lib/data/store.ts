@@ -1,11 +1,13 @@
-// Persistence for one collection. Mirrors the legacy GamesCollection sync:
-// one table per collection key holding `{ id, data }` rows.
+// Persistence for one collection, in its own table with typed columns. Rows
+// are converted to and from `Item` by supabase/functions/_shared/rows.ts, so the
+// app keeps working with the same objects as before.
 //  - per-user tables: PK (user_id, id), rows scoped by RLS to the owner
 //  - `wines`: a shared cellar, PK id alone, `added_by` audit column, and a
-//    realtime channel so both members stay in sync
+//    realtime channel so the cellar's members stay in sync
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { monthKey } from "@/lib/collection/format";
 import type { CollectionKey, Item } from "@/lib/collection/types";
+import { fromObj, loadPlatforms, selectList, toObj, type Row, type RowCtx } from "@/supabase/functions/_shared/rows";
 
 export type RemoteChange = { type: "upsert"; item: Item } | { type: "delete"; id: string };
 
@@ -35,28 +37,36 @@ async function check(p: PromiseLike<{ error: unknown }>) {
 
 export function supabaseStore(sb: SupabaseClient, key: CollectionKey, uid: string): CollectionStore {
   const table = key;
+  const cols = selectList(table);
+  // Games name their platform; the row stores its id.
+  const ctx = async (): Promise<RowCtx> => (key === "games" ? { platforms: await loadPlatforms(sb) } : {});
 
-  const unwrap = ({ data, error }: { data: unknown; error: unknown }) => {
+  const unwrap = async ({ data, error }: { data: unknown; error: unknown }) => {
     if (error) throw error;
-    return ((data ?? []) as { data: Item | null }[]).map((r) => r.data).filter((x): x is Item => !!x);
+    const c = await ctx();
+    return ((data ?? []) as Row[]).map((r) => toObj<Item>(table, r, c));
   };
-  const load = async () => unwrap(await sb.from(table).select("data"));
-  // Dates are "YYYY-MM-DD" text inside the jsonb, so a string range picks the month.
+  const load = async () => unwrap(await sb.from(table).select(cols));
   const loadMonth = async (month: string) => {
     const [y, m] = month.split("-").map(Number);
     const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
-    return unwrap(await sb.from(table).select("data").gte("data->>date", `${month}-01`).lt("data->>date", `${next}-01`));
+    return unwrap(await sb.from(table).select(cols).gte("date", `${month}-01`).lt("date", `${next}-01`));
+  };
+  const upsert = async (list: Item[], owner: Row, onConflict: string) => {
+    if (!list.length) return;
+    const c = await ctx();
+    const rows = list.map((g) => ({ ...fromObj(table, g, c), ...owner }));
+    await check(sb.from(table).upsert(rows, { onConflict }));
   };
 
   if (isShared(key)) {
-    const row = (g: Item) => ({ id: g.id, data: g, added_by: uid, updated_at: new Date().toISOString() });
+    // The cellar is set by the database (the writer's), and updated_at by its trigger.
+    const owner = { added_by: uid };
     return {
       load,
       loadMonth,
-      putOne: (g) => check(sb.from(table).upsert(row(g), { onConflict: "id" })),
-      putAll: async (list) => {
-        if (list.length) await check(sb.from(table).upsert(list.map(row), { onConflict: "id" }));
-      },
+      putOne: (g) => upsert([g], owner, "id"),
+      putAll: (list) => upsert(list, owner, "id"),
       delOne: (id) => check(sb.from(table).delete().eq("id", id)),
       delMany: async (ids) => {
         if (ids.length) await check(sb.from(table).delete().in("id", ids));
@@ -71,8 +81,9 @@ export function supabaseStore(sb: SupabaseClient, key: CollectionKey, uid: strin
               if (id) onChange({ type: "delete", id });
               return;
             }
-            const item = (payload.new as { data?: Item } | null)?.data;
-            if (item) onChange({ type: "upsert", item });
+            const row = payload.new as Row | null;
+            // Shared collections have no lookups, so no context is needed here.
+            if (row?.id) onChange({ type: "upsert", item: toObj<Item>(table, row) });
           })
           .subscribe();
         return () => {
@@ -82,14 +93,12 @@ export function supabaseStore(sb: SupabaseClient, key: CollectionKey, uid: strin
     };
   }
 
-  const row = (g: Item) => ({ user_id: uid, id: g.id, data: g });
+  const owner = { user_id: uid };
   return {
     load,
     loadMonth,
-    putOne: (g) => check(sb.from(table).upsert(row(g), { onConflict: "user_id,id" })),
-    putAll: async (list) => {
-      if (list.length) await check(sb.from(table).upsert(list.map(row), { onConflict: "user_id,id" }));
-    },
+    putOne: (g) => upsert([g], owner, "user_id,id"),
+    putAll: (list) => upsert(list, owner, "user_id,id"),
     delOne: (id) => check(sb.from(table).delete().eq("user_id", uid).eq("id", id)),
     delMany: async (ids) => {
       if (ids.length) await check(sb.from(table).delete().eq("user_id", uid).in("id", ids));

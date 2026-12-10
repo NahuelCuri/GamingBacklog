@@ -3,6 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { byOrder, seedTrips, withOrder, type TripCard } from "./model";
+import { fromObj, toObj } from "@/supabase/functions/_shared/rows";
 import { diffRows, localKey, memoryTripStore, supabaseTripStore, type TripChange, type TripStore } from "./store";
 import { useTrips } from "./useTrips";
 
@@ -37,14 +38,18 @@ describe("supabaseTripStore", () => {
     await s.upsert("trips", []);
     expect(log[0]).toEqual(["from", "trip_cards"]);
     expect(log[1][0]).toBe("upsert");
-    expect(log[1][1]).toEqual([expect.objectContaining({ id: "c1", data: card("c1"), added_by: "u1" })]);
+    expect(log[1][1]).toEqual([{ ...fromObj("trip_cards", card("c1")), added_by: "u1" }]);
+    const [written] = log[1][1] as Record<string, unknown>[];
+    expect(written).toMatchObject({ trip_id: "t1", title: "c1" });
+    expect(written).not.toHaveProperty("data");
     expect(log[1][2]).toEqual({ onConflict: "id" });
     expect(log.slice(2)).toEqual([["from", "trips"], ["delete"], ["in", "id", ["t1"]]]);
   });
 
-  it("load unwraps both tables and throws on error", async () => {
-    const ok = supabaseTripStore(fakeSupabase({ data: [{ data: card("c1") }, { data: null }] }).sb, "u1");
-    expect(await ok.load()).toMatchObject({ trips: [card("c1")], cards: [card("c1")] });
+  it("load maps both tables' rows and throws on error", async () => {
+    const row = { id: "c1", trip_id: "t1", title: "c1", type: "place", status: "idea", start_time: "09:30:00", lat: 1, lng: 2, sort_order: 4, extra: {} };
+    const ok = supabaseTripStore(fakeSupabase({ data: [row] }).sb, "u1");
+    expect((await ok.load()).cards).toEqual([card("c1", { tags: [], startTime: "09:30", loc: { lat: 1, lng: 2 }, order: 4 })]);
     const bad = supabaseTripStore(fakeSupabase({ error: { message: "permission denied" } }).sb, "u1");
     await expect(bad.load()).rejects.toMatchObject({ message: "permission denied" });
   });
@@ -77,11 +82,11 @@ describe("supabaseTripStore", () => {
     const sb = { channel: (n: string) => (expect(n).toBe("trips-u1"), channel), removeChannel: (c: unknown) => removed.push(c) };
     const got: TripChange[] = [];
     const off = supabaseTripStore(sb as never, "u1").subscribe!((c) => got.push(c));
-    handlers.trip_cards({ eventType: "UPDATE", new: { id: "c1", data: card("c1") } });
+    handlers.trip_cards({ eventType: "UPDATE", new: fromObj("trip_cards", card("c1")) });
     handlers.trips({ eventType: "DELETE", old: { id: "t1" } });
-    handlers.trips({ eventType: "INSERT", new: { id: "t2" } }); // no data: ignored
+    handlers.trips({ eventType: "INSERT", new: null }); // nothing: ignored
     handlers.trip_shares({ eventType: "INSERT", new: { trip_id: "t1" } });
-    expect(got).toEqual([{ kind: "cards", type: "upsert", row: card("c1") }, { kind: "trips", type: "delete", id: "t1" }, { kind: "shares", type: "reload" }]);
+    expect(got).toEqual([{ kind: "cards", type: "upsert", row: toObj("trip_cards", fromObj("trip_cards", card("c1"))) }, { kind: "trips", type: "delete", id: "t1" }, { kind: "shares", type: "reload" }]);
     off();
     expect(removed).toEqual([channel]);
   });

@@ -548,6 +548,15 @@ One migration per table:
 5. Check on `dev:local` with the backup copy: every library, add/edit/delete, wines live sync between two accounts, the trip planner (drag, itinerary, map, share), export then re-import with no diff.
 6. Production: backup, `db push` (the user), then deploy the app and the MCP Edge Function together; check counts and `migration_rejects` again.
 
+Progress (2026-12-10), all local:
+- **Migration** `20261210142225_code_switch.sql`: `data` defaults to `'{}'`; the sync triggers run only when a write carries `data`; new `<table>_to_data` triggers rebuild `data` from the columns on every write (removed in step 4); `wines_default_cellar` puts a new wine in the writer's cellar; wines policies are by cellar (`is_cellar_member` reads, new `can_edit_cellar` writes). Checked as an authenticated user: column-only upserts keep their values and fill `data`, old `data` writes still fill the columns, an outsider sees no wines and can't add one.
+- **Mappers** `supabase/functions/_shared/rows.ts` (`toObj`, `fromObj`, `selectList`, `columnOf`, `loadPlatforms`), tests in `tests/rows.test.ts`. On all the backup's rows, `fromObj(data)` gives the same columns as the step 2 triggers (the only differences: rounding the database does, and the orphan card).
+- **Stores and MCP** switched: `lib/data/store.ts`, `lib/trips/store.ts`, `backlog-tools.ts`. Games read `platforms` once per client. `tsconfig` gets `allowImportingTsExtensions` (the MCP imports `./rows.ts`, as Deno needs).
+- **Pages**: the games Platform picker lists the 17 platforms (consoles included); books Language is a field with suggestions, stored as the ISO code and shown as the English name (the plan's "UI language" names are left for later). Trip money shows `$` for `USD`. A card's `addedBy` label ("Me") is no longer kept.
+- **Checked** on `dev:local` with a test account holding a copy of the backup: games, books, movies, expenses (by month), wines, trips (cards, itinerary, map) load; edits and adds save to the columns and read back (platform → PlayStation 5, a book in "Japonés" → `ja` / Japanese, a card with day and start time, a wine saved as a cellar editor). The MCP storage was run against the same database. `tsc`, lint and 27 test files / 333 tests pass.
+- **Not checked**: wines live sync between two signed-in accounts, export → re-import, and `next build` (fails locally before and after these changes, in webpack's hashing on Node 24; CI builds on Node 22).
+- **Rollout order**: `db push` first is safe on its own (the current app and MCP keep writing `data`, which still fills the columns), then the app (merge to `main`) and `supabase functions deploy mcp --no-verify-jwt`.
+
 ### Step 4: contract
 After a week with no problems:
 - Drop the sync triggers.

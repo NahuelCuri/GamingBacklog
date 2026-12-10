@@ -92,9 +92,12 @@ export const statusDotColor = (v: unknown) => {
   return !s || s.dot === "transparent" ? "#4a514c" : s.dot;
 };
 
+/** Symbols for the currency codes trips store ("USD"); older trips stored the symbol itself. */
+const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
+
 export function money(n: unknown, cur?: string): string {
   if (n == null || n === "") return "";
-  const c = cur || "$";
+  const c = (cur && SYMBOLS[cur]) || cur || "$";
   const v = numberFormat(undefined).format(Number(n));
   return c === "$" ? "$" + v : c + " " + v;
 }

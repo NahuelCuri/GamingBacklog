@@ -1,13 +1,14 @@
 // Trip Planner storage. Trips and cards live in the `trips` and `trip_cards`
-// tables (PK id, row { id, data, added_by, updated_at }). Each trip has an owner
+// tables (PK id, typed columns, converted by supabase/functions/_shared/rows.ts). Each trip has an owner
 // and may be shared with other accounts (`trip_shares`); RLS returns only the
 // trips the user owns or was invited to (supabase/trips_sharing.sql). A
 // realtime channel follows edits by the others in a trip.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fromObj, selectList, toObj, type Row } from "@/supabase/functions/_shared/rows";
 import type { Trip, TripCard, TripData } from "./model";
 
 export type TripKind = "trips" | "cards";
-const TABLE: Record<TripKind, string> = { trips: "trips", cards: "trip_cards" };
+const TABLE = { trips: "trips", cards: "trip_cards" } as const;
 
 /** Someone with access to a trip: its owner or a guest. */
 export interface TripPerson {
@@ -48,23 +49,27 @@ export function supabaseTripStore(sb: SupabaseClient, uid: string): TripStore {
   return {
     uid,
     async load() {
-      const [tr, cr, pr] = await Promise.all([sb.from(TABLE.trips).select("data"), sb.from(TABLE.cards).select("data"), sb.rpc("trip_people")]);
+      const [tr, cr, pr] = await Promise.all([
+        sb.from(TABLE.trips).select(selectList(TABLE.trips)),
+        sb.from(TABLE.cards).select(selectList(TABLE.cards)),
+        sb.rpc("trip_people"),
+      ]);
       fail(tr.error);
       fail(cr.error);
       fail(pr.error);
-      const rows = <T>(r: { data: unknown }) => ((r.data as { data: T | null }[] | null) || []).map((x) => x.data).filter(Boolean) as T[];
+      const rows = <T extends { id: string }>(kind: TripKind, r: { data: unknown }) => ((r.data as Row[] | null) || []).map((x) => toObj<T>(TABLE[kind], x));
       const people = ((pr.data as { trip_id: string; user_id: string; email: string; role: TripPerson["role"] }[] | null) || []).map((p) => ({
         trip: p.trip_id, user: p.user_id, email: p.email, role: p.role,
       }));
-      return { trips: rows<Trip>(tr), cards: rows<TripCard>(cr), people };
+      return { trips: rows<Trip>("trips", tr), cards: rows<TripCard>("cards", cr), people };
     },
     async upsert(kind, list) {
       if (!list.length) return;
-      const now = new Date().toISOString();
       // No owner_id: a new trip gets the writer as owner (column default), an existing one keeps its owner.
+      // updated_at is stamped by the database.
       const { error } = await sb
         .from(TABLE[kind])
-        .upsert(list.map((x) => ({ id: x.id, data: x, added_by: uid, updated_at: now })), { onConflict: "id" });
+        .upsert(list.map((x) => ({ ...fromObj(TABLE[kind], x), added_by: uid })), { onConflict: "id" });
       fail(error);
     },
     async remove(kind, ids) {
@@ -88,8 +93,8 @@ export function supabaseTripStore(sb: SupabaseClient, uid: string): TripStore {
           if (id) onChange({ kind, type: "delete", id });
           return;
         }
-        const row = (p.new as { data?: Trip & TripCard } | null)?.data;
-        if (row) onChange({ kind, type: "upsert", row } as TripChange);
+        const row = p.new as Row | null;
+        if (row?.id) onChange({ kind, type: "upsert", row: toObj(TABLE[kind], row) } as TripChange);
       };
       const channel = sb
         .channel("trips-" + uid)
