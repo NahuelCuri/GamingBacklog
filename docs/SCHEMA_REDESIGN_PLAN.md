@@ -563,8 +563,144 @@ After a week with no problems:
 - Move leftover keys into `extra`, then drop `data`.
 - Drop `trip_members`, `wine_members` and the old generated `trip_id`.
 
-### Step 5: RLS tests
-Write tests against the local database for each role: the owner, a friend, a stranger, and a signed-out visitor. Each test checks what that role can read and write. Use pgTAP (`supabase test db`) or Vitest with one client per role. This is the part most projects skip, and it's what makes public profiles safe.
+### Step 5: RLS tests ✅ (2026-12-11)
+
+Done: `npm run test:db`, 4 files, 59 tests, all passing on the local stack; no RLS holes found. Implemented by the `implementer` subagent from this spec, with two minor deviations: the `platforms` insert omits `id` (an identity column, which otherwise gives `428C9` instead of `42501`), and `trip_people` rows are filtered to trip T before counting.
+
+**Goal:** an automated suite, run against the local Supabase stack, proving what each role can read and write in every table the app uses, as RLS stands after step 3.
+
+Do it before step 4: the suite then guards the contract. It doesn't depend on `data` or `wine_members`, which step 4 removes. The "friend" and "public visitor" roles come with the sharing plan, and their tests come with it; this step covers the access that exists today.
+
+**Decisions**
+- **Vitest + supabase-js, one client per role, not pgTAP.** It goes through PostgREST like the app does, so it checks grants and policies together. No new dependency, and no SQL test framework to learn.
+- **Its own command, `npm run test:db`.** `npm test` stays fast and doesn't need Docker.
+- **Fresh users per run** (`rls-<label>-<runId>@example.test`) created with the service role and deleted at the end. The suite never reads or writes existing rows, so it can run on the local copy of the backup. Never `db reset` for it.
+
+**Files**
+
+| File | |
+|---|---|
+| `vitest.db.config.mts` | new: same plugins as `vitest.config.mts`; `include: ["tests/db/**/*.db.test.ts"]`, `fileParallelism: false`, `testTimeout: 30_000` |
+| `vitest.config.mts` | add `"tests/db/**"` to `exclude` |
+| `package.json` | script `"test:db": "vitest run --config vitest.db.config.mts"` |
+| `tests/db/helpers.ts` | new: stack, clients, users, assertions |
+| `tests/db/personal.db.test.ts` | new: games, books, movies, expenses, goals |
+| `tests/db/trips.db.test.ts` | new: trips, trip_cards, trip_shares, `share_trip`, `trip_people` |
+| `tests/db/wines.db.test.ts` | new: wines, cellars, cellar_members |
+| `tests/db/misc.db.test.ts` | new: platforms, migration_rejects, `admin_usage` |
+
+**`tests/db/helpers.ts`**
+- `stack()`: runs `npx supabase status -o json` (as `scripts/dev-local.mjs` does), returns `{ url: API_URL, anonKey: PUBLISHABLE_KEY ?? ANON_KEY, serviceKey: SECRET_KEY ?? SERVICE_ROLE_KEY }`. If it fails, throw `Local Supabase is not running. Start it with: npm run db:start`. Never read `.env.local` (it points at production).
+- Every client: `createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })`.
+- `admin()`: service-role client. `anon()`: anon-key client, not signed in.
+- `runId = Date.now().toString(36)`. `tid(prefix)` returns a unique text id, `${prefix}-${runId}-${n}`.
+- `createUser(label)`: `admin().auth.admin.createUser({ email, password, email_confirm: true })` with a random password, then a new anon-key client signs in with it. Returns `{ id, email, client }`.
+- `deleteUsers(users)`: `admin().auth.admin.deleteUser(id)` for each. Foreign keys cascade their rows.
+- `expectDenied(res)`: `expect(res.error?.code).toBe("42501")`.
+- `expectNoRows(res)`: `expect(res.error).toBeNull(); expect(res.data).toEqual([])`.
+
+**How a denial shows up through PostgREST** (assert exactly this):
+- Blocked **insert** → error code `42501`.
+- Blocked **select** → no error, no rows.
+- Blocked **update/delete** → no error, 0 rows. Always chain `.select()` so the affected rows come back, assert `[]`, then re-read the row with the service role to prove it is unchanged or still there.
+- A **function revoked from anon** → error `42501`.
+
+**Minimum rows** (owner columns have no default on the personal tables, so send `user_id`):
+- games `{ id, user_id, title: "RLS game", status: "backlog" }`
+- books `{ id, user_id, title, status: "backlog" }`
+- movies `{ id, user_id, title, type: "Movie", status: "backlog" }`
+- expenses `{ id, user_id, title, type: "expense", amount: 1, date: "2026-01-01" }`
+- goals `{ user_id, collection: "games", year: 2026, target: 5 }`; its key is `(user_id, collection, year)`, there is no `id`
+- trips `{ id, name }`; `owner_id` defaults to the caller
+- trip_cards `{ id, trip_id, title }`
+- wines `{ id, cellar_id, title, status: "cellar" }`
+
+**`personal.db.test.ts`**: `describe.each` over games, books, movies, expenses and goals. Users: owner `A`, stranger `S`, plus `anon()`. `A` inserts one row in `beforeAll`.
+
+| Case | A | S | anon |
+|---|---|---|---|
+| select A's row | sees it | no rows | no rows |
+| insert a row with `user_id = A` | ok | 42501 | 42501 |
+| A inserts with `user_id = S` | 42501 | | |
+| update A's row | 1 row | 0 rows, unchanged | 0 rows, unchanged |
+| A updates its row's `user_id` to S | 42501 | | |
+| delete A's row | 1 row (run last) | 0 rows, still there | 0 rows, still there |
+
+**`trips.db.test.ts`**. Users: owner `O`, editor `E`, viewer `V`, stranger `S`, plus `anon()`.
+- Setup:
+  - `O` inserts trip `T` with two cards.
+  - `O` calls `rpc("share_trip", { p_trip: T, p_email: E.email })`, which gives editor.
+  - The service role inserts `trip_shares { trip_id: T, user_id: V.id, role: "viewer" }`, because `share_trip` only gives editor.
+
+| Case | O | E | V | S | anon |
+|---|---|---|---|---|---|
+| select trip T | yes | yes | yes | no rows | no rows |
+| update T's name | 1 row | 1 row | 0 rows | 0 rows | 0 rows |
+| delete T | (last test) | 0 rows | 0 rows | 0 rows | 0 rows |
+| select T's cards | 2 | 2 | 2 | no rows | no rows |
+| insert a card into T | ok | ok | 42501 | 42501 | 42501 |
+| update a card of T | 1 row | 1 row | 0 rows | 0 rows | 0 rows |
+| delete a card of T | | 1 row (its own new card) | 0 rows | 0 rows | |
+| select trip_shares of T | E and V | only its own | only its own | no rows | no rows |
+| insert into trip_shares directly | 42501 | | | 42501 | |
+
+Also:
+- `O` updates T's `owner_id` to `E.id`: no error, but the service role still reads `owner_id = O.id` (the `trips_keep_owner` trigger).
+- `S` inserts a trip with `owner_id: O.id`: 42501.
+- `share_trip`:
+  - `S` on T returns `"not_owner"`.
+  - `O` with an unknown email returns `"not_found"`.
+  - `O` with its own email returns `"self"`.
+  - `anon` gets 42501.
+- `trip_people`:
+  - `O` gets 3 rows for T (owner, editor, viewer).
+  - `S` gets none for T.
+  - `anon` gets 42501.
+- Leaving a trip: `E` deletes its own `trip_shares` row (1 row). Afterwards `E` gets no rows when selecting T.
+- Last test: `O` deletes T (1 row), and the service role finds no cards left for T.
+
+**`wines.db.test.ts`**. Users: cellar owner `CO`, editor `CE`, viewer `CV`, non-member `N`, plus `anon()`.
+- Setup:
+  - The service role inserts cellar `C` (`name: "RLS cellar <runId>"`, `created_by: CO.id`).
+  - It inserts three `cellar_members` rows for C, with roles owner, editor and viewer.
+  - `CO` inserts one wine in C.
+
+| Case | CO | CE | CV | N | anon |
+|---|---|---|---|---|---|
+| select C's wine | yes | yes | yes | no rows | no rows |
+| insert with `cellar_id: C` | ok | ok | 42501 | 42501 | 42501 |
+| update C's wine | 1 row | 1 row | 0 rows | 0 rows | 0 rows |
+| delete a wine in C | | 1 row (its own) | 0 rows | 0 rows | |
+| select cellar C | yes | yes | yes | no rows | no rows |
+| select C's members | 3 rows | 3 rows | 3 rows | no rows | no rows |
+| insert into cellars | 42501 | | | 42501 | |
+
+Also:
+- `CE` inserts a wine without `cellar_id`: it lands in C (the `wines_default_cellar` trigger).
+- `N` inserts a wine without `cellar_id`: 42501.
+- Privilege escalation:
+  - `N` inserts itself into `cellar_members` for C: 42501.
+  - `CV` updates its own member row to `role: "editor"`: 0 rows, still viewer.
+- Cleanup (`afterAll`): the service role deletes cellar C (wines cascade), then the users.
+
+**`misc.db.test.ts`**
+- `platforms`: `anon` and a signed-in user both read more than 0 rows. A signed-in user's insert gets 42501.
+- `migration_rejects`: a signed-in user and `anon` both get no rows or 42501 (either passes).
+- `admin_usage`: a test user gets an error whose message contains `not authorized`. `anon` gets an error.
+
+**Don't**
+- Change migrations, policies or functions. If a test exposes a real hole, don't weaken the assertion: stop and report the failing case.
+- Add a dependency, use pgTAP, or put these tests in `npm test`.
+- Touch production, read `.env.local`, or run `supabase db reset`.
+- Read or write rows that the run's own users didn't create.
+- Test `wine_members`, `data` or realtime.
+
+**Verify**
+1. `npm run db:start` (Docker Desktop running). Prerequisite only.
+2. `npm run test:db`: every test passes.
+3. Run `npm run test:db` a second time: it passes again, which shows cleanup and unique ids work.
+4. Check the tests can fail: temporarily expect `S` to see A's game, confirm that test fails, then revert.
+5. `npm test`: passes, with no `tests/db` files in its output. `npm run lint`: clean.
 
 ## Order relative to the other plans
 

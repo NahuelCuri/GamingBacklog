@@ -13,6 +13,7 @@
     "preview": "next build && node scripts/preview.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:db": "vitest run --config vitest.db.config.mts",
     "lint": "eslint",
     "districts": "vite-node --config vitest.config.mts scripts/districts.ts",
     "mcp": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/mcp/server.mjs",
