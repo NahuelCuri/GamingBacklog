@@ -4,6 +4,7 @@ import type { Item } from "@/lib/collection/types";
 import { collectionActions } from "./collection-actions";
 import { canTransfer, collectionReducer, initialCollectionState, type CollectionAction, type CollectionState } from "./collection-state";
 import { memoryStore, supabaseStore, type CollectionStore } from "./store";
+import { fromObj, selectList, toObj } from "@/supabase/functions/_shared/rows";
 import { buildExports, diffImport, exportFileName, parseImport } from "./transfer";
 
 const a = (id: string, title = id): Item => ({ id, title });
@@ -203,10 +204,10 @@ describe("month-by-month loading (expenses)", () => {
     expect(h.loadMonth).toHaveBeenCalledTimes(1);
   });
 
-  it("supabase reads a month as a date range on the jsonb", async () => {
+  it("supabase reads a month as a range on the date column", async () => {
     const { sb, log } = fakeSupabase();
     await supabaseStore(sb, "expenses", "u1").loadMonth!("2026-12");
-    expect(log).toEqual([["from", "expenses"], ["select", "data"], ["gte", "data->>date", "2026-12-01"], ["lt", "data->>date", "2027-01-01"]]);
+    expect(log).toEqual([["from", "expenses"], ["select", selectList("expenses")], ["gte", "date", "2026-12-01"], ["lt", "date", "2027-01-01"]]);
   });
 });
 
@@ -234,31 +235,41 @@ function fakeSupabase(result: { data?: unknown; error?: unknown } = {}) {
 describe("supabaseStore", () => {
   it("per-user tables scope writes and deletes to the user", async () => {
     const { sb, log } = fakeSupabase();
-    const s = supabaseStore(sb, "games", "u1");
+    const s = supabaseStore(sb, "books", "u1");
     await s.putOne(a("1"));
     await s.delMany(["1", "2"]);
     await s.clearAll();
     expect(log).toEqual([
-      ["from", "games"], ["upsert", { user_id: "u1", id: "1", data: a("1") }, { onConflict: "user_id,id" }],
-      ["from", "games"], ["delete"], ["eq", "user_id", "u1"], ["in", "id", ["1", "2"]],
-      ["from", "games"], ["delete"], ["eq", "user_id", "u1"],
+      ["from", "books"], ["upsert", [{ ...fromObj("books", a("1")), user_id: "u1" }], { onConflict: "user_id,id" }],
+      ["from", "books"], ["delete"], ["eq", "user_id", "u1"], ["in", "id", ["1", "2"]],
+      ["from", "books"], ["delete"], ["eq", "user_id", "u1"],
     ]);
     expect(s.subscribe).toBeUndefined();
+  });
+
+  it("games read the platforms once, to store the platform's id", async () => {
+    const { sb, log } = fakeSupabase({ data: [{ id: 1, name: "Steam", family: "pc" }] });
+    const s = supabaseStore(sb, "games", "u1");
+    await s.putOne({ id: "g", title: "G", platform: "Steam" });
+    await s.putOne({ id: "g", title: "G", platform: "Steam" });
+    expect(log.filter((l) => l[0] === "from").map((l) => l[1])).toEqual(["platforms", "games", "games"]);
+    expect(log.find((l) => l[0] === "upsert")![1]).toEqual([expect.objectContaining({ id: "g", platform_id: 1, user_id: "u1" })]);
   });
 
   it("wines is shared: keyed by id with an added_by audit column", async () => {
     const { sb, log } = fakeSupabase();
     const s = supabaseStore(sb, "wines", "u1");
     await s.putOne(a("w1"));
-    const [, [, row, opts]] = log;
-    expect(row).toMatchObject({ id: "w1", data: a("w1"), added_by: "u1" });
+    const [, [, [row], opts]] = log as [unknown, [string, Record<string, unknown>[], unknown]];
+    expect(row).toEqual({ ...fromObj("wines", a("w1")), added_by: "u1" });
+    expect(row).not.toHaveProperty("data");
     expect(opts).toEqual({ onConflict: "id" });
     expect(typeof s.subscribe).toBe("function");
   });
 
-  it("load unwraps data rows and throws on error", async () => {
-    const ok = supabaseStore(fakeSupabase({ data: [{ data: a("1") }, { data: null }] }).sb, "books", "u1");
-    expect(await ok.load()).toEqual([a("1")]);
+  it("load maps rows to items and throws on error", async () => {
+    const ok = supabaseStore(fakeSupabase({ data: [{ id: "1", title: "1", language: "es", extra: { kept: true } }] }).sb, "books", "u1");
+    expect(await ok.load()).toEqual([{ id: "1", title: "1", language: "Spanish", genres: [], kept: true }]);
     const bad = supabaseStore(fakeSupabase({ error: { message: "permission denied" } }).sb, "books", "u1");
     await expect(bad.load()).rejects.toMatchObject({ message: "permission denied" });
   });
@@ -278,13 +289,13 @@ describe("supabaseStore", () => {
     const changes: unknown[] = [];
     const unsubscribe = supabaseStore(sb as never, "wines", "u1").subscribe!((c) => changes.push(c));
 
-    handler!({ eventType: "INSERT", new: { id: "w1", data: a("w1") } });
-    handler!({ eventType: "UPDATE", new: { id: "w1", data: a("w1", "Malbec") } });
+    handler!({ eventType: "INSERT", new: { id: "w1", title: "w1", extra: {} } });
+    handler!({ eventType: "UPDATE", new: { id: "w1", title: "Malbec", extra: {} } });
     handler!({ eventType: "DELETE", old: { id: "w1" } });
-    handler!({ eventType: "UPDATE", new: { id: "w2" } }); // no data: ignored
+    handler!({ eventType: "UPDATE", new: null }); // nothing: ignored
     expect(changes).toEqual([
-      { type: "upsert", item: a("w1") },
-      { type: "upsert", item: a("w1", "Malbec") },
+      { type: "upsert", item: toObj("wines", { id: "w1", title: "w1" }) },
+      { type: "upsert", item: toObj("wines", { id: "w1", title: "Malbec" }) },
       { type: "delete", id: "w1" },
     ]);
     unsubscribe();

@@ -1,5 +1,6 @@
 // Ported from legacy-src/books-config.js (generated, then maintained by hand).
 import type { CollectionConfig } from "@/lib/collection/types";
+import { LANGUAGE_CODES, languageName } from "@/supabase/functions/_shared/rows";
 
 export const books: CollectionConfig = {
   key: "books",
@@ -184,7 +185,7 @@ export const books: CollectionConfig = {
         cols: 2,
         fields: [
           { key: "score", label: "Rating /10", kind: "number", min: 0, max: 10, step: 0.5, dockBeside: true },
-          { key: "language", label: "Language", kind: "text", placeholder: "e.g. English" },
+          { key: "language", label: "Language", kind: "combo", placeholder: "e.g. English", suggest: LANGUAGE_CODES.map(languageName) },
         ],
       },
       {

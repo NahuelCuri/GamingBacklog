@@ -1,0 +1,169 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Schema redesign: ER diagrams</title>
+<style>body{font-family:system-ui,sans-serif;margin:24px;background:#fafafa;color:#222}h1{font-size:20px;font-weight:500}h2{font-size:16px;font-weight:500;margin-top:32px}.mermaid{background:#fff;border:1px solid #ddd;border-radius:12px;padding:16px;overflow:auto}</style></head><body>
+<h1>Schema redesign: ER diagrams</h1><p>Generated from docs/SCHEMA_REDESIGN_PLAN.md. Keys and relationship columns only.</p>
+<h2>Data</h2><pre class="mermaid">erDiagram
+  AUTH_USERS ||--o{ GAMES : owns
+  AUTH_USERS ||--o{ BOOKS : owns
+  AUTH_USERS ||--o{ MOVIES : owns
+  AUTH_USERS ||--o{ EXPENSES : owns
+  AUTH_USERS ||--o{ GOALS : sets
+  AUTH_USERS ||--o{ CELLAR_MEMBERS : "belongs to"
+  CELLARS ||--o{ CELLAR_MEMBERS : has
+  CELLARS ||--o{ WINES : holds
+  PLATFORMS ||--o{ GAMES : "played on"
+  AUTH_USERS ||--o{ TRIPS : owns
+  TRIPS ||--o{ TRIP_CARDS : contains
+  TRIPS ||--o{ TRIP_SHARES : "co-edited via"
+  AUTH_USERS ||--o{ TRIP_SHARES : "invited to"
+
+  AUTH_USERS {
+    uuid id PK
+    text email
+  }
+  GAMES {
+    text id PK
+    uuid user_id FK
+    text title
+    text status
+    numeric score
+    numeric hours
+    smallint platform_id FK
+    text source
+    text tags "array"
+    bigint igdb_id
+    text visibility
+  }
+  PLATFORMS {
+    smallint id PK
+    text name UK
+    text family
+    smallint sort_order
+  }
+  BOOKS {
+    text id PK
+    uuid user_id FK
+    text title
+    text author
+    text status
+    text visibility
+  }
+  MOVIES {
+    text id PK
+    uuid user_id FK
+    text title
+    text type
+    text status
+    text visibility
+  }
+  EXPENSES {
+    text id PK
+    uuid user_id FK
+    date date
+    text type
+    numeric amount
+    text category
+  }
+  GOALS {
+    uuid user_id PK, FK
+    text collection PK
+    int year PK
+    int target
+  }
+  CELLARS {
+    uuid id PK
+    text name
+  }
+  CELLAR_MEMBERS {
+    uuid cellar_id PK, FK
+    uuid user_id PK, FK
+    text role
+  }
+  WINES {
+    text id PK
+    uuid cellar_id FK
+    text title
+    int vintage
+    text status
+  }
+  TRIPS {
+    text id PK
+    uuid owner_id FK
+    text name
+    date start_date
+    date end_date
+    text visibility
+  }
+  TRIP_CARDS {
+    text id PK
+    text trip_id FK
+    text title
+    text type
+    int day
+    float lat
+    float lng
+  }
+  TRIP_SHARES {
+    text trip_id PK, FK
+    uuid user_id PK, FK
+    text role
+  }
+</pre>
+<h2>Sharing</h2><pre class="mermaid">erDiagram
+  AUTH_USERS ||--o| PROFILES : has
+  AUTH_USERS ||--o{ FRIENDSHIPS : "user_a / user_b"
+  AUTH_USERS ||--o{ LIBRARY_SETTINGS : configures
+  AUTH_USERS ||--o{ LIBRARY_SHARE_RULES : sets
+  SHAREABLE_FIELDS ||--o{ LIBRARY_SHARE_RULES : "allowed field"
+  SHAREABLE_FIELDS ||--o{ TRIP_SHARE_RULES : "allowed field"
+  TRIPS ||--o{ TRIP_SHARE_RULES : has
+  TRIPS ||--o{ TRIP_SHARE_SETTINGS : has
+
+  PROFILES {
+    uuid user_id PK, FK
+    citext handle UK
+    text display_name
+    boolean is_public
+  }
+  FRIENDSHIPS {
+    uuid user_a PK, FK
+    uuid user_b PK, FK
+    uuid requested_by
+    text status
+  }
+  SHAREABLE_FIELDS {
+    text scope PK
+    text field PK
+    boolean locked
+    boolean default_friends
+    boolean default_public
+  }
+  LIBRARY_SETTINGS {
+    uuid user_id PK, FK
+    text collection PK
+    text default_visibility
+  }
+  LIBRARY_SHARE_RULES {
+    uuid user_id PK, FK
+    text collection PK, FK
+    text audience PK
+    text field PK, FK
+  }
+  TRIP_SHARE_RULES {
+    text trip_id PK, FK
+    text audience PK
+    text scope PK, FK
+    text field PK, FK
+  }
+  TRIP_SHARE_SETTINGS {
+    text trip_id PK, FK
+    text audience PK
+    text date_mode
+    text hidden_card_types "array"
+  }
+  TRIPS {
+    text id PK
+    text visibility
+  }
+</pre>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";mermaid.initialize({startOnLoad:true,theme:"neutral"});</script>
+</body></html>

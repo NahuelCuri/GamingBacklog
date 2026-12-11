@@ -1,8 +1,9 @@
 // The Backlog MCP: tools and JSON-RPC handling, shared by the Supabase Edge Function
 // (supabase/functions/mcp, Deno) and the local stdio server (scripts/mcp/server.mjs, Node).
-// Plain TypeScript with no runtime imports besides collections.json, so both can load it;
-// storage comes in as a `Rows`, already scoped to the signed-in user.
+// Plain TypeScript with no runtime imports besides collections.json and rows.ts, so both can
+// load it; storage comes in as a `Rows`, already scoped to the signed-in user.
 import collections from "./collections.json" with { type: "json" };
+import { columnOf, fromObj, loadPlatforms, selectList, toObj, type Row, type RowCtx, type Table } from "./rows.ts";
 
 export type Item = Record<string, unknown> & { id: string };
 
@@ -74,11 +75,15 @@ export interface Rows {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Sb = { from(table: string): any };
 
-/** Same tables and row shape as lib/data/store.ts; RLS on the caller's token does the scoping. */
+/** Same tables and columns as lib/data/store.ts (through rows.ts); RLS on the caller's token does the scoping. */
 export function supabaseRows(sb: Sb, uid: string): Rows {
-  const unwrap = ({ data, error }: { data: { data: Item | null }[] | null; error: unknown }) => {
+  const table = (c: string) => c as Table;
+  // Games name their platform; the row stores its id.
+  const ctx = async (c: string): Promise<RowCtx> => (c === "games" ? { platforms: await loadPlatforms(sb) } : {});
+  const unwrap = async (c: string, { data, error }: { data: Row[] | null; error: unknown }) => {
     if (error) throw error;
-    return (data ?? []).map((r) => r.data).filter((x): x is Item => !!x);
+    const x = await ctx(c);
+    return (data ?? []).map((r) => toObj<Item>(table(c), r, x));
   };
   const check = ({ error }: { error: unknown }) => {
     if (error) throw error;
@@ -86,24 +91,22 @@ export function supabaseRows(sb: Sb, uid: string): Rows {
   const shared = (c: string) => TRIP_TABLES.includes(c) || schemaOf(c).shared;
   return {
     async list(c, range) {
-      let q = sb.from(c).select("data");
-      if (range?.from) q = q.gte(`data->>${range.field}`, range.from);
-      if (range?.to) q = q.lte(`data->>${range.field}`, range.to);
-      return derived(c, unwrap(await q));
+      let q = sb.from(c).select(selectList(table(c)));
+      if (range?.from) q = q.gte(columnOf(table(c), range.field), range.from);
+      if (range?.to) q = q.lte(columnOf(table(c), range.field), range.to);
+      return derived(c, await unwrap(c, await q));
     },
     async get(c, id) {
-      let q = sb.from(c).select("data").eq("id", id);
+      let q = sb.from(c).select(selectList(table(c))).eq("id", id);
       if (!shared(c)) q = q.eq("user_id", uid);
-      return derived(c, unwrap(await q))[0] ?? null;
+      return derived(c, await unwrap(c, await q))[0] ?? null;
     },
     async put(c, items) {
       if (!items.length) return;
-      if (shared(c)) {
-        const at = new Date().toISOString();
-        check(await sb.from(c).upsert(items.map((g) => ({ id: g.id, data: g, added_by: uid, updated_at: at })), { onConflict: "id" }));
-      } else {
-        check(await sb.from(c).upsert(items.map((g) => ({ user_id: uid, id: g.id, data: g })), { onConflict: "user_id,id" }));
-      }
+      const x = await ctx(c);
+      const owner = shared(c) ? { added_by: uid } : { user_id: uid };
+      const rows = items.map((g) => ({ ...fromObj(table(c), g, x), ...owner }));
+      check(await sb.from(c).upsert(rows, { onConflict: shared(c) ? "id" : "user_id,id" }));
     },
     async remove(c, ids) {
       if (!ids.length) return;

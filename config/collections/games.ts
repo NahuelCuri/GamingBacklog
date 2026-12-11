@@ -1,5 +1,6 @@
 // Ported from legacy-src/games-config.js (generated, then maintained by hand).
 import type { CollectionConfig } from "@/lib/collection/types";
+import { PLATFORMS } from "@/supabase/functions/_shared/rows";
 
 export const games: CollectionConfig = {
   key: "games",
@@ -191,7 +192,7 @@ export const games: CollectionConfig = {
       {
         cols: 1,
         more: true,
-        fields: [{ key: "platform", label: "Platform", kind: "enum", options: ["Steam", "Epic", "EA", "GOG", "Xbox", "PlayStation", "Switch"] }],
+        fields: [{ key: "platform", label: "Platform", kind: "enum", options: PLATFORMS.map((p) => p.name) }],
       },
       {
         cols: 2,
