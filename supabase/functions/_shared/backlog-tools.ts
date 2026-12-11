@@ -304,7 +304,13 @@ export function shiftMonth(m: string, by: number): string {
   return new Date(Date.UTC(y, mo - 1 + by, 1)).toISOString().slice(0, 7);
 }
 
-const monthItems = (ctx: Ctx, m: string) => ctx.rows.list("expenses", { field: "date", from: `${m}-01`, to: `${m}-31` });
+// Last day of a YYYY-MM month: date columns reject days like 2026-11-31.
+export const monthEnd = (m: string): string => {
+  const [y, mo] = m.split("-").map(Number);
+  return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+};
+
+const monthItems = (ctx: Ctx, m: string) => ctx.rows.list("expenses", { field: "date", from: `${m}-01`, to: monthEnd(m) });
 const shiftDay = (d: string, by: number) => new Date(Date.parse(d + "T00:00:00Z") + by * 86400000).toISOString().slice(0, 10);
 const dayDiff = (a: string, b: string) => Math.abs(Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 86400000;
 
@@ -514,7 +520,7 @@ const EXTRA_TOOLS: Record<string, Tool> = {
     async run(a, ctx) {
       const month = String(a.month || todayOf(ctx).slice(0, 7));
       const lookback = Number(a.lookback) || 3;
-      const past = await ctx.rows.list("expenses", { field: "date", from: `${shiftMonth(month, -lookback)}-01`, to: `${shiftMonth(month, -1)}-31` });
+      const past = await ctx.rows.list("expenses", { field: "date", from: `${shiftMonth(month, -lookback)}-01`, to: monthEnd(shiftMonth(month, -1)) });
       const key = (g: Item) => `${g.type}|${loose(g.title)}`;
       const have = new Set((await monthItems(ctx, month)).map(key));
       const seen = new Map<string, { months: Set<string>; last: Item }>();
@@ -733,7 +739,7 @@ export const TOOLS: Record<string, Tool> = {
       let from = a.from as string | undefined, to = a.to as string | undefined;
       if (a.month) {
         from = `${a.month}-01`;
-        to = `${a.month}-31`; // dates compare as text, so day 31 closes any month
+        to = monthEnd(String(a.month));
       }
       if ((from || to) && !s.dateField) throw new Error(`${s.key} has no date to filter on`);
       let items = await ctx.rows.list(s.key, from || to ? { field: s.dateField!, from, to } : undefined);
