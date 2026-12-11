@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SCHEMAS_FILE, schemasJson } from "@/scripts/mcp/schemas";
 import { PRIOS, STATUSES, TYPES } from "@/lib/trips/model";
 import { COLLECTIONS as CONFIGS } from "@/config/collections";
-import { COLLECTIONS, DERIVE, dayIn, FIELD_HINTS, handleRpc, memoryRows, TRIP_CARD_PRIOS, TRIP_CARD_STATUSES, TRIP_CARD_TYPES, type Ctx, type Item } from "@/supabase/functions/_shared/backlog-tools";
+import { COLLECTIONS, DERIVE, dayIn, monthEnd, FIELD_HINTS, handleRpc, memoryRows, TRIP_CARD_PRIOS, TRIP_CARD_STATUSES, TRIP_CARD_TYPES, type Ctx, type Item } from "@/supabase/functions/_shared/backlog-tools";
 
 const ctxWith = (initial: Record<string, Item[]> = {}) => {
   const rows = memoryRows(initial);
@@ -51,6 +51,14 @@ describe("MCP derive", () => {
     for (const [key, c] of Object.entries(CONFIGS)) {
       for (const g of samples) expect([key, DERIVE[key]?.(g) ?? g]).toEqual([key, c.derive?.(g) ?? g]);
     }
+  });
+});
+
+describe("MCP month ranges", () => {
+  it("end on a real date, since date columns reject day 31 of short months", () => {
+    expect(monthEnd("2026-11")).toBe("2026-11-30");
+    expect(monthEnd("2028-02")).toBe("2028-02-29");
+    expect(monthEnd("2026-12")).toBe("2026-12-31");
   });
 });
 
