@@ -5,6 +5,7 @@
 // button names what's picked ("Tags: CRPG +1") and has a ✕ to clear it, so the
 // applied filters read off the toolbar without a row of chips.
 import { useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CaretUpIcon, CloseIcon, SearchIcon } from "@/components/icons";
 import { useDialog } from "@/lib/hooks/useDialog";
 
@@ -210,7 +211,8 @@ function Panel({
   );
 
   // Phones: a sheet over a dimmed page. Desktop: a panel under the button, closed by a click outside.
-  return mobile ? (
+  // In <body>: an ancestor with a transform makes position:fixed relative to it, which put the panel far from its button.
+  return createPortal(mobile ? (
     <div onClick={onClose} className="fixed inset-0 z-(--z-overlay) flex items-end bg-[rgba(6,7,7,.6)]" style={{ animation: "gfade .16s ease" }}>
       {body}
     </div>
@@ -219,7 +221,7 @@ function Panel({
       <div aria-hidden onClick={onClose} className="fixed inset-0 z-(--z-popover)" />
       {body}
     </>
-  );
+  ), document.body);
 }
 
 function Check() {
