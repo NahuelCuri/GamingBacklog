@@ -187,6 +187,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent) !important;
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A borderless input inside a bordered box (search bars): the box's own border shows focus, not a ring around the bare input. */
+.focus-shell:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.focus-shell input:focus-visible { outline: none; }
 button, [role=button], [role=tab], a, label, summary, input, select, textarea { touch-action: manipulation; }
 ::placeholder { color: var(--dim); }
 input[aria-label^="Search"]::placeholder { color: color-mix(in srgb, var(--dim) 60%, var(--muted)); }

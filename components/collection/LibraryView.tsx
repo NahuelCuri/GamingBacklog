@@ -136,7 +136,7 @@ export function LibraryView() {
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div
-          className="flex flex-1 items-center gap-[9px] rounded-[9px] border border-wf bg-topchip px-[13px] py-[9px] text-dim max-[720px]:py-[11px] transition-colors duration-200 focus-within:border-wi focus-within:text-text2 hover:border-wh"
+          className="focus-shell flex flex-1 items-center gap-[9px] rounded-[9px] border border-wf bg-topchip px-[13px] py-[9px] text-dim max-[720px]:py-[11px] transition-colors duration-200 focus-within:text-text2 hover:border-wh"
           style={{ minWidth: isMobile ? "100%" : 220 }}
         >
           <SearchIcon size={14} />
