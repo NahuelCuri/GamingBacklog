@@ -54,7 +54,8 @@ export function FilterMenu({
   const toggle = (v: string) => onChange(multi ? (picked.includes(v) ? picked.filter((x) => x !== v) : [...picked, v]) : picked[0] === v ? [] : [v]);
 
   return (
-    <div className="relative flex">
+    // select-none: quick clicks on the button and options were selecting their labels.
+    <div className="relative flex select-none">
       <button
         ref={btn}
         type="button"
@@ -132,7 +133,7 @@ function Panel({
       tabIndex={-1}
       onClick={(e) => e.stopPropagation()}
       className={
-        "flex flex-col border border-wg bg-card outline-none " +
+        "flex flex-col border border-wg bg-card outline-none select-none " +
         (mobile
           ? "max-h-[75dvh] w-full rounded-t-2xl pb-[calc(env(safe-area-inset-bottom,0px)+12px)]"
           : "fixed z-(--z-popover) max-h-[360px] rounded-xl")
@@ -155,7 +156,7 @@ function Panel({
         )}
       </div>
       {options.length > SEARCH_FROM && (
-        <label className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-wf bg-topchip px-2.5 text-dim focus-within:border-wi">
+        <label className="focus-shell mx-3 mb-2 flex items-center gap-2 rounded-lg border border-wf bg-topchip px-2.5 text-dim">
           <SearchIcon size={12} />
           <input
             value={q}
@@ -164,7 +165,7 @@ function Panel({
             placeholder="Search…"
             autoComplete="off"
             spellCheck={false}
-            className="min-w-0 flex-1 border-none bg-transparent py-2 text-[13px] text-text outline-none"
+            className="min-w-0 flex-1 border-none bg-transparent py-2 text-[13px] text-text outline-none select-text"
           />
         </label>
       )}
