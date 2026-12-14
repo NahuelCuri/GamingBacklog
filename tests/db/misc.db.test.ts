@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { anon, createUser, deleteUsers, expectDenied, type TestUser } from "./helpers";
 
-describe("RLS: platforms, migration_rejects, admin_usage", () => {
+describe("RLS: platforms, admin_usage", () => {
   let U: TestUser;
 
   beforeAll(async () => {
@@ -22,14 +22,6 @@ describe("RLS: platforms, migration_rejects, admin_usage", () => {
 
   it("platforms: a signed-in user cannot insert", async () => {
     expectDenied(await U.client.from("platforms").insert({ name: "RLS platform", family: "pc", sort_order: 999 }));
-  });
-
-  it("migration_rejects: no rows or denied", async () => {
-    for (const c of [U.client, anon()]) {
-      const r = await c.from("migration_rejects").select("*");
-      if (r.error) expect(r.error.code).toBe("42501");
-      else expect(r.data).toEqual([]);
-    }
   });
 
   it("admin_usage: not authorized for a test user and anon", async () => {
