@@ -127,14 +127,12 @@ stateful shell (S3), then auth (S4), then the map (S5).
 - **TripMap day change (P3):** `opened` and `side` store the day they were opened on
   (`{ id, day }`); a different day reads as closed, so nothing resets in an effect.
   TripPlanner.test's side-bubble test covers it; add "another day closes the bubble".
-- **TripMapCanvas `setReady(false)` / `setPainted(false)` (decision):** they only matter
-  when the effect re-runs on the same component instance: Fast Refresh in development. A real
-  remount starts with fresh state anyway. Options:
-  1. **[default] Drop them.** After a Fast Refresh of this file the effects may see `ready`
-     from the old map for a moment (dev only; a reload fixes it).
-  2. Keep the map instance in state (set from the map's `load` callback, not the effect
-     body) and derive `ready` from it. More churn in a file with 6 baselined exhaustive-deps
-     disables and no tests.
+- **TripMapCanvas `setReady(false)` / `setPainted(false)`: drop them** (decided by the user,
+  2026-12-16). They only matter when the effect re-runs on the same component instance:
+  Fast Refresh in development. A real remount starts with fresh state anyway. Accepted cost:
+  after a Fast Refresh of this file the effects may see `ready` from the old map for a moment
+  (dev only; a reload fixes it). Rejected: keeping the map instance in state, too much churn
+  in an untested file.
 - **Verify:** `npm run check`; in the browser pane switch days with a bubble open, and
   load the map tab fresh.
 
