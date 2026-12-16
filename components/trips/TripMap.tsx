@@ -12,6 +12,7 @@ import { loadDistricts, stopsIn, zoneAt, type District, type Districts } from "@
 import { boxOf, framePoints, frameKey, mapScene } from "@/lib/trips/map-scene";
 import { blankCard, cleanCard, mapStops, normTitle, TYPES, typeMeta, type MapDay, type TripCard } from "@/lib/trips/model";
 import { play } from "@/lib/motion";
+import { keys, removeKey } from "@/lib/storage";
 import { CardViewBody } from "./dialogs";
 import { MapLoading } from "./MapLoading";
 import { useTripCtx } from "./TripPlanner";
@@ -21,13 +22,7 @@ const TripMapCanvas = lazy(() => import("./TripMapCanvas"));
 
 /** Streets used to come from Overpass and were cached per bounding box; free that space once. */
 function forgetOldStreetCache() {
-  try {
-    Object.keys(localStorage)
-      .filter((k) => k.startsWith("trip-map-osm:"))
-      .forEach((k) => localStorage.removeItem(k));
-  } catch {
-    /* storage blocked */
-  }
+  keys("trip-map-osm:").forEach(removeKey);
 }
 
 /** If the map chunk can't load (offline), say so; the side list keeps working. */

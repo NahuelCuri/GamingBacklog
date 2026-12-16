@@ -10,9 +10,8 @@ import { useShell } from "@/components/shell/ShellProvider";
 import { CountUp } from "@/components/ui/CountUp";
 import { LIBRARIES, type LibraryDef, type LibraryKey } from "@/config/libraries";
 import { useAuth } from "@/lib/auth";
-import { readHome, type LibSummary } from "@/lib/home";
+import { homeSeenThisTab, readHome, type LibSummary } from "@/lib/home";
 
-const SEEN_KEY = "bl_home_seen";
 
 /** lg grid (4 columns) spans for the small tiles, by how many there are. The big tile is always 2×2. */
 function smallSpans(n: number): { col: 1 | 2 | 4; row?: 2 }[] {
@@ -77,15 +76,7 @@ export function LibraryPicker() {
   // Home only renders client-side (behind AuthGate), so reading storage up front is safe.
   const [memory] = useState(() => readHome(user?.id));
   const [now] = useState(() => new Date());
-  const [seen] = useState(() => {
-    try {
-      const s = sessionStorage.getItem(SEEN_KEY) === "1";
-      sessionStorage.setItem(SEEN_KEY, "1");
-      return s;
-    } catch {
-      return false;
-    }
-  });
+  const [seen] = useState(homeSeenThisTab);
 
   const ordered = useMemo(() => {
     const cards = LIBRARIES.filter((l) => libs.includes(l.key));

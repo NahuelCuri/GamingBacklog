@@ -59,7 +59,8 @@ const noExhaustiveDepsDisable = {
 };
 
 const STORAGE_MSG =
-  "Use lib/storage.ts (readString/writeString/readJSON/writeJSON/removeKey): storage can throw and stored values can be " +
+  "Use lib/storage.ts (readString/writeString/readJSON/writeJSON/removeKey/keys, readSessionString/writeSessionString, storageAvailable): " +
+  "storage can throw and stored values can be " +
   "malformed. Don't wrap localStorage in your own try/catch. User data belongs in Supabase, not here.";
 
 const eslintConfig = [
@@ -160,7 +161,10 @@ const eslintConfig = [
   {
     // Storage throws in private mode and stored values go stale: lib/storage.ts handles both.
     files: ["app/**", "components/**", "lib/**", "config/**"],
-    ignores: ["lib/storage.ts", "**/*.test.ts", "**/*.test.tsx"],
+    // lib/theme.ts is allowed on purpose: themeInitScript is an inline <head> string that runs
+    // before any bundle loads, so it can't import lib/storage.ts; readTheme/applyTheme sit next to
+    // it and use the same raw calls so the key and values visibly match.
+    ignores: ["lib/storage.ts", "lib/theme.ts", "**/*.test.ts", "**/*.test.tsx"],
     rules: {
       "no-restricted-globals": [
         "error",

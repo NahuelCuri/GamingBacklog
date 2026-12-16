@@ -3,24 +3,12 @@
 //   backlog:libs:<uid>      visible library keys
 //   backlog:libsSeen:<uid>  every library that existed when last saved
 import { LIBRARY_KEYS, type LibraryKey } from "@/config/libraries";
-
-export interface KeyValueStorage {
-  getItem(k: string): string | null;
-  setItem(k: string, v: string): void;
-}
+import { readJSON, writeJSON } from "@/lib/storage";
 
 export const libsKey = (uid: string | null) => "backlog:libs:" + (uid || "anon");
 export const seenKey = (uid: string | null) => "backlog:libsSeen:" + (uid || "anon");
 
-// Storage may throw (blocked site data) and values may be malformed: both read as "unset".
-function readArray(storage: KeyValueStorage, key: string): string[] | null {
-  try {
-    const v = JSON.parse(storage.getItem(key) ?? "null");
-    return Array.isArray(v) ? v : null;
-  } catch {
-    return null;
-  }
-}
+const isArray = (v: unknown): v is unknown[] => Array.isArray(v);
 
 /**
  * Trips used to be members-only, yet "seen" listed it for everyone, so a saved
@@ -29,33 +17,29 @@ function readArray(storage: KeyValueStorage, key: string): string[] | null {
  */
 const TRIPS_OPEN = "trips:open";
 
-function markSeen(storage: KeyValueStorage, uid: string | null) {
-  try {
-    storage.setItem(seenKey(uid), JSON.stringify([...LIBRARY_KEYS, TRIPS_OPEN]));
-  } catch {}
+function markSeen(uid: string | null) {
+  writeJSON(seenKey(uid), [...LIBRARY_KEYS, TRIPS_OPEN]);
 }
 
 /**
  * Visible libraries, in picker order. Libraries added since the user last
  * saved default to visible; ones they hid stay hidden.
  */
-export function loadVisibleLibs(storage: KeyValueStorage, uid: string | null): LibraryKey[] {
-  const saved = readArray(storage, libsKey(uid));
+export function loadVisibleLibs(uid: string | null): LibraryKey[] {
+  const saved = readJSON(libsKey(uid), isArray);
   if (saved && saved.length) {
-    const seen = readArray(storage, seenKey(uid)) ?? [];
+    const seen = readJSON(seenKey(uid), isArray) ?? [];
     const wasSeen = (k: LibraryKey) => seen.includes(k) && (k !== "trips" || seen.includes(TRIPS_OPEN));
     const next = LIBRARY_KEYS.filter((k) => saved.includes(k) || !wasSeen(k));
-    markSeen(storage, uid);
+    markSeen(uid);
     return next;
   }
-  markSeen(storage, uid);
+  markSeen(uid);
   return [...LIBRARY_KEYS];
 }
 
-export function saveVisibleLibs(storage: KeyValueStorage, uid: string | null, libs: LibraryKey[]) {
-  try {
-    storage.setItem(libsKey(uid), JSON.stringify(libs));
-  } catch {}
+export function saveVisibleLibs(uid: string | null, libs: LibraryKey[]) {
+  writeJSON(libsKey(uid), libs);
 }
 
 /** Toggle one library; returns null when it would hide the last visible one. */

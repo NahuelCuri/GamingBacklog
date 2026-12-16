@@ -1,6 +1,7 @@
 // Currency quick-convert for the Trip Planner (Cards tab), from legacy.
 // Rates from open.er-api.com; the chosen pair is remembered per device.
 import { numberFormat } from "@/lib/intl";
+import { readJSON, writeJSON } from "@/lib/storage";
 
 export const FX_CCY = [
   { c: "USD", n: "US Dollar", s: "$" }, { c: "EUR", n: "Euro", s: "€" }, { c: "GBP", n: "British Pound", s: "£" }, { c: "JPY", n: "Japanese Yen", s: "¥" },
@@ -23,22 +24,16 @@ export function searchCcy(q: string) {
 /** Legacy key and shape: { f, t }. */
 export const FX_PREF_KEY = "trip-fx-pref";
 
+const isFxPref = (v: unknown): v is { f: string; t: string } =>
+  typeof v === "object" && v !== null && "f" in v && "t" in v && typeof v.f === "string" && typeof v.t === "string" && !!v.f && !!v.t;
+
 export function readFxPref(): { from: string; to: string } {
-  try {
-    const p = JSON.parse(localStorage.getItem(FX_PREF_KEY) || "null");
-    if (p && p.f && p.t) return { from: p.f, to: p.t };
-  } catch {
-    /* ignore */
-  }
-  return { from: "EUR", to: "USD" };
+  const p = readJSON(FX_PREF_KEY, isFxPref);
+  return p ? { from: p.f, to: p.t } : { from: "EUR", to: "USD" };
 }
 
 export function saveFxPref(from: string, to: string) {
-  try {
-    localStorage.setItem(FX_PREF_KEY, JSON.stringify({ f: from, t: to }));
-  } catch {
-    /* ignore */
-  }
+  writeJSON(FX_PREF_KEY, { f: from, t: to });
 }
 
 /** Rate from → to and the provider's update date ("26 Sep 2026"). */
