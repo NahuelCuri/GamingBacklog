@@ -54,7 +54,7 @@ export function useCollection(key: CollectionKey, store: CollectionStore | null,
   useEffect(() => {
     if (!actions) return;
     rawDispatch({ type: "reset" });
-    actions.refresh();
+    void actions.refresh(); // never rejects: failures land in state
   }, [actions]);
 
   return { state, actions };
