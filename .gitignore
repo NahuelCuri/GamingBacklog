@@ -47,8 +47,12 @@ next-env.d.ts
 
 # Skills installed by tooling
 /.agents/
-/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/verify/
 /skills-lock.json
 
 # Supabase CLI
 supabase/.temp/
+
+# npm run verify output
+/verify-output/
