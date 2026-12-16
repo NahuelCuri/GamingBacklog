@@ -179,7 +179,14 @@ Local: `20261214011944_sharing_base.sql` (written by the main session) applied w
    - The existing 58 tests still pass.
 3. Production (after the user's backup and `db push --linked`), read-only: one profile per user, all private; no friendships; row counts of the libraries unchanged.
 
-### S2: shared views [opus] — local ✅ (2026-12-14), production pending
+### S2: shared views [opus] ✅ (2026-12-15)
+
+Production: backup `2026-12-15_2224`, then `db push --linked`. Checked read-only after:
+- the migration is listed on remote;
+- the 3 views are not updatable, and the ACL gives `anon=r` and `authenticated=r` only;
+- the 4 indexes are renamed;
+- no non-private items and no public profiles exist, so the views return nothing yet. The CLI's read-only role can't run `viewer_audience` (revoked from `public`), so the views can't be queried from there;
+- library counts are unchanged.
 
 Local: `20261214020046_shared_views.sql` (main session) applied. `tests/db/shared-views.db.test.ts` (11 tests, by the `implementer`) brings `test:db` to 95, all passing; `tsc`, `npm test` (334) and lint pass. The views report `is_updatable = NO`, and anon/authenticated hold only `SELECT`. Two findings, both as designed:
 - writes through a view fail with `55000` ("cannot insert into view"), raised before the privilege check, rather than `42501`;
