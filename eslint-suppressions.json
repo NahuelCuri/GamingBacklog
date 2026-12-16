@@ -19,11 +19,6 @@
       "count": 1
     }
   },
-  "lib/hooks/useEnterStagger.ts": {
-    "local/no-exhaustive-deps-disable": {
-      "count": 1
-    }
-  },
   "lib/trips/store.ts": {
     "no-restricted-syntax": {
       "count": 1
