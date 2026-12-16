@@ -51,9 +51,10 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
   // Detail panels are built the first time their row is opened: rendering all
   // of them up front cost thousands of nodes, and a pulsing link animation
   // each, for panels nobody had asked to see. Once built one stays mounted so
-  // closing still animates.
-  const opened = useRef(new Set<string>());
-  if (expandedId) opened.current.add(expandedId);
+  // closing still animates. (Adjusted during render, not in an effect, so the panel
+  // exists on the same render that opens it.)
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  if (expandedId && !opened.has(expandedId)) setOpened(new Set(opened).add(expandedId));
 
   // New rows fade in (staggered); an edited row flashes and its status dot pops.
   useLayoutEffect(() => {
@@ -160,7 +161,7 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
         {view.rows.map((g) => {
           const open = expandedId === g.id;
           const editing = editingId === g.id;
-          const built = open || opened.current.has(g.id);
+          const built = open || opened.has(g.id);
           const review = reviewOf(cfg, g);
           const corner = cornerLink(cfg, g);
           const title = String(g[cfg.modal.titleField] || g.title || "Row");
