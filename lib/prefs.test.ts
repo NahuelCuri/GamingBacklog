@@ -1,12 +1,17 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIBRARY_KEYS } from "@/config/libraries";
 import { validateCredentials } from "./auth";
-import { libsKey, loadVisibleLibs, saveVisibleLibs, seenKey, toggleLib, type KeyValueStorage } from "./prefs";
+import { libsKey, loadVisibleLibs, saveVisibleLibs, seenKey, toggleLib } from "./prefs";
 
-function mem(init: Record<string, string> = {}): KeyValueStorage & { data: Record<string, string> } {
-  const data = { ...init };
-  return { data, getItem: (k) => data[k] ?? null, setItem: (k, v) => void (data[k] = v) };
+function given(init: Record<string, string>) {
+  for (const [k, v] of Object.entries(init)) localStorage.setItem(k, v);
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 describe("library visibility (legacy keys, legacy rules)", () => {
   const uid = "user-1";
@@ -19,41 +24,37 @@ describe("library visibility (legacy keys, legacy rules)", () => {
   });
 
   it("shows everything to a new user and records what exists", () => {
-    const s = mem();
-    expect(loadVisibleLibs(s, uid)).toEqual(LIBRARY_KEYS);
-    expect(s.data[seenKey(uid)]).toEqual(SEEN);
+    expect(loadVisibleLibs(uid)).toEqual(LIBRARY_KEYS);
+    expect(localStorage.getItem(seenKey(uid))).toEqual(SEEN);
   });
 
   it("keeps hidden libraries hidden", () => {
-    const s = mem({ [libsKey(uid)]: '["games","books"]', [seenKey(uid)]: SEEN });
-    expect(loadVisibleLibs(s, uid)).toEqual(["games", "books"]);
+    given({ [libsKey(uid)]: '["games","books"]', [seenKey(uid)]: SEEN });
+    expect(loadVisibleLibs(uid)).toEqual(["games", "books"]);
   });
 
   it("shows libraries added since the user last saved", () => {
-    const s = mem({ [libsKey(uid)]: '["games"]', [seenKey(uid)]: '["games","books","wines"]' });
-    expect(loadVisibleLibs(s, uid)).toEqual(["games", "movies", "expenses", "trips"]);
+    given({ [libsKey(uid)]: '["games"]', [seenKey(uid)]: '["games","books","wines"]' });
+    expect(loadVisibleLibs(uid)).toEqual(["games", "movies", "expenses", "trips"]);
   });
 
   it("shows trips once now that everyone has it, then respects hiding it", () => {
     // Saved while trips was members-only: "seen" listed it but it was never on offer.
-    const s = mem({ [libsKey(uid)]: '["games"]', [seenKey(uid)]: JSON.stringify(LIBRARY_KEYS) });
-    expect(loadVisibleLibs(s, uid)).toEqual(["games", "trips"]);
-    saveVisibleLibs(s, uid, ["games"]);
-    expect(loadVisibleLibs(s, uid)).toEqual(["games"]);
+    given({ [libsKey(uid)]: '["games"]', [seenKey(uid)]: JSON.stringify(LIBRARY_KEYS) });
+    expect(loadVisibleLibs(uid)).toEqual(["games", "trips"]);
+    saveVisibleLibs(uid, ["games"]);
+    expect(loadVisibleLibs(uid)).toEqual(["games"]);
   });
 
   it("treats malformed or throwing storage as unset", () => {
-    expect(loadVisibleLibs(mem({ [libsKey(uid)]: "{oops" }), uid)).toEqual(LIBRARY_KEYS);
-    const broken: KeyValueStorage = {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {
-        throw new Error("blocked");
-      },
+    given({ [libsKey(uid)]: "{oops" });
+    expect(loadVisibleLibs(uid)).toEqual(LIBRARY_KEYS);
+    const blocked = () => {
+      throw new Error("blocked");
     };
-    expect(loadVisibleLibs(broken, uid)).toEqual(LIBRARY_KEYS);
-    expect(() => saveVisibleLibs(broken, uid, ["games"])).not.toThrow();
+    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
+    expect(loadVisibleLibs(uid)).toEqual(LIBRARY_KEYS);
+    expect(() => saveVisibleLibs(uid, ["games"])).not.toThrow();
   });
 
   it("toggles in picker order and never hides the last library", () => {

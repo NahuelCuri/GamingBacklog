@@ -52,11 +52,6 @@
       "count": 1
     }
   },
-  "components/shell/ShellProvider.tsx": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
   "components/shell/shell.test.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 6

@@ -74,7 +74,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const autoOpened = useRef<string | null>(null);
   useEffect(() => {
     if (!uid) return;
-    const next = loadVisibleLibs(localStorage, uid);
+    const next = loadVisibleLibs(uid);
     setLibs(next);
     if (autoOpened.current !== uid) {
       autoOpened.current = uid;
@@ -136,7 +136,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         const next = toggleLibPure(libs, key);
         if (!next) return;
         setLibs(next);
-        saveVisibleLibs(localStorage, uid, next);
+        saveVisibleLibs(uid, next);
       },
       themeMode,
       setThemeMode(m) {
