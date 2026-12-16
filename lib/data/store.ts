@@ -4,7 +4,7 @@
 //  - per-user tables: PK (user_id, id), rows scoped by RLS to the owner
 //  - `wines`: a shared cellar, PK id alone, `added_by` audit column, and a
 //    realtime channel so the cellar's members stay in sync
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { asInsert, type DB } from "@/lib/supabase";
 import { monthKey } from "@/lib/collection/format";
 import type { CollectionKey, Item } from "@/lib/collection/types";
 import { fromObj, loadPlatforms, selectList, toObj, type Row, type RowCtx } from "@/supabase/functions/_shared/rows";
@@ -25,9 +25,11 @@ export interface CollectionStore {
   subscribe?(onChange: (c: RemoteChange) => void): () => void;
 }
 
-export const SHARED_COLLECTIONS: ReadonlySet<CollectionKey> = new Set(["wines"]);
+/** Collections in one table shared by its members (no `user_id` column). */
+export type SharedKey = "wines";
+export const SHARED_COLLECTIONS: ReadonlySet<CollectionKey> = new Set<SharedKey>(["wines"]);
 
-export const isShared = (key: CollectionKey) => SHARED_COLLECTIONS.has(key);
+export const isShared = (key: CollectionKey): key is SharedKey => SHARED_COLLECTIONS.has(key);
 
 /** Throws the Postgrest error, if any, so callers see a real failure. */
 async function check(p: PromiseLike<{ error: unknown }>) {
@@ -35,7 +37,7 @@ async function check(p: PromiseLike<{ error: unknown }>) {
   if (error) throw error;
 }
 
-export function supabaseStore(sb: SupabaseClient, key: CollectionKey, uid: string): CollectionStore {
+export function supabaseStore(sb: DB, key: CollectionKey, uid: string): CollectionStore {
   const table = key;
   const cols = selectList(table);
   // Games name their platform; the row stores its id.
@@ -56,7 +58,7 @@ export function supabaseStore(sb: SupabaseClient, key: CollectionKey, uid: strin
     if (!list.length) return;
     const c = await ctx();
     const rows = list.map((g) => ({ ...fromObj(table, g, c), ...owner }));
-    await check(sb.from(table).upsert(rows, { onConflict }));
+    await check(sb.from(table).upsert(asInsert(table, rows), { onConflict }));
   };
 
   if (isShared(key)) {
@@ -93,17 +95,19 @@ export function supabaseStore(sb: SupabaseClient, key: CollectionKey, uid: strin
     };
   }
 
+  // `key` is narrowed to the per-user tables here, which all have `user_id`.
+  const own = key;
   const owner = { user_id: uid };
   return {
     load,
     loadMonth,
     putOne: (g) => upsert([g], owner, "user_id,id"),
     putAll: (list) => upsert(list, owner, "user_id,id"),
-    delOne: (id) => check(sb.from(table).delete().eq("user_id", uid).eq("id", id)),
+    delOne: (id) => check(sb.from(own).delete().eq("user_id", uid).eq("id", id)),
     delMany: async (ids) => {
-      if (ids.length) await check(sb.from(table).delete().eq("user_id", uid).in("id", ids));
+      if (ids.length) await check(sb.from(own).delete().eq("user_id", uid).in("id", ids));
     },
-    clearAll: () => check(sb.from(table).delete().eq("user_id", uid)),
+    clearAll: () => check(sb.from(own).delete().eq("user_id", uid)),
   };
 }
 

@@ -1,0 +1,133 @@
+{
+  "app/dev/page.dev.tsx": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "app/dev/preview/page.dev.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/auth/OAuthConsent.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/collection/CollectionHeader.tsx": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "components/collection/ItemModal.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    }
+  },
+  "components/collection/ItemTable.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/collection/LibraryView.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/collection/RouletteView.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/collection/collection.test.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/home/LibraryPicker.tsx": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "components/settings/SettingsModal.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/shell/ShellProvider.tsx": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "components/shell/shell.test.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 6
+    }
+  },
+  "components/trips/TripMap.tsx": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "components/trips/TripTour.tsx": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "lib/data/store.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "lib/data/useCollection.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "lib/home.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "lib/hooks/useCurrency.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "lib/i18n/translator.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "lib/theme.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "lib/trips/districts.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "lib/trips/fx.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "lib/trips/places.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "lib/trips/store.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "no-restricted-globals": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

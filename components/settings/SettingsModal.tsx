@@ -6,9 +6,9 @@ import { useShell } from "@/components/shell/ShellProvider";
 import { Eyebrow, Modal, Switch } from "@/components/ui/Modal";
 import { accentButton } from "@/components/ui/Pills";
 import { LIBRARIES, isAdmin } from "@/config/libraries";
-import { usageView, type AdminUsage } from "@/lib/admin";
+import { fetchAdminUsage, usageView, type AdminUsage } from "@/lib/admin";
 import { useAuth } from "@/lib/auth";
-import { errorMessage, getSupabase } from "@/lib/supabase";
+import { errorMessage } from "@/lib/supabase";
 
 const row = "flex items-center gap-[13px] rounded-xl border bg-card px-[14px] py-3";
 
@@ -105,14 +105,11 @@ function AdminUsagePanel({ uid }: { uid: string }) {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const sb = getSupabase();
-    if (!sb) return;
     setBusy(true);
     setError("");
     try {
-      const { data, error } = await sb.rpc("admin_usage");
-      if (error) throw error;
-      setUsage(data as AdminUsage);
+      const data = await fetchAdminUsage();
+      if (data) setUsage(data);
     } catch (e) {
       setError(errorMessage(e, "Could not load usage."));
     }

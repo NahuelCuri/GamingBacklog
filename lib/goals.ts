@@ -1,8 +1,8 @@
 // Yearly goals ("read 24 books in 2026"). The `goals` table holds only the
-// target, one row per user, library and year (supabase/goals.sql); progress is
+// target, one row per user, library and year (supabase/migrations); progress is
 // always counted from the library, so editing a book moves the bar at once and
 // a past year's result never drifts from what was read.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DB } from "@/lib/supabase";
 import { condMatch, ymd } from "@/lib/collection/format";
 import type { CollectionKey, GoalConfig, Item } from "@/lib/collection/types";
 
@@ -19,12 +19,12 @@ const fail = (error: unknown) => {
   if (error) throw error;
 };
 
-export function supabaseGoalStore(sb: SupabaseClient, uid: string): GoalStore {
+export function supabaseGoalStore(sb: DB, uid: string): GoalStore {
   return {
     async load(collection) {
       const { data, error } = await sb.from("goals").select("year, target").eq("collection", collection);
       fail(error);
-      return Object.fromEntries(((data ?? []) as { year: number; target: number }[]).map((r) => [r.year, r.target]));
+      return Object.fromEntries((data ?? []).map((r) => [r.year, r.target]));
     },
     async set(collection, year, target) {
       const row = { user_id: uid, collection, year, target, updated_at: new Date().toISOString() };

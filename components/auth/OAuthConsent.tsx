@@ -6,24 +6,16 @@
 import { useEffect, useState } from "react";
 import { accentButton, secondaryButton } from "@/components/ui/Pills";
 import { useAuth } from "@/lib/auth";
-import { errorMessage, getSupabase } from "@/lib/supabase";
+import { decideAuthorization, loadAuthorization, type AuthorizationDetails } from "@/lib/oauth";
+import { errorMessage } from "@/lib/supabase";
 
-type Details = { client: { name: string; uri: string }; redirect_uri: string; scope: string };
+type Details = AuthorizationDetails;
 type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
   | { kind: "private" }
   | { kind: "ask"; details: Details }
   | { kind: "leaving" };
-
-/** Whether the MCP function lets this user in; the function's check is the real gate. */
-async function mcpAccess(token: string): Promise<boolean> {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/mcp/access`, {
-    headers: { Authorization: `Bearer ${token}`, apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" },
-  });
-  if (!res.ok) throw new Error(`The connector didn't answer (${res.status}).`);
-  return !!(await res.json()).allowed;
-}
 
 export function OAuthConsent() {
   const { user } = useAuth();
@@ -32,25 +24,21 @@ export function OAuthConsent() {
 
   useEffect(() => {
     const authorizationId = new URLSearchParams(window.location.search).get("authorization_id");
-    const sb = getSupabase();
-    if (!authorizationId || !sb) {
+    if (!authorizationId) {
       setState({ kind: "error", message: "This link is missing its authorization request." });
       return;
     }
     setId(authorizationId);
     (async () => {
       try {
-        const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authorizationId);
-        if (error) throw error;
+        const pending = await loadAuthorization(authorizationId);
         // Approved before: straight back to the app.
-        if ("redirect_url" in data) {
+        if (pending.kind === "redirect") {
           setState({ kind: "leaving" });
-          window.location.replace(data.redirect_url);
+          window.location.replace(pending.url);
           return;
         }
-        const token = (await sb.auth.getSession()).data.session?.access_token;
-        if (!token || !(await mcpAccess(token))) setState({ kind: "private" });
-        else setState({ kind: "ask", details: data });
+        setState(pending);
       } catch (e) {
         setState({ kind: "error", message: errorMessage(e) });
       }
@@ -58,14 +46,13 @@ export function OAuthConsent() {
   }, []);
 
   const decide = async (approve: boolean) => {
-    const sb = getSupabase();
-    if (!sb || !id) return;
+    if (!id) return;
     setState({ kind: "leaving" });
-    const { data, error } = approve
-      ? await sb.auth.oauth.approveAuthorization(id, { skipBrowserRedirect: true })
-      : await sb.auth.oauth.denyAuthorization(id, { skipBrowserRedirect: true });
-    if (error) setState({ kind: "error", message: errorMessage(error) });
-    else window.location.replace(data.redirect_url);
+    try {
+      window.location.replace(await decideAuthorization(id, approve));
+    } catch (e) {
+      setState({ kind: "error", message: errorMessage(e) });
+    }
   };
 
   return (

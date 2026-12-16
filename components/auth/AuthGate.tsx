@@ -7,6 +7,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { libraryFromPath } from "@/components/shell/ShellProvider";
 import { accentButton } from "@/components/ui/Pills";
 import { useAuth, type AuthMode } from "@/lib/auth";
+import { prodBlocked } from "@/lib/supabase";
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status } = useAuth();
@@ -26,6 +27,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 }
 
 function ConfigMissing() {
+  if (prodBlocked()) return <ProdBlocked />;
   return (
     <div className="flex min-h-dvh items-center justify-center p-6">
       <div className="w-[440px] max-w-full rounded-2xl border border-wf bg-surface p-7">
@@ -34,6 +36,22 @@ function ConfigMissing() {
           Set <span className="font-mono text-text2">NEXT_PUBLIC_SUPABASE_URL</span> and{" "}
           <span className="font-mono text-text2">NEXT_PUBLIC_SUPABASE_ANON_KEY</span> (see <span className="font-mono text-text2">.env.example</span>) to
           enable login and cloud sync.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProdBlocked() {
+  const mono = "font-mono text-text2";
+  return (
+    <div className="flex min-h-dvh items-center justify-center p-6">
+      <div className="w-[440px] max-w-full rounded-2xl border border-wf bg-surface p-7">
+        <div className="mb-2.5 text-base font-bold">Production is off in development</div>
+        <div className="text-[13px] leading-[1.65] text-muted">
+          This dev server points at the production database. Use <span className={mono}>npm run dev:local</span> for the local
+          database, or open <span className={mono}>/dev/preview/</span> for sample data in memory. To work on production data on
+          purpose, run <span className={mono}>npm run dev:prod</span>.
         </div>
       </div>
     </div>
