@@ -106,12 +106,12 @@ export function ItemModal({
 
   const save = () => {
     if (!valid || !actions) return;
-    actions.save(itemFromDraft(cfg, draft));
+    void actions.save(itemFromDraft(cfg, draft)); // failures show as a sync error
     onClose();
   };
   const saveAndGo = () => {
     if (!valid || !actions || !pending) return;
-    actions.save(itemFromDraft(cfg, draft));
+    void actions.save(itemFromDraft(cfg, draft)); // failures show as a sync error
     pending.go();
   };
   // One click: the page offers Undo.

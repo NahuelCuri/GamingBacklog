@@ -203,7 +203,9 @@ describe("item modal", () => {
   it("closes on Escape", async () => {
     vi.useFakeTimers();
     const { onClose } = renderModal("games", { mode: "add", draft: blankDraft(COLLECTIONS.games) });
-    act(() => vi.advanceTimersByTime(50));
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
     vi.useRealTimers();

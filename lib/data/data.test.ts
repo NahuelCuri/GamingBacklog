@@ -164,7 +164,7 @@ describe("month-by-month loading (expenses)", () => {
     let state = initialCollectionState;
     const dispatch = (x: CollectionAction) => (state = collectionReducer(state, x));
     const act = collectionActions(inner, dispatch, () => state, { backup: vi.fn(), loadSeed: async () => [], firstMonth: () => "2026-10" });
-    return { act, load, loadMonth, get state() { return state; } };
+    return { act, load, loadMonth, store: inner, get state() { return state; } };
   }
 
   it("starts with only the current month and never reads the whole table", async () => {
@@ -183,6 +183,24 @@ describe("month-by-month loading (expenses)", () => {
     await h.act.loadMonth("2026-10");
     expect(h.loadMonth.mock.calls.map((c) => c[0])).toEqual(["2026-10", "2026-09"]);
     expect(h.state.items.map((x) => x.id).sort()).toEqual(["oct1", "oct2", "sep"]);
+  });
+
+  it("refresh, loadMonth, save and remove report failures in state and never reject", async () => {
+    // UI calls these fire-and-forget (`void actions.save(...)`); a rejection would go unhandled.
+    const h = monthHarness();
+    await h.act.refresh();
+    h.loadMonth.mockRejectedValue({ message: "offline" });
+    await expect(h.act.loadMonth("2026-09")).resolves.toBeUndefined();
+    expect(h.state.syncError).toBe("offline");
+    h.load.mockRejectedValue({ message: "offline" });
+    h.loadMonth.mockRejectedValue({ message: "offline" });
+    vi.spyOn(h.store, "putOne").mockRejectedValue({ message: "offline" });
+    vi.spyOn(h.store, "delOne").mockRejectedValue({ message: "offline" });
+    await expect(h.act.save(tx("new", "2026-10-02"))).resolves.toBeUndefined();
+    await expect(h.act.remove("oct1")).resolves.toBeUndefined();
+    h.act.dismissSyncError();
+    await expect(h.act.refresh()).resolves.toBeUndefined();
+    expect(h.state.syncError).toBe("offline"); // already loaded: the data stays, the error shows
   });
 
   it("loadAll reads everything once and unlocks export", async () => {

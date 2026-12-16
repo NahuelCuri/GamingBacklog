@@ -74,7 +74,9 @@ describe("library picker", () => {
     expect(cardNames()[0]).toBe("Movies");
     const movies = screen.getByRole("button", { name: "Open Movies" });
     expect(within(movies).getByText("Continue")).toBeTruthy();
-    act(() => vi.advanceTimersByTime(1000)); // numbers count up
+    act(() => {
+      vi.advanceTimersByTime(1000); // numbers count up
+    });
     expect(movies.textContent).toContain("87");
     expect(movies.textContent).toContain("titles");
   });
@@ -83,7 +85,9 @@ describe("library picker", () => {
     renderPicker();
     fireEvent.click(screen.getByRole("button", { name: "Open Books" }));
     expect(router.push).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(430));
+    act(() => {
+      vi.advanceTimersByTime(430);
+    });
     expect(router.push).toHaveBeenCalledWith("/books/");
   });
 
@@ -91,10 +95,14 @@ describe("library picker", () => {
     const { rerender } = renderPicker();
     const overlay = () => document.querySelector<HTMLElement>('[style*="z-wipe"]')!;
     fireEvent.click(screen.getByRole("button", { name: "Open Books" }));
-    act(() => vi.advanceTimersByTime(430));
+    act(() => {
+      vi.advanceTimersByTime(430);
+    });
     expect(router.push).toHaveBeenCalledWith("/books/");
     // The route hasn't changed yet (slow page): the old one must stay hidden.
-    act(() => vi.advanceTimersByTime(1000));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(overlay().style.pointerEvents).toBe("auto");
     pathname = "/books/";
     rerender(
@@ -103,7 +111,9 @@ describe("library picker", () => {
         <Opener />
       </ShellProvider>,
     );
-    act(() => vi.advanceTimersByTime(430));
+    act(() => {
+      vi.advanceTimersByTime(430);
+    });
     expect(overlay().style.pointerEvents).toBe("none");
   });
 
@@ -116,7 +126,9 @@ describe("library picker", () => {
     );
     fireEvent.click(screen.getByText("home"));
     expect(router.push).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(180));
+    act(() => {
+      vi.advanceTimersByTime(180);
+    });
     expect(router.push).toHaveBeenCalledWith("/");
     expect(JSON.parse(localStorage.getItem("bl_home:someone")!).last).toBe("games");
   });
