@@ -111,7 +111,8 @@ export function supabaseTripStore(sb: DB, uid: string): TripStore {
         .on("postgres_changes", { event: "*", schema: "public", table: "trip_shares" }, () => onChange({ kind: "shares", type: "reload" }))
         .subscribe();
       return () => {
-        sb.removeChannel(channel);
+        // On unmount nothing can show a failure; the channel just closes with the socket.
+        sb.removeChannel(channel).catch(() => {});
       };
     },
   };
