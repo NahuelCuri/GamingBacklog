@@ -117,7 +117,7 @@ function AdminUsagePanel({ uid }: { uid: string }) {
   }, []);
 
   useEffect(() => {
-    load();
+    void load(); // catches its own errors into `error`
   }, [load]);
 
   const v = usage ? usageView(usage, uid) : null;
