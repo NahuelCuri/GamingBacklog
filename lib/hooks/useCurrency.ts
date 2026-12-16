@@ -43,7 +43,7 @@ export function useCurrency(cur: CurrencyConfig | undefined) {
   useEffect(() => {
     if (!cur?.api) return;
     let live = true;
-    fetchRate(cur).then((r) => live && r && setRate(r));
+    void fetchRate(cur).then((r) => live && r && setRate(r)); // fetchRate returns null on failure
     return () => {
       live = false;
     };
