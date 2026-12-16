@@ -31,6 +31,6 @@ target; CI gets typecheck, boundary checks and `test:db` now.
    Deleted `supabase/goals.sql` and `trips_sharing*.sql` (all in the `remote_schema` baseline
    migration); `tests/repo-layout.test.ts` rejects new loose `.sql` outside migrations/snippets.
 8. ✅ 2026-12-16 **CI**: `typecheck` added to the build job (lint already carries the boundary rules); new `db` job runs `test:db` on a local Supabase stack (services the suite doesn't use skipped, ~13s start), and deploy needs it. Workflow also runs on PRs into `main`/`next` (deploy stays `main`-push only). Verified locally with the same `supabase start -x …`: 109/109.
-9. Full Stop hook: `vitest related`, typecheck, tests.
+9. ✅ 2026-12-16 **Stop hook** (`.claude/hooks/stop-check.mjs`): when uncommitted non-Markdown work exists, runs `tsc --noEmit`, the full unit suite and ESLint on changed code files in parallel (~17s); exit 2 sends failures back. Full suite instead of `vitest related` because `tests/repo-layout.test.ts` watches the repo, not an import graph; ESLint here catches files changed via Bash. Skips work identical to the last passing state (~1s). Loop guard: after 3 blocked stops it lets the agent stop and warns the user. Proven on a sed-injected type error + loose `.sql`.
 10. Phase 4: verify script (Playwright, /dev/preview default) and skill.
 11. Phase 5: CLAUDE.md rewrite.
