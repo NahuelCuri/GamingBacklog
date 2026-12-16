@@ -13,7 +13,7 @@ Personal backlog app (games, books, movies, expenses, trips). Next.js static exp
 
 ## Enforced by tools (don't work around them)
 
-Lint enforces the data-layer boundary (UI never imports supabase-js, `getSupabase` or the stores; storage goes through `lib/storage.ts`), no `any`, no `as unknown as`, no floating promises. Hooks lint each edit, ask before production-touching commands and `git push`, and block stopping while checks fail. If a rule seems wrong for a case, stop and say why; never add `eslint-disable`, casts or `any` to get past it, and never grow `eslint-suppressions.json` by hand.
+Lint enforces the data-layer boundary (UI never imports supabase-js, `getSupabase` or the stores; storage goes through `lib/storage.ts`), no `any`, no `as unknown as`, no floating promises. Hooks lint each edit, ask before production-touching commands and `git push`, and block stopping while checks fail. If a rule seems wrong for a case, stop and say why; never add `eslint-disable`, casts or `any` to get past it. `eslint-suppressions.json` only shrinks (`npm run lint:baseline`, run by check, the Stop hook and CI).
 
 ## Judgment calls
 

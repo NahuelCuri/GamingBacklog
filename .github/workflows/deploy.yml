@@ -32,6 +32,8 @@ jobs:
     # so tests behave the same here as on a dev machine.
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the baseline check compares with the base commit
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -39,6 +41,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - name: Lint baseline only shrinks
+        run: npm run lint:baseline
+        env:
+          # A PR compares with its target branch; a push with the commit it replaced.
+          BASELINE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
       - run: npm test
       - name: Check the Supabase variables are set
         if: github.ref == 'refs/heads/main'

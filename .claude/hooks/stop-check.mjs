@@ -75,6 +75,8 @@ const lintFiles = changed.filter((p) => LINTED.has(extname(p)) && existsSync(joi
 const jobs = [
   run("typecheck (tsc --noEmit)", [bin("typescript", "bin", "tsc"), "--noEmit", "--pretty", "false"]),
   run("unit tests (vitest run)", [bin("vitest", "vitest.mjs"), "run", "--reporter=dot"]),
+  // Against HEAD: the hook gates uncommitted work; CI compares whole PRs and pushes.
+  run("lint baseline only shrinks", [join(ROOT, "scripts", "check-baseline.mjs"), "--base", "HEAD"]),
 ];
 if (lintFiles.length) {
   jobs.push(run("eslint (changed files)", [bin("eslint", "bin", "eslint.js"), "--max-warnings", "0", "--no-warn-ignored", ...lintFiles]));
