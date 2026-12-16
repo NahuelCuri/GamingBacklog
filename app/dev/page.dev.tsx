@@ -8,7 +8,6 @@ import { COLLECTIONS, COLLECTION_KEYS } from "@/config/collections";
 import { useAuth, type AuthMode } from "@/lib/auth";
 import type { CollectionKey } from "@/lib/collection/types";
 import { canTransfer } from "@/lib/data/collection-state";
-import { isShared } from "@/lib/data/store";
 import { parseImport } from "@/lib/data/transfer";
 import { useCollection } from "@/lib/data/useCollection";
 import { useStore } from "@/lib/data/useStore";
@@ -99,8 +98,7 @@ function CollectionPanel() {
     if (!file || !actions) return;
     const parsed = parseImport(await file.text(), cfg);
     if (!parsed.ok) return setImportMsg(parsed.error);
-    const warn = isShared(key) ? " This collection is shared: it replaces everyone's data." : "";
-    if (!confirm(`Replace ${state.items.length} ${cfg.nounPlural} with ${parsed.items.length}? A backup downloads first.${warn}`)) return;
+    if (!confirm(`Replace ${state.items.length} ${cfg.nounPlural} with ${parsed.items.length}? A backup downloads first.`)) return;
     await actions.importReplace(parsed.items);
     setImportMsg(`Imported ${parsed.items.length}.`);
   };
@@ -113,7 +111,6 @@ function CollectionPanel() {
           {COLLECTION_KEYS.map((k) => (
             <option key={k} value={k}>
               {k}
-              {isShared(k) ? " (shared)" : ""}
             </option>
           ))}
         </select>

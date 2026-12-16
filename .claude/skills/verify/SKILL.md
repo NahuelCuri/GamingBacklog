@@ -12,7 +12,7 @@ Tests and types don't prove a page renders. Run the app and look at it.
 - **Default: `/dev/preview`, no database.** Every collection on its starter seed, in memory.
   Covers almost every UI change.
   ```
-  npm run verify                 # all pages: home games books movies wines expenses trips (--db: no wines)
+  npm run verify                 # all pages: home games books movies expenses trips
   npm run verify -- trips        # just the pages you touched
   npm run verify -- --path "/dev/preview/?c=books&keep"
   npm run verify -- --mobile     # 390x844, for layout changes

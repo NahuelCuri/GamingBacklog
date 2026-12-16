@@ -2,7 +2,6 @@
 
 // Collection route: loads the data, owns the URL-synced view and filters, and
 // hosts the header, the active tab, the add/edit form and the library switcher.
-import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CloseIcon } from "@/components/icons";
@@ -34,9 +33,6 @@ import { ShareCardDialog } from "./share/ShareCardDialog";
 import { ShareImageDialog } from "./share/ShareImageDialog";
 import { StatsView } from "./stats/StatsView";
 
-// Only wines has a map, and it pulls in d3. Keeping it out of the page bundle
-// means every other library stops downloading it.
-const GeoMapView = dynamic(() => import("./GeoMapView").then((m) => m.GeoMapView), { ssr: false });
 
 export function CollectionPage({ collection }: { collection: CollectionKey }) {
   useCollectionTheme(collection);
@@ -234,7 +230,6 @@ export function CollectionBody({
           {all && url.view === "stats" && <StatsView />}
           {all && url.view === "months" && <MonthsView />}
           {all && url.view === "roulette" && <RouletteView />}
-          {all && url.view === "map" && <GeoMapView />}
         </main>
         {form && (docked ? createPortal(form, dockSlot!) : form)}
         {statsImage && <ShareImageDialog onClose={() => setStatsImage(false)} />}

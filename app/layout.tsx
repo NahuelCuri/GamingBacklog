@@ -9,7 +9,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Backlog",
-  description: "Games, books, movies, wines, expenses and trips.",
+  description: "Games, books, movies, expenses and trips.",
 };
 
 // viewport-fit=cover makes env(safe-area-inset-*) non-zero on notched phones,

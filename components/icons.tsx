@@ -20,12 +20,6 @@ const LIBRARY_PATHS: Record<LibraryKey, React.ReactNode> = {
       <path d="M12 6.3v13.4" {...stroke} />
     </>
   ),
-  wines: (
-    <>
-      <path d="M10 3.5h4v3.1l1.5 3.1c.3.6.5 1.3.5 2v7.3a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 19v-7.3c0-.7.2-1.4.5-2L10 6.6V3.5z" {...stroke} />
-      <path d="M8 14.2h8" {...stroke} />
-    </>
-  ),
   movies: (
     <>
       <path d="M3.6 11.3h16.8v6.6a1.4 1.4 0 0 1-1.4 1.4H5a1.4 1.4 0 0 1-1.4-1.4z" {...stroke} strokeLinecap={undefined} />
@@ -50,7 +44,7 @@ const LIBRARY_PATHS: Record<LibraryKey, React.ReactNode> = {
 
 /** Icon tint on the picker cards (trips uses a lighter teal than its accent). */
 export const LIBRARY_ICON_COLOR: Record<LibraryKey, string> = {
-  games: "#9ce6b0", books: "#d8b98f", wines: "#c6a9d6", movies: "#a9aee0", expenses: "#8ecfd6", trips: "#8ed6cf",
+  games: "#9ce6b0", books: "#d8b98f", movies: "#a9aee0", expenses: "#8ecfd6", trips: "#8ed6cf",
 };
 
 export function LibraryIcon({ lib, size = 23, className }: IconProps & { lib: LibraryKey }) {

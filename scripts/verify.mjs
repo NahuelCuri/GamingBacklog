@@ -30,12 +30,9 @@ const PREVIEW_PAGES = {
   games: "/dev/preview/?c=games",
   books: "/dev/preview/?c=books",
   movies: "/dev/preview/?c=movies",
-  wines: "/dev/preview/?c=wines",
   expenses: "/dev/preview/?c=expenses",
   trips: "/dev/preview/?c=trips",
 };
-// No wines: the library is unused and due for removal, and a new account can't
-// write to it (no cellar), so it would always fail here.
 const DB_PAGES = {
   home: "/",
   games: "/games/",

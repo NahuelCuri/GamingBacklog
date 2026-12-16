@@ -25,7 +25,7 @@ export interface RowCtx {
   platforms?: Platform[];
 }
 
-export type Table = "games" | "books" | "movies" | "expenses" | "wines" | "trips" | "trip_cards";
+export type Table = "games" | "books" | "movies" | "expenses" | "trips" | "trip_cards";
 
 // ---------------------------------------------------------------- lookups
 
@@ -367,22 +367,6 @@ export const SPECS: Record<Table, Spec> = {
       date("date"),
       text("category"),
       text("account"),
-      text("notes"),
-    ],
-  },
-
-  wines: {
-    cols: [
-      text("title", "title", 300),
-      text("winery"),
-      text("region"),
-      list("grape"),
-      num("vintage", "vintage", 1800, YEAR_MAX, true),
-      text("aging"),
-      text("storage"),
-      list("pairings"),
-      oneOf("status", "status", ["cellar", "opened"], "cellar"),
-      text("awards"),
       text("notes"),
     ],
   },

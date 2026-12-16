@@ -68,14 +68,6 @@
   --accent: #d8b98f;
 }
 
-:root[data-collection="wines"] {
-  --bg: #0d0b0f; --surface: #141018; --card: #151019; --topchip: #161119;
-  --inset: #100d13; --chip: #221a2b; --chip2: #191420;
-  --text: #ece7ef; --text2: #d6cbdd; --text3: #c2b4cc; --muted2: #a294ad;
-  --muted: #8d8095; --dim: #5f5468; --dim2: #3f3747; --accent2: #e2cdec;
-  --accent: #c6a9d6;
-}
-
 :root[data-collection="movies"] {
   --bg: #0c0d12; --surface: #12131b; --card: #13141c; --topchip: #14151d;
   --inset: #0f1016; --chip: #202230; --chip2: #171826;

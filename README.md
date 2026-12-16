@@ -1,6 +1,6 @@
 # Backlog
 
-Games, books, movies, wines, expenses and trips. Next.js 15 static export for GitHub Pages
+Games, books, movies, expenses and trips. Next.js 15 static export for GitHub Pages
 (`https://nahuelcuri.github.io/GamingBacklog/`), Supabase for auth + sync.
 
 > Migration in progress on branch `next`. Production is still the legacy bundle on `main`.

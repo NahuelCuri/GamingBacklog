@@ -90,11 +90,6 @@
       "count": 1
     }
   },
-  "lib/data/store.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "lib/data/useCollection.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -113,11 +108,6 @@
   "lib/hooks/useEnterStagger.ts": {
     "local/no-exhaustive-deps-disable": {
       "count": 1
-    }
-  },
-  "lib/i18n/translator.ts": {
-    "no-restricted-globals": {
-      "count": 2
     }
   },
   "lib/theme.ts": {

@@ -10,10 +10,10 @@ describe("home memory", () => {
   it("keeps the last library and summaries per account", () => {
     rememberLast("a", "books");
     rememberSummary("a", "books", { metrics: [{ value: "12", label: "books" }] });
-    rememberLast("b", "wines");
+    rememberLast("b", "movies");
     expect(readHome("a").last).toBe("books");
     expect(readHome("a").libs.books?.metrics[0].value).toBe("12");
-    expect(readHome("b")).toEqual({ last: "wines", libs: {} });
+    expect(readHome("b")).toEqual({ last: "movies", libs: {} });
   });
 
   it("ignores missing accounts and bad data", () => {

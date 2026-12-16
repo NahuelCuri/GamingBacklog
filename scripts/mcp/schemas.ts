@@ -2,7 +2,6 @@
 // config/collections so the two can't drift. Written to SCHEMAS_FILE by build-schemas.ts;
 // tests/mcp.test.ts fails when that file is stale.
 import { COLLECTIONS } from "@/config/collections";
-import { isShared } from "@/lib/data/store";
 import type { CollectionConfig, CollectionKey } from "@/lib/collection/types";
 
 export const SCHEMAS_FILE = "supabase/functions/_shared/collections.json";
@@ -14,7 +13,6 @@ export function collectionSchema(key: CollectionKey, cfg: CollectionConfig) {
     key,
     noun: cfg.noun,
     nounPlural: cfg.nounPlural,
-    shared: isShared(key),
     titleField: m.titleField,
     statusField: cfg.statusField,
     statuses: cfg.statuses.map((s) => s.value),

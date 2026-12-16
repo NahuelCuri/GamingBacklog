@@ -3,7 +3,6 @@
     "key": "games",
     "noun": "game",
     "nounPlural": "games",
-    "shared": false,
     "titleField": "title",
     "statusField": "status",
     "statuses": [
@@ -138,7 +137,6 @@
     "key": "books",
     "noun": "book",
     "nounPlural": "books",
-    "shared": false,
     "titleField": "title",
     "statusField": "status",
     "statuses": [
@@ -291,106 +289,9 @@
     ]
   },
   {
-    "key": "wines",
-    "noun": "wine",
-    "nounPlural": "wines",
-    "shared": true,
-    "titleField": "title",
-    "statusField": "status",
-    "statuses": [
-      "cellar",
-      "opened"
-    ],
-    "defaultStatus": "cellar",
-    "dateField": null,
-    "accountField": null,
-    "numberFields": [],
-    "yearFields": [
-      "vintage"
-    ],
-    "required": [
-      "title"
-    ],
-    "fields": [
-      {
-        "key": "title",
-        "label": "Name",
-        "kind": "text",
-        "placeholder": "Wine name"
-      },
-      {
-        "key": "winery",
-        "label": "Winery",
-        "kind": "text",
-        "placeholder": "Bodega"
-      },
-      {
-        "key": "vintage",
-        "label": "Vintage",
-        "kind": "number",
-        "min": 1900,
-        "max": 2035
-      },
-      {
-        "key": "region",
-        "label": "Region",
-        "kind": "text",
-        "placeholder": "e.g. Mendoza · Rioja · Barossa"
-      },
-      {
-        "key": "aging",
-        "label": "Aging (crianza)",
-        "kind": "enum",
-        "options": [
-          "Joven",
-          "Crianza",
-          "Reserva",
-          "Gran Reserva"
-        ]
-      },
-      {
-        "key": "storage",
-        "label": "Stored in",
-        "kind": "enum",
-        "options": [
-          "Kitchen",
-          "Bedroom chest"
-        ]
-      },
-      {
-        "key": "status",
-        "label": "Status",
-        "kind": "status"
-      },
-      {
-        "key": "grape",
-        "label": "Grape / varietals — add each for a blend",
-        "kind": "tags"
-      },
-      {
-        "key": "pairings",
-        "label": "Suggested pairings",
-        "kind": "tags"
-      },
-      {
-        "key": "awards",
-        "label": "Awards (optional)",
-        "kind": "longtext",
-        "placeholder": "Medals, scores, competitions…"
-      },
-      {
-        "key": "notes",
-        "label": "Tasting notes",
-        "kind": "longtext",
-        "placeholder": "Nariz, boca, final…"
-      }
-    ]
-  },
-  {
     "key": "movies",
     "noun": "title",
     "nounPlural": "titles",
-    "shared": false,
     "titleField": "title",
     "statusField": "status",
     "statuses": [
@@ -606,7 +507,6 @@
     "key": "expenses",
     "noun": "transaction",
     "nounPlural": "transactions",
-    "shared": false,
     "titleField": "title",
     "statusField": "type",
     "statuses": [

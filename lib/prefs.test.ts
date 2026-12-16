@@ -57,8 +57,8 @@ describe("library visibility (legacy keys, legacy rules)", () => {
   });
 
   it("toggles in picker order and never hides the last library", () => {
-    expect(toggleLib(["games", "wines"], "books")).toEqual(["games", "books", "wines"]);
-    expect(toggleLib(["games", "wines"], "wines")).toEqual(["games"]);
+    expect(toggleLib(["games", "movies"], "books")).toEqual(["games", "books", "movies"]);
+    expect(toggleLib(["games", "movies"], "movies")).toEqual(["games"]);
     expect(toggleLib(["games"], "games")).toBeNull();
   });
 });

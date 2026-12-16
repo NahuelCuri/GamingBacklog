@@ -60,7 +60,7 @@ describe("library picker", () => {
   it("shows every library, trips included, to every user", () => {
     renderPicker();
     expect(cardNames()).toEqual([
-      expect.stringMatching(/^Games/), expect.stringMatching(/^Books/), expect.stringMatching(/^Wines/),
+      expect.stringMatching(/^Games/), expect.stringMatching(/^Books/),
       expect.stringMatching(/^Movies/), expect.stringMatching(/^Expenses/), expect.stringMatching(/^Trips/),
     ]);
   });
@@ -122,10 +122,11 @@ describe("library picker", () => {
   });
 
   it("opens the only visible library right after sign-in", () => {
-    localStorage.setItem("backlog:libs:someone", '["wines"]');
+    // Saved before Wines was removed: the stale key is ignored.
+    localStorage.setItem("backlog:libs:someone", '["wines","movies"]');
     localStorage.setItem("backlog:libsSeen:someone", '["games","books","wines","movies","expenses","trips","trips:open"]');
     renderPicker();
-    expect(router.replace).toHaveBeenCalledWith("/wines/");
+    expect(router.replace).toHaveBeenCalledWith("/movies/");
   });
 });
 
@@ -134,7 +135,7 @@ describe("settings", () => {
     renderPicker();
     fireEvent.click(screen.getByText("open-settings"));
     const dialog = screen.getByRole("dialog", { name: "Settings" });
-    for (const name of ["Books", "Wines", "Movies", "Expenses", "Trips"]) {
+    for (const name of ["Books", "Movies", "Expenses", "Trips"]) {
       fireEvent.click(within(dialog).getByRole("switch", { name: new RegExp("^" + name) }));
     }
     expect(JSON.parse(localStorage.getItem("backlog:libs:someone")!)).toEqual(["games"]);

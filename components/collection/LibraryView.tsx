@@ -147,7 +147,7 @@ export function LibraryView() {
             aria-label="Search your library"
             autoComplete="off"
             spellCheck={false}
-            // Legacy used the games wording everywhere ("platform, review" on wines and expenses).
+            // Legacy used the games wording everywhere ("platform, review" on expenses too).
             placeholder={`Search ${cfg.nounPlural}…`}
             className="flex-1 border-none bg-transparent p-0 text-[13.5px] text-text outline-none"
           />
