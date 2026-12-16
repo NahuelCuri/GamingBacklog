@@ -58,11 +58,6 @@
       "count": 1
     }
   },
-  "components/trips/TripPlanner.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "lib/hooks/useGoals.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
