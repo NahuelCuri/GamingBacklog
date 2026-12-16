@@ -1,15 +1,48 @@
 // Browser-only Supabase client (production project; access is enforced by RLS).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const IS_DEV = process.env.NODE_ENV === "development";
+/** Set by `npm run dev:prod`: the user's explicit opt-in to production from a dev server. */
+const ALLOW_PROD = process.env.NEXT_PUBLIC_BACKLOG_ALLOW_PROD === "1";
+
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/;
+
+/** True for a Supabase URL on this machine (the `npm run db:start` stack). */
+export function isLocalUrl(url: string): boolean {
+  try {
+    return LOCAL_HOST.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A dev server must not reach production unless the user opted in: agents and
+ * quick checks run `next dev`, and the browser may hold a real session.
+ */
+export function prodBlocked(url = SB_URL, isDev = IS_DEV, allow = ALLOW_PROD): boolean {
+  return isDev && !!url && !isLocalUrl(url) && !allow;
+}
 
 let client: SupabaseClient | null = null;
+let warned = false;
 
-/** The shared client, or null when the env vars are missing. */
+/** The shared client, or null when the env vars are missing or production is blocked in dev. */
 export function getSupabase(): SupabaseClient | null {
-  if (!URL || !KEY) return null;
-  client ??= createClient(URL, KEY);
+  if (!SB_URL || !KEY) return null;
+  if (prodBlocked()) {
+    if (!warned) {
+      warned = true;
+      console.warn(
+        "Supabase disabled: this dev server points at production. Use `npm run dev:local` (local DB) or /dev/preview (in-memory). " +
+          "Only the user may opt in, with `npm run dev:prod`.",
+      );
+    }
+    return null;
+  }
+  client ??= createClient(SB_URL, KEY);
   return client;
 }
 

@@ -1,0 +1,28 @@
+# Guardrails plan
+
+Make correctness come from checks (types, lint, tests, hooks) rather than prose.
+Branch `tooling/guardrails`, one commit per item. Items are **[opus]** unless noted:
+they set the rules the implementer later works under.
+
+Decisions (2026-12-15): prod opt-in guard first; baseline existing violations but fix
+the 3 component → Supabase leaks; Playwright with /dev/preview as the default verify
+target; CI gets typecheck, boundary checks and `test:db` now.
+
+## Items
+
+1. ✅ 2026-12-15 **2.1 Prod opt-in guard.** `lib/supabase.ts` `prodBlocked()`: a dev
+   server refuses a non-local Supabase URL unless `NEXT_PUBLIC_BACKLOG_ALLOW_PROD=1`
+   (`npm run dev:prod`). `scripts/preview.mjs` refuses a production-configured build
+   unless `BACKLOG_ALLOW_PROD=1`. `launch.json` lists `dev:local` first.
+2. **Minimal hooks.** Per-edit ESLint on the changed file; pre-Bash guard that asks
+   before production-touching commands.
+3. **2.2 Typed Supabase client.** `SupabaseClient<Database>` in the app; a `test:db`
+   check that `lib/db/types.ts` matches the migrations. Stop for review.
+4. 2.3 Type-aware ESLint rules with an ESLint suppressions baseline.
+5. 2.4 Boundary rules; fix SettingsModal, OAuthConsent, CollectionHeader leaks.
+6. 2.5 i18n check script with a baseline.
+7. 2.6 Housekeeping: `typecheck` script, lint ignores, loose `supabase/*.sql`.
+8. CI: typecheck, boundary checks, `test:db` (local run first).
+9. Full Stop hook: `vitest related`, typecheck, tests.
+10. Phase 4: verify script (Playwright, /dev/preview default) and skill.
+11. Phase 5: CLAUDE.md rewrite (incl. the typed `t()` note).
