@@ -29,7 +29,8 @@ export function OAuthConsent() {
       return;
     }
     setId(authorizationId);
-    (async () => {
+    // Never rejects: every failure becomes the error state.
+    void (async () => {
       try {
         const pending = await loadAuthorization(authorizationId);
         // Approved before: straight back to the app.
