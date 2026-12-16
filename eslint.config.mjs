@@ -1,13 +1,9 @@
 import { dirname } from "path";
 import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTs from "eslint-config-next/typescript";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 // Existing violations live in eslint-suppressions.json (ESLint bulk suppressions):
 // new code must pass every rule, old code is cleaned up over time. After fixing
@@ -64,7 +60,8 @@ const STORAGE_MSG =
   "malformed. Don't wrap localStorage in your own try/catch. User data belongs in Supabase, not here.";
 
 const eslintConfig = [
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
+  ...nextVitals,
+  ...nextTs,
   {
     rules: {
       // `_`-prefixed names mark intentionally unused bindings (e.g. omitting keys via rest)
@@ -176,6 +173,15 @@ const eslintConfig = [
         { object: "window", property: "localStorage", message: STORAGE_MSG },
         { object: "window", property: "sessionStorage", message: STORAGE_MSG },
       ],
+    },
+  },
+  {
+    // React Compiler rules that eslint-plugin-react-hooks v7 (Next 16) turned on. Code written
+    // before them is baselined in eslint-suppressions.json; new code must pass them.
+    rules: {
+      "react-hooks/refs": "error",
+      "react-hooks/set-state-in-effect": "error",
+      "react-hooks/preserve-manual-memoization": "error",
     },
   },
   {

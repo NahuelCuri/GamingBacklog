@@ -1,7 +1,27 @@
 {
+  "app/dev/preview/page.dev.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "components/auth/OAuthConsent.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
   "components/collection/CollectionHeader.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
+    }
+  },
+  "components/collection/CollectionPage.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "components/collection/ItemTable.tsx": {
+    "react-hooks/refs": {
+      "count": 3
     }
   },
   "components/collection/LibraryView.tsx": {
@@ -9,14 +29,56 @@
       "count": 1
     }
   },
+  "components/collection/goal/Goal.tsx": {
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "components/settings/SettingsModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "components/shell/ShellProvider.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
+    }
+  },
+  "components/trips/FxPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "components/trips/ItineraryTab.tsx": {
+    "react-hooks/refs": {
+      "count": 17
+    }
+  },
   "components/trips/TripMap.tsx": {
     "local/no-exhaustive-deps-disable": {
+      "count": 2
+    },
+    "react-hooks/refs": {
+      "count": 15
+    },
+    "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
   "components/trips/TripMapCanvas.tsx": {
     "local/no-exhaustive-deps-disable": {
       "count": 6
+    },
+    "react-hooks/refs": {
+      "count": 11
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "components/trips/TripPlanner.tsx": {
+    "react-hooks/refs": {
+      "count": 1
     }
   },
   "components/trips/dialogs.tsx": {
@@ -24,8 +86,28 @@
       "count": 1
     }
   },
+  "lib/data/useCollection.ts": {
+    "react-hooks/refs": {
+      "count": 2
+    }
+  },
   "lib/hooks/useEnterStagger.ts": {
     "local/no-exhaustive-deps-disable": {
+      "count": 1
+    }
+  },
+  "lib/hooks/useGoals.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "lib/hooks/useIsMobile.ts": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "lib/hooks/useReducedMotion.ts": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
