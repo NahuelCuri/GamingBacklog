@@ -26,9 +26,9 @@ target; CI gets typecheck, boundary checks and `test:db` now.
    baselined). Leaks fixed: admin usage → `lib/admin.ts` `fetchAdminUsage`, OAuth calls →
    `lib/oauth.ts`, export store → `storeFor()` in `lib/data/useStore.ts`. `.claude/worktrees`
    excluded from vitest/tsc/eslint.
-6. 2.5 i18n check script with a baseline.
+6. ~~2.5 i18n check script~~ dropped 2026-12-16: the EN/ES translation will be removed (no Spanish users).
 7. 2.6 Housekeeping: `typecheck` script, lint ignores, loose `supabase/*.sql`.
 8. CI: typecheck, boundary checks, `test:db` (local run first).
 9. Full Stop hook: `vitest related`, typecheck, tests.
 10. Phase 4: verify script (Playwright, /dev/preview default) and skill.
-11. Phase 5: CLAUDE.md rewrite (incl. the typed `t()` note).
+11. Phase 5: CLAUDE.md rewrite.
