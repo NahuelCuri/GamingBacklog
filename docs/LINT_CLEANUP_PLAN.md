@@ -42,7 +42,7 @@ Agents copy these patterns readily, especially `useIsMobile` and "set loading, t
 Order: highest copy-risk and smallest first (S1), then the fetch pattern (S2), then the
 stateful shell (S3), then auth (S4), then the map (S5).
 
-### S1. Media queries via `useSyncExternalStore` (2)
+### S1. ✅ 2026-12-16 Media queries via `useSyncExternalStore` (2)
 
 - **Goal:** `useIsMobile` and `useReducedMotion` read `matchMedia` without an effect.
 - **Files:** `lib/hooks/useMediaQuery.ts` (new), `lib/hooks/useIsMobile.ts`,
