@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "test:db": "vitest run --config vitest.db.config.mts",
     "lint": "eslint",
+    "lint:prune": "eslint --prune-suppressions",
     "districts": "vite-node --config vitest.config.mts scripts/districts.ts",
     "mcp": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/mcp/server.mjs",
     "mcp:login": "node scripts/mcp/login.mjs",

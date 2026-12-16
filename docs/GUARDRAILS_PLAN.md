@@ -19,7 +19,7 @@ target; CI gets typecheck, boundary checks and `test:db` now.
    accepted, no time budget. If it gets slow, add ESLint `--cache` to full runs.
 3. ✅ 2026-12-15 **2.2 Typed Supabase client.** `SupabaseClient<Database>` in the app; a `test:db`
    check that `lib/db/types.ts` matches the migrations. Stop for review.
-4. 2.3 Type-aware ESLint rules with an ESLint suppressions baseline.
+4. ✅ 2026-12-15 **2.3 Type-aware ESLint rules** (floating/misused promises, await-thenable, switch exhaustiveness, no `any`, no `as unknown as` outside tests). 21 existing violations in `eslint-suppressions.json`; `npm run lint:prune` after cleanup. Next's build-time lint is off (its API ignores suppressions); `npm run lint` is the one lint path. Per-file lint ~8.5s with type info.
 5. 2.4 Boundary rules; fix SettingsModal, OAuthConsent, CollectionHeader leaks.
 6. 2.5 i18n check script with a baseline.
 7. 2.6 Housekeeping: `typecheck` script, lint ignores, loose `supabase/*.sql`.

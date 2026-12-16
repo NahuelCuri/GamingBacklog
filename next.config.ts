@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   basePath: BASE_PATH,
   trailingSlash: true,
   images: { unoptimized: true },
+  // Lint runs as its own step (`npm run lint`, CI and the edit hook). Next's build-time
+  // lint uses the ESLint API, which ignores eslint-suppressions.json, so it would fail
+  // on the baselined violations.
+  eslint: { ignoreDuringBuilds: true },
   // `page.dev.tsx` routes (/dev, /dev/preview) exist only under `next dev`;
   // production builds never see them.
   pageExtensions: isDev ? ["dev.tsx", "tsx", "ts"] : ["tsx", "ts"],
