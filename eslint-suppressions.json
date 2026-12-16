@@ -9,16 +9,6 @@
       "count": 1
     }
   },
-  "components/collection/collection.test.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "components/shell/shell.test.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 6
-    }
-  },
   "components/trips/TripMap.tsx": {
     "local/no-exhaustive-deps-disable": {
       "count": 2
