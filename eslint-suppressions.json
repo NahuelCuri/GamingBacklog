@@ -110,11 +110,6 @@
       "count": 1
     }
   },
-  "lib/theme.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
   "lib/trips/districts.ts": {
     "no-restricted-globals": {
       "count": 2
