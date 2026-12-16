@@ -41,7 +41,6 @@
   --z-popover: 60;   /* date picker, menus (inside their own parent) */
   --z-float: 250;    /* trip compare button and drawer, drag ghost */
   --z-fab: 300;      /* library switcher */
-  --z-lang: 310;     /* EN/ES toggle */
   --z-panel: 320;    /* trip currency converter */
   --z-overlay: 500;  /* item sheet, trip dialogs */
   --z-dialog: 520;   /* dialogs opened over an overlay (share, delete trip) */

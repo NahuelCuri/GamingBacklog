@@ -33,7 +33,7 @@ interface TourStep {
   /** The tab the step needs open. */
   tab?: BoardTab;
   title: string;
-  /** One text node each, so the EN/ES translator swaps it whole. */
+  /** Plain text, shown as the note's body. */
   body: string;
 }
 
