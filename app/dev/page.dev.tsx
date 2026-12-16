@@ -10,6 +10,7 @@ import type { CollectionKey } from "@/lib/collection/types";
 import { canTransfer } from "@/lib/data/collection-state";
 import { parseImport } from "@/lib/data/transfer";
 import { useCollection } from "@/lib/data/useCollection";
+import { writeString } from "@/lib/storage";
 import { useStore } from "@/lib/data/useStore";
 
 const IS_DEV = process.env.NODE_ENV === "development";
@@ -161,13 +162,14 @@ function StorageImportPanel() {
     }
     if (!dump || typeof dump !== "object" || Array.isArray(dump)) return setMsg("Expected an object of key → value.");
     const written: string[] = [];
+    const failed: string[] = [];
     for (const [k, v] of Object.entries(dump as Record<string, unknown>)) {
       if (typeof v !== "string") continue;
       if (skipAuth && /^sb-.*-auth-token$/.test(k)) continue;
-      localStorage.setItem(k, v);
-      written.push(k);
+      (writeString(k, v) ? written : failed).push(k);
     }
-    setMsg(written.length ? `Wrote ${written.length} keys: ${written.join(", ")}` : "Nothing to write.");
+    const fail = failed.length ? ` Could not write ${failed.length} (storage full or blocked): ${failed.join(", ")}` : "";
+    setMsg((written.length ? `Wrote ${written.length} keys: ${written.join(", ")}.` : "Nothing written.") + fail);
   };
 
   return (
