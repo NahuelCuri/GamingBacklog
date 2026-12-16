@@ -35,12 +35,11 @@ export function LibraryView() {
   // The order is in the URL with the filters, so a sorted view can be linked and survives a reload.
   const sort = useMemo(() => ({ sortKey: url.sortKey, sortDir: url.sortDir }), [url.sortKey, url.sortDir]);
   const setSort = (s: Pick<LibraryFilters, "sortKey" | "sortDir">) => setUrl(s);
-  const filters: LibraryFilters = { q: url.q, status: url.status, catFilter: url.catFilter, tagFilters: url.tagFilters, ...sort };
-  const view = useMemo(
-    () => visibleRows(cfg, items, filters, { month, rowLimit }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cfg, items, url.q, url.status, url.catFilter, url.tagFilters, sort, month, rowLimit],
+  const filters = useMemo<LibraryFilters>(
+    () => ({ q: url.q, status: url.status, catFilter: url.catFilter, tagFilters: url.tagFilters, ...sort }),
+    [url.q, url.status, url.catFilter, url.tagFilters, sort],
   );
+  const view = useMemo(() => visibleRows(cfg, items, filters, { month, rowLimit }), [cfg, items, filters, month, rowLimit]);
   const months = useMemo(() => (cfg.ledgerMonth ? ledgerMonths(items, currentMonthKey(), month) : []), [cfg, items, month]);
   const pickMonth = (k: string) => {
     setMonth(k);
