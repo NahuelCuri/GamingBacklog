@@ -24,11 +24,6 @@
       "count": 3
     }
   },
-  "components/collection/LibraryView.tsx": {
-    "local/no-exhaustive-deps-disable": {
-      "count": 1
-    }
-  },
   "components/collection/goal/Goal.tsx": {
     "react-hooks/preserve-manual-memoization": {
       "count": 1
@@ -55,14 +50,11 @@
     }
   },
   "components/trips/TripMap.tsx": {
-    "local/no-exhaustive-deps-disable": {
-      "count": 2
-    },
     "react-hooks/refs": {
       "count": 15
     },
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "components/trips/TripMapCanvas.tsx": {
@@ -81,19 +73,9 @@
       "count": 1
     }
   },
-  "components/trips/dialogs.tsx": {
-    "local/no-exhaustive-deps-disable": {
-      "count": 1
-    }
-  },
   "lib/data/useCollection.ts": {
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "lib/hooks/useEnterStagger.ts": {
-    "local/no-exhaustive-deps-disable": {
-      "count": 1
     }
   },
   "lib/hooks/useGoals.ts": {

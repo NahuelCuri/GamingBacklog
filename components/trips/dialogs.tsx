@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowUpRightIcon, CloseIcon, PinIcon } from "@/components/icons";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { useLatest } from "@/lib/hooks/useLatest";
 import { useDialog } from "@/lib/hooks/useDialog";
 import {
   PRIOS, STATUSES, TYPES, addTag, byNearness, dayHint, locQuery, locStatus, locStr, lookalikes, money, parseLoc, pickPlace, regionFromAddress, regionSuggestions, reverseUrl, tagSuggestions, tripArea, typeMeta, type Place, type Trip, type TripCard,
@@ -254,7 +255,8 @@ export function CardEditorDialog({ modal: m, setModal, confirmDel, onSave, onDel
   // meanwhile wins.
   const at = parseLoc(locText);
   const atKey = at ? at.lat.toFixed(5) + "," + at.lng.toFixed(5) : "";
-  useEffect(() => {
+  // Looks the place up when the coordinates change (atKey), not on every edit of the form.
+  const lookUpPlace = useLatest(() => {
     if (!at || ((m.region || "").trim() && m.country)) return;
     const ac = new AbortController();
     const t = setTimeout(() => {
@@ -275,9 +277,8 @@ export function CardEditorDialog({ modal: m, setModal, confirmDel, onSave, onDel
       clearTimeout(t);
       ac.abort();
     };
-    // at is read through atKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atKey]);
+  });
+  useEffect(() => lookUpPlace(), [atKey, lookUpPlace]);
 
   // The query of the last search, so leaving the field again (or Find right after) doesn't repeat it.
   const searched = useRef("");

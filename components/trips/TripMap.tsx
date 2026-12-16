@@ -8,6 +8,7 @@
 // One toolbar holds every control: days, pin types, districts and map layers.
 import { Component, lazy, useCallback, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { PinIcon, ResetIcon } from "@/components/icons";
+import { useLatest } from "@/lib/hooks/useLatest";
 import { loadDistricts, stopsIn, zoneAt, type District, type Districts } from "@/lib/trips/districts";
 import { boxOf, framePoints, frameKey, mapScene } from "@/lib/trips/map-scene";
 import { blankCard, cleanCard, mapStops, normTitle, TYPES, typeMeta, type MapDay, type TripCard } from "@/lib/trips/model";
@@ -280,7 +281,7 @@ export function TripMap() {
   // opening the menu after a failure retries.
   const needZones = showZones || menu === "districts" || pickZones.length > 0;
   const zKey = baseFrame.map((p) => p.map((v) => v.toFixed(3)).join(",")).join(";");
-  useEffect(() => {
+  const fetchZones = useLatest(() => {
     if (!needZones || !baseFrame.length || (zones.key === zKey && zones.status === "ready")) return;
     const ac = new AbortController();
     setZones({ key: zKey, d: null, status: "loading" });
@@ -288,9 +289,9 @@ export function TripMap() {
       .then((d) => setZones({ key: zKey, d, status: "ready" }))
       .catch(() => !ac.signal.aborted && setZones({ key: zKey, d: null, status: "error" }));
     return () => ac.abort();
-    // baseFrame is read through zKey; zones only gates the fetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needZones, zKey, retries]);
+  });
+  // baseFrame changes identity more often than zKey; zones only gates the fetch.
+  useEffect(() => fetchZones(), [needZones, zKey, retries, fetchZones]);
   const loadState = !needZones ? null : zones.key !== zKey || zones.status === "loading" ? "loading" : zones.status === "error" ? "error" : zones.d ? "on" : "none";
   const zoneState = showZones ? loadState : null;
   // The last districts found stay for the filter while the next ones load.
@@ -393,7 +394,7 @@ export function TripMap() {
 
   // The side bubble sits level with its row (kept inside the map), its tail on
   // the row's middle; it follows the row as the list scrolls, and goes when the row does.
-  const placeSide = () => {
+  const placeSide = useLatest(() => {
     const el = sideEl.current, a = area.current;
     const row = sideOpen ? [...(list.current?.querySelectorAll("[data-stop]") ?? [])].find((r) => r.getAttribute("data-stop") === sideOpen) : null;
     if (!el || !a || !row) return;
@@ -406,7 +407,7 @@ export function TripMap() {
     if (sideTail.current) sideTail.current.style.top = tail + "px";
     sideFrom.current = { origin: `100% ${tail + 11}px`, squash: Math.min(1, rr.height / Math.max(h, 1)) };
     if (y < 0 || y > ar.height) setSide(null);
-  };
+  });
   // In and out through the row: it opens from the tail, row-high and thin, out
   // to its full size, and folds back the same way when it closes.
   const tucked = () => `scale(.06, ${sideFrom.current.squash})`;
@@ -429,9 +430,7 @@ export function TripMap() {
     play(inner, [{ transformOrigin: origin, transform: tucked(), opacity: 0 }, { transformOrigin: origin, opacity: 1, offset: 0.25 }, { transformOrigin: origin, transform: "none", opacity: 1 }], { duration: 360 });
     addEventListener("resize", placeSide);
     return () => removeEventListener("resize", placeSide);
-    // placeSide reads the latest refs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sideOpen]);
+  }, [sideOpen, placeSide]);
 
   // Re-frame on a new day, a reset, or stops added or moved.
   const fKey = `${day}|${resets}|${frameKey(frame)}`;
