@@ -1,4 +1,5 @@
 // Admin storage usage (Settings → Administration), from rpc('admin_usage').
+import { getSupabase } from "@/lib/supabase";
 
 export interface AdminUsageRow {
   user_id?: string;
@@ -11,6 +12,35 @@ export interface AdminUsage {
   total_bytes?: number | string;
   limit_bytes?: number | string;
   users?: AdminUsageRow[];
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const numOrStr = (v: unknown) => (typeof v === "number" || typeof v === "string" ? v : undefined);
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+/** The rpc returns untyped JSON: keep only fields of the expected types. */
+export function parseAdminUsage(v: unknown): AdminUsage {
+  if (!isObj(v)) return {};
+  const users = Array.isArray(v.users) ? v.users.filter(isObj) : [];
+  return {
+    total_bytes: numOrStr(v.total_bytes),
+    limit_bytes: numOrStr(v.limit_bytes),
+    users: users.map((u) => ({
+      user_id: str(u.user_id),
+      email: str(u.email),
+      bytes: numOrStr(u.bytes),
+      rows: typeof u.rows === "number" ? u.rows : null,
+    })),
+  };
+}
+
+/** Storage usage for the admin panel; null when signed out or unconfigured. Throws on a failed call. */
+export async function fetchAdminUsage(): Promise<AdminUsage | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  const { data, error } = await sb.rpc("admin_usage");
+  if (error) throw error;
+  return parseAdminUsage(data);
 }
 
 /** Supabase free tier database quota. */

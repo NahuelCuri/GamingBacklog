@@ -14,6 +14,29 @@ const compat = new FlatCompat({
 // baselined code, run `npm run lint:prune` so the count can't creep back up.
 // Never add to the baseline to get a change through; fix the code.
 
+// Files allowed to talk to Supabase. Everything else calls functions exported from these.
+const DATA_LAYER = [
+  "lib/supabase.ts",
+  "lib/auth.tsx",
+  "lib/oauth.ts",
+  "lib/admin.ts",
+  "lib/goals.ts",
+  "lib/hooks/useGoals.ts",
+  "lib/data/**",
+  "lib/trips/store.ts",
+  "lib/trips/useTrips.ts",
+];
+const DATA_LAYER_MSG =
+  "UI code must not call Supabase directly. Add or reuse a function in the data layer (lib/data/store.ts, " +
+  "lib/trips/store.ts, lib/goals.ts, lib/auth.tsx, lib/oauth.ts, lib/admin.ts) and call that. " +
+  "Don't work around this by passing the client in from elsewhere.";
+const STORE_MSG =
+  "Get stores through the data layer (storeFor/useStore in lib/data/useStore.ts, useTrips, useGoals), " +
+  "which pick the signed-in user and the right client.";
+const STORAGE_MSG =
+  "Use lib/storage.ts (readString/writeString/readJSON/writeJSON/removeKey): storage can throw and stored values can be " +
+  "malformed. Don't wrap localStorage in your own try/catch. User data belongs in Supabase, not here.";
+
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
@@ -62,6 +85,70 @@ const eslintConfig = [
     files: ["**/*.test.ts", "**/*.test.tsx", "tests/**"],
     rules: { "no-restricted-syntax": "off" },
   },
+  // ------------------------------------------------------------ boundaries
+  {
+    // UI and config never reach Supabase directly: the data layer owns queries,
+    // auth calls, RLS-aware scoping and error handling.
+    files: ["app/**", "components/**", "lib/**", "config/**"],
+    ignores: [...DATA_LAYER, "**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "@supabase/supabase-js", message: DATA_LAYER_MSG },
+            { name: "@/lib/supabase", importNames: ["getSupabase"], message: DATA_LAYER_MSG },
+            { name: "@/lib/data/store", importNames: ["supabaseStore"], message: STORE_MSG },
+            { name: "@/lib/trips/store", importNames: ["supabaseTripStore"], message: STORE_MSG },
+            { name: "@/lib/goals", importNames: ["supabaseGoalStore"], message: STORE_MSG },
+            {
+              // Its vocabularies (LANGUAGE_CODES, PLATFORMS…) are fine anywhere; the row mapping is the stores' job.
+              name: "@/supabase/functions/_shared/rows",
+              importNames: ["toObj", "fromObj", "selectList", "columnOf", "loadPlatforms", "SPECS"],
+              message: "Only the stores map rows <-> objects. " + DATA_LAYER_MSG,
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Shared by the Next app, the Node MCP server and the Deno Edge Function:
+    // Deno resolves only relative files that ship with the function.
+    files: ["supabase/functions/_shared/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(?!\\./[^/]+$)",
+              message:
+                "supabase/functions/_shared must import only sibling files (./x.ts): Deno can't resolve @/ paths or npm packages here. " +
+                "Pass what you need in as a parameter (as `Rows` is) instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Storage throws in private mode and stored values go stale: lib/storage.ts handles both.
+    files: ["app/**", "components/**", "lib/**", "config/**"],
+    ignores: ["lib/storage.ts", "**/*.test.ts", "**/*.test.tsx"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        { name: "localStorage", message: STORAGE_MSG },
+        { name: "sessionStorage", message: STORAGE_MSG },
+      ],
+      "no-restricted-properties": [
+        "error",
+        { object: "window", property: "localStorage", message: STORAGE_MSG },
+        { object: "window", property: "sessionStorage", message: STORAGE_MSG },
+      ],
+    },
+  },
   {
     ignores: [
       "node_modules/**",
@@ -72,6 +159,7 @@ const eslintConfig = [
       "next-env.d.ts",
       "public/legacy/**",
       "brag-output/**",
+      ".claude/worktrees/**",
     ],
   },
 ];

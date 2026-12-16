@@ -14,9 +14,10 @@ import type { CollectionConfig, CollectionKey, Item } from "@/lib/collection/typ
 import { hasView, type CollectionView } from "@/lib/collection/url-state";
 import { duplicateTitles } from "@/lib/collection/draft";
 import { canTransfer } from "@/lib/data/collection-state";
-import { isShared, supabaseStore } from "@/lib/data/store";
+import { isShared } from "@/lib/data/store";
+import { storeFor } from "@/lib/data/useStore";
 import { buildExports, diffImport, downloadAll, parseImport } from "@/lib/data/transfer";
-import { errorMessage, getSupabase } from "@/lib/supabase";
+import { errorMessage } from "@/lib/supabase";
 import { dockShift, useCollectionCtx } from "./CollectionContext";
 
 export function CollectionHeader() {
@@ -186,9 +187,9 @@ export function CollectionHeader() {
           load={async (key) => {
             // The open library exports what is on screen; the others are read fresh.
             if (key === collection) return data.items;
-            const sb = getSupabase();
-            if (!sb || !user) throw new Error("Sign in to export other libraries.");
-            return supabaseStore(sb, key, user.id).load();
+            const store = storeFor(key, user?.id);
+            if (!store) throw new Error("Sign in to export other libraries.");
+            return store.load();
           }}
         />
       )}
