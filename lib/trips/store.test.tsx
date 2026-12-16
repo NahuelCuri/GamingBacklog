@@ -79,7 +79,7 @@ describe("supabaseTripStore", () => {
       on: (_e: string, f: { table: string }, cb: (p: unknown) => void) => ((handlers[f.table] = cb), channel),
       subscribe: () => channel,
     };
-    const sb = { channel: (n: string) => (expect(n).toBe("trips-u1"), channel), removeChannel: (c: unknown) => removed.push(c) };
+    const sb = { channel: (n: string) => (expect(n).toBe("trips-u1"), channel), removeChannel: async (c: unknown) => (removed.push(c), "ok" as const) };
     const got: TripChange[] = [];
     const off = supabaseTripStore(sb as never, "u1").subscribe!((c) => got.push(c));
     handlers.trip_cards({ eventType: "UPDATE", new: fromObj("trip_cards", card("c1")) });
