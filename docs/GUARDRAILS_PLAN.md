@@ -27,7 +27,9 @@ target; CI gets typecheck, boundary checks and `test:db` now.
    `lib/oauth.ts`, export store → `storeFor()` in `lib/data/useStore.ts`. `.claude/worktrees`
    excluded from vitest/tsc/eslint.
 6. ~~2.5 i18n check script~~ dropped 2026-12-16: the EN/ES translation will be removed (no Spanish users).
-7. 2.6 Housekeeping: `typecheck` script, lint ignores, loose `supabase/*.sql`.
+7. ✅ 2026-12-16 **2.6 Housekeeping.** `npm run typecheck`; `npm run check` (typecheck + lint + tests, ~35s).
+   Deleted `supabase/goals.sql` and `trips_sharing*.sql` (all in the `remote_schema` baseline
+   migration); `tests/repo-layout.test.ts` rejects new loose `.sql` outside migrations/snippets.
 8. CI: typecheck, boundary checks, `test:db` (local run first).
 9. Full Stop hook: `vitest related`, typecheck, tests.
 10. Phase 4: verify script (Playwright, /dev/preview default) and skill.

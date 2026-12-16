@@ -37,7 +37,7 @@ export function useGoals(collection: CollectionKey, store: GoalStore | null, ena
       (g) => live && setGoals(g),
       (e) => {
         if (!live) return;
-        // A missing table (goals.sql not run yet) reads as "no goals", with the reason kept.
+        // A missing table (an old local DB without the migration) reads as "no goals", with the reason kept.
         setGoals({});
         setError(errorMessage(e));
       },

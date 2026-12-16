@@ -1,7 +1,7 @@
 // Trip Planner storage. Trips and cards live in the `trips` and `trip_cards`
 // tables (PK id, typed columns, converted by supabase/functions/_shared/rows.ts). Each trip has an owner
 // and may be shared with other accounts (`trip_shares`); RLS returns only the
-// trips the user owns or was invited to (supabase/trips_sharing.sql). A
+// trips the user owns or was invited to (supabase/migrations). A
 // realtime channel follows edits by the others in a trip.
 import { asInsert, type DB } from "@/lib/supabase";
 import { fromObj, selectList, toObj, type Row } from "@/supabase/functions/_shared/rows";

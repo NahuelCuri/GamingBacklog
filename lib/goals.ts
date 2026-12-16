@@ -1,5 +1,5 @@
 // Yearly goals ("read 24 books in 2026"). The `goals` table holds only the
-// target, one row per user, library and year (supabase/goals.sql); progress is
+// target, one row per user, library and year (supabase/migrations); progress is
 // always counted from the library, so editing a book moves the bar at once and
 // a past year's result never drifts from what was read.
 import type { DB } from "@/lib/supabase";
