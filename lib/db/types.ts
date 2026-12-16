@@ -300,7 +300,31 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "books_shared": {
+                  Row: {
+                    "audience": string | null,"author": string | null,"finished": string | null,"genres": (string)[] | null,"id": string,"isbn": string | null,"language": string | null,"pages": number | null,"pub_year": number | null,"review": string | null,"score": number | null,"series": string | null,"started": string | null,"status": string | null,"synopsis": string | null,"title": string,"user_id": string,"volume": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"games_shared": {
+                  Row: {
+                    "audience": string | null,"cover_id": string | null,"hltb": number | null,"hours": number | null,"id": string,"igdb_id": number | null,"platform_id": number | null,"release_date": string | null,"review": string | null,"score": number | null,"status": string | null,"tags": (string)[] | null,"title": string,"user_id": string,"year_completed": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"movies_shared": {
+                  Row: {
+                    "audience": string | null,"awards": string | null,"cast": (string)[] | null,"creator": string | null,"director": string | null,"ep_length": number | null,"episodes": number | null,"finished": string | null,"genres": (string)[] | null,"id": string,"imdb": number | null,"notes": string | null,"rating": number | null,"rt": number | null,"runtime": number | null,"seasons": number | null,"status": string | null,"studio": string | null,"title": string,"type": string | null,"user_id": string,"watched_on": string | null,"year": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                }
           }
           Functions: {
             "admin_usage":
@@ -348,6 +372,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "email": string,"role": string,"trip_id": string,"user_id": string
             }[]
+                           },
+"viewer_audience":
+{ Args: { "p_owner": string,"p_visibility": string }; Returns: string
                            }
           }
           Enums: {

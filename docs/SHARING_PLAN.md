@@ -179,13 +179,105 @@ Local: `20261214011944_sharing_base.sql` (written by the main session) applied w
    - The existing 58 tests still pass.
 3. Production (after the user's backup and `db push --linked`), read-only: one profile per user, all private; no friendships; row counts of the libraries unchanged.
 
-### S2–S7
+### S2: shared views [opus] — local ✅ (2026-12-14), production pending
+
+Local: `20261214020046_shared_views.sql` (main session) applied. `tests/db/shared-views.db.test.ts` (11 tests, by the `implementer`) brings `test:db` to 95, all passing; `tsc`, `npm test` (334) and lint pass. The views report `is_updatable = NO`, and anon/authenticated hold only `SELECT`. Two findings, both as designed:
+- writes through a view fail with `55000` ("cannot insert into view"), raised before the privilege check, rather than `42501`;
+- an owner with a public profile sees their own public items through the view, with `audience = 'public'` (rule 3 of `viewer_audience`).
+
+**Goal:** friends and visitors can read other people's games, books and movies through views that return only the items and fields the owner shares. The base tables stay owner-only.
+
+**[opus] because:**
+- The views bypass RLS by design.
+- A mistake in their filter or their grants exposes private data to anyone with the anon key.
+
+**Survey (2026-12-14, local)**
+- Supabase's default privileges give `anon` and `authenticated` **every** privilege on new relations in `public`, including `INSERT`/`UPDATE`/`DELETE`. A view owned by `postgres`, which has `rolbypassrls`, would pass writes through to the base table if it were auto-updatable. So grants are set explicitly, and the views are built so they aren't auto-updatable.
+- `platforms` is readable by `anon` and `authenticated` (`platforms_read_all`), so `platform_id` is enough: the client maps it to a name as it already does.
+- Step 2's partial indexes `games_shared`, `books_shared`, `movies_shared` and `trips_shared` (`(user_id) where visibility <> 'private'`) already use those names. The migration first renames them to `<t>_visible_idx`.
+- In a view, table access is checked against the view's owner, but **function `EXECUTE` is checked against the caller**. So `viewer_audience` must be executable by `anon` and `authenticated`, while `are_friends`, which only `viewer_audience` calls, stays revoked.
+
+**Decisions**
+- **`public.viewer_audience(p_owner uuid, p_visibility text) returns text`**: `stable`, `security definer`, `set search_path = ''`. With `me = (select auth.uid())`, the first match wins:
+  1. `p_visibility = 'private'` or null → null.
+  2. `me` is not null, `me <> p_owner`, and `public.are_friends(me, p_owner)` → `'friends'`.
+  3. `p_visibility = 'public'` and the owner's `profiles.is_public` → `'public'`.
+  4. Otherwise → null.
+
+  So a friend sees a public item with the (usually richer) friends field list. The owner is treated like anyone else (case 2 excludes them); they read the base tables.
+- **Calling it directly through RPC** tells the caller only whether an owner's profile is public, or whether they're friends with someone. Both are already visible to them, so it doesn't need hiding.
+- **Views**: `games_shared`, `books_shared`, `movies_shared`, created `with (security_barrier = true)` so a caller's filter can't run before the visibility filter. Each returns:
+  - `id`, `user_id` and `audience` (`'friends'` / `'public'`);
+  - every locked field as is;
+  - every other field in `shareable_fields` for that scope as `case when '<field>' = any(r.fields) then t.<field> end as <field>`;
+  - nothing else: no `visibility`, `extra`, `created_at`, `updated_at`, or the never-shared columns.
+- **Shape**, the same for all three:
+  ```sql
+  create view public.games_shared with (security_barrier = true) as
+  select g.id, g.user_id, a.aud as audience, g.title, g.igdb_id, g.cover_id,
+         case when 'status' = any(r.fields) then g.status end as status,
+         …
+  from public.games g
+  cross join lateral (select public.viewer_audience(g.user_id, g.visibility) as aud) a
+  cross join lateral (
+    select coalesce(array_agg(s.field), '{}') as fields
+    from public.library_share_rules s
+    where s.user_id = g.user_id and s.collection = 'games' and s.audience = a.aud
+  ) r
+  where a.aud is not null;
+  ```
+  The two laterals make it not auto-updatable.
+- **Grants**, for each view:
+  - `revoke all on public.<t>_shared from public, anon, authenticated;`
+  - `grant select on public.<t>_shared to anon, authenticated;`
+- `viewer_audience`:
+  - `revoke all … from public;`
+  - `grant execute … to anon, authenticated;`
+- Base tables, RLS and S1 objects are unchanged.
+
+**Files**
+- `supabase/migrations/<timestamp>_shared_views.sql`: new.
+- `lib/db/types.ts`: regenerated.
+- `tests/db/shared-views.db.test.ts`: new.
+
+**Don't**
+- Grant anything on the base tables to `anon`, or change their policies.
+- Add an `owner` / preview path to `viewer_audience`; S6 builds the preview on the client from the owner's own items and rules.
+- Add views for wines, trips, trip cards or expenses.
+
+**Verify**
+1. Local `migration up`, then `db:types`. `tsc`, `npm test`, `test:db` and lint all pass.
+2. `tests/db/shared-views.db.test.ts`. Users: owner `A`, friend `F` (accepted), pending `P` (request not accepted), stranger `S`, and `anon()`. A's games:
+   - `gPriv` (`private`), `gFr` (`friends`) and `gPub` (`public`), each with `status`, `score`, `hours` and `review` set.
+
+   A's rules: friends `['status', 'score', 'hours']`; public `['score']`. A's profile starts private. Cases:
+   - **`gPriv`:** nobody sees it through the view: not `F`, `P`, `S` or anon.
+   - **`gFr`:**
+     - `F` sees it with `audience = 'friends'`, `status`, `score` and `hours` set, and `review` null.
+     - `P`, `S` and anon don't see it.
+   - **`gPub`, profile private:**
+     - `F` sees it with friends fields.
+     - `S` and anon don't see it.
+   - **`gPub`, profile public:**
+     - anon and `S` see it with `audience = 'public'`, `score` set, and `status`, `hours` and `review` null.
+     - `F` still gets the friends fields.
+   - **No rules for an audience:** after `set_share_rules('games', 'public', [])`, anon sees `gPub` with only `id`, `user_id`, `audience`, `title`, `igdb_id` and `cover_id`; everything else is null.
+   - **Making it private again:** setting `is_public = false` hides `gPub` from anon at once; setting `gFr` to `private` hides it from `F`.
+   - **Friendship ends:** after `remove_friend`, `F` no longer sees `gFr`.
+   - **Writes through the views:**
+     - insert, update and delete on `games_shared` fail (`42501` or `55000`) for anon and for `F`;
+     - re-read with the service role shows the row unchanged.
+   - **Base tables:** `F`, `S` and anon still get no rows selecting A's games directly.
+   - **Books and movies:** one public item each, with one public field on, is seen by anon with that field and no other non-locked field. Movies check that `type` (locked) is present.
+   - **Owner:** `A` doesn't see `gFr` through the view.
+3. Production after backup and `db push --linked`, read-only:
+   - the three views exist;
+   - `anon`'s privileges on them are `SELECT` only;
+   - the views return 0 rows, since nothing is shared yet.
+
+### S3–S7
 
 Expanded when their turn comes. Notes for them:
-- **S2:**
-  - The views are `security definer` (owned by `postgres`) by necessity: they must read rows that RLS hides, and they null out fields themselves. Supabase's linter flags this; note it as intended.
-  - `anon` and `authenticated` get `select` on the views only.
-  - Check with `explain analyze` that the rules lookup isn't per row.
 - **S3:**
   - `visibility` needs adding to `rows.ts` and the `Item` mapping. The column has no default after S1, and that's fine: an upsert that doesn't send it keeps the stored value, and an insert gets the library default.
 - **S6:**
