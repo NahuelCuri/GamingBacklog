@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* Tailwind would otherwise scan agent tooling in .claude/ (skills, worktrees). It also
+   makes webpack walk that folder, and webpack mangles the absolute target of a Windows
+   junction there (e.g. .claude/skills/ui-ux-pro-max), which breaks `next build`. */
+@source not "../.claude";
 
 /* ==========================================================================
    Theme tokens, ported 1:1 from the legacy app:
