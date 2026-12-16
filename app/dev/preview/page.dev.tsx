@@ -68,7 +68,8 @@ function Preview({ collection }: { collection: CollectionKey }) {
   useEffect(() => {
     fetch(withBase(`/seeds/${collection}.json`))
       .then((r) => r.json())
-      .then((items) => setStore(memoryStore(items)));
+      .then((items) => setStore(memoryStore(items)))
+      .catch((e: unknown) => console.error(`Could not load the ${collection} seed`, e)); // fails npm run verify
   }, [collection]);
   return store ? <CollectionBody collection={collection} store={store} goalStore={goalStore} /> : null;
 }
