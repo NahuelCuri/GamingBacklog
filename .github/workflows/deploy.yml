@@ -1,5 +1,8 @@
-# Tests, lints and builds the static site on every push to `main` and `next`;
-# only `main` deploys to GitHub Pages (Settings → Pages → Source: GitHub Actions).
+# Typechecks, lints, tests and builds the static site on every push to `main`
+# and `next` and on pull requests into them; only `main` deploys to GitHub Pages
+# (Settings → Pages → Source: GitHub Actions). The `db` job runs the RLS suite
+# against a throwaway local Supabase stack (never production); deploy waits for it,
+# because RLS is the app's only security layer.
 #
 # The Supabase client config comes from repository variables
 # (Settings → Secrets and variables → Actions → Variables):
@@ -8,6 +11,8 @@ name: Build and deploy
 
 on:
   push:
+    branches: [main, next]
+  pull_request:
     branches: [main, next]
   workflow_dispatch:
 
@@ -33,8 +38,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm run typecheck
       - run: npm run lint
+      - run: npm test
       - name: Check the Supabase variables are set
         if: github.ref == 'refs/heads/main'
         run: |
@@ -48,9 +54,27 @@ jobs:
         with:
           path: out
 
+  db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Migrations + seed.sql from the repo. Services the suite doesn't use are
+      # skipped to keep the start fast.
+      - name: Start local Supabase
+        run: npx supabase start -x realtime,storage-api,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor
+      - run: npm run test:db
+      - name: Stop local Supabase
+        if: always()
+        run: npx supabase stop --no-backup
+
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, db]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

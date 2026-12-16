@@ -30,7 +30,7 @@ target; CI gets typecheck, boundary checks and `test:db` now.
 7. ✅ 2026-12-16 **2.6 Housekeeping.** `npm run typecheck`; `npm run check` (typecheck + lint + tests, ~35s).
    Deleted `supabase/goals.sql` and `trips_sharing*.sql` (all in the `remote_schema` baseline
    migration); `tests/repo-layout.test.ts` rejects new loose `.sql` outside migrations/snippets.
-8. CI: typecheck, boundary checks, `test:db` (local run first).
+8. ✅ 2026-12-16 **CI**: `typecheck` added to the build job (lint already carries the boundary rules); new `db` job runs `test:db` on a local Supabase stack (services the suite doesn't use skipped, ~13s start), and deploy needs it. Workflow also runs on PRs into `main`/`next` (deploy stays `main`-push only). Verified locally with the same `supabase start -x …`: 109/109.
 9. Full Stop hook: `vitest related`, typecheck, tests.
 10. Phase 4: verify script (Playwright, /dev/preview default) and skill.
 11. Phase 5: CLAUDE.md rewrite.
