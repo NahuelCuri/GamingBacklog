@@ -26,7 +26,7 @@ export function LibraryView() {
   }
   // Expenses read one month from the server at a time; this asks for the one picked.
   useEffect(() => {
-    if (cfg.ledgerMonth) actions?.loadMonth(month);
+    if (cfg.ledgerMonth) void actions?.loadMonth(month);
   }, [cfg.ledgerMonth, actions, month, data.status, data.months]);
   // What the strip, the category chips and the table work on: the month shown, for ledgers.
   const scoped = useMemo(() => (cfg.ledgerMonth ? items.filter((g) => monthKey(g.date) === month) : items), [cfg.ledgerMonth, items, month]);

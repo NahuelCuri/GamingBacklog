@@ -93,7 +93,7 @@ export function RouletteView() {
   const startAction = () => {
     if (!winner) return;
     const g = { ...winner, [r.startAction.field]: r.startAction.value };
-    actions?.save(g);
+    void actions?.save(g);
     setWinner(g);
   };
 

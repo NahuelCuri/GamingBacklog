@@ -111,7 +111,8 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
       : null;
     if (!anim) return onDelete(g);
     setLeaving(g.id);
-    anim.finished
+    // Runs whether the animation finishes or is cancelled.
+    void anim.finished
       .catch(() => {})
       .then(() => {
         onDelete(g);
