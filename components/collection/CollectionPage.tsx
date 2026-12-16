@@ -33,6 +33,17 @@ import { ShareCardDialog } from "./share/ShareCardDialog";
 import { ShareImageDialog } from "./share/ShareImageDialog";
 import { StatsView } from "./stats/StatsView";
 
+// Fields older rows don't store yet, filled in as they're read. Cached per row (and per
+// derive function), so an unchanged row stays the same object and the table can tell
+// what was edited. Weak keys: rows that leave the store are dropped with it.
+const derivedRows = new WeakMap<(g: Item) => Item, WeakMap<Item, Item>>();
+function derivedRow(derive: (g: Item) => Item, g: Item): Item {
+  let rows = derivedRows.get(derive);
+  if (!rows) derivedRows.set(derive, (rows = new WeakMap()));
+  let x = rows.get(g);
+  if (!x) rows.set(g, (x = derive(g)));
+  return x;
+}
 
 export function CollectionPage({ collection }: { collection: CollectionKey }) {
   useCollectionTheme(collection);
@@ -78,17 +89,9 @@ export function CollectionBody({
   const [shareItem, setShareItem] = useState<Item | null>(null);
   const [statsImage, setStatsImage] = useState(false);
   const { user } = useAuth();
-  // Fields older rows don't store yet, filled in as they're read (cached per row, so an
-  // unchanged row stays the same object and the table can tell what was edited).
-  const derived = useRef(new WeakMap<Item, Item>());
   const items = useMemo(() => {
     const d = cfg.derive;
-    if (!d) return data.items;
-    return data.items.map((g) => {
-      let x = derived.current.get(g);
-      if (!x) derived.current.set(g, (x = d(g)));
-      return x;
-    });
+    return d ? data.items.map((g) => derivedRow(d, g)) : data.items;
   }, [cfg, data.items]);
 
   // Deleting is one click; Undo puts the row back for a few seconds.

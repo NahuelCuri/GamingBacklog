@@ -172,8 +172,6 @@ export function TripPlanner({ store: override }: { store?: TripStore | null }) {
 
   const trip = (nav.view === "board" && data.trips.find((t) => t.id === nav.tripId)) || null;
   const cards = useMemo(() => tripCards(data.cards, trip?.id ?? null), [data.cards, trip?.id]);
-  const dataRef = useRef(data);
-  dataRef.current = data;
 
   useEffect(() => () => clearTimeout(undoTimer.current), []);
 
@@ -186,11 +184,11 @@ export function TripPlanner({ store: override }: { store?: TripStore | null }) {
   }, [data.status, trip, nav.viewCard]);
 
   const openEdit = useCallback((id: string) => {
-    const c = dataRef.current.cards.find((x) => x.id === id);
+    const c = data.cards.find((x) => x.id === id);
     if (!c) return;
     setConfirmDel(false);
     setModal({ ...c, tags: [...(c.tags || [])], tagInput: "", price: (c.price == null ? "" : String(c.price)) as never });
-  }, []);
+  }, [data.cards]);
 
   const offerUndo = useCallback((label: string, before: Partial<TripData>) => {
     clearTimeout(undoTimer.current);

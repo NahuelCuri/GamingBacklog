@@ -24,4 +24,23 @@ describe("useCollection", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(result.current.state.items.map((x) => x.id)).toEqual(["new"]);
   });
+
+  it("never shows the old store's rows once the store changes", async () => {
+    const a = memoryStore([{ id: "a" }]);
+    const b = memoryStore([{ id: "b" }]);
+    const seen: string[][] = [];
+    const { result, rerender } = renderHook(
+      ({ s }) => {
+        const r = useCollection("games", s);
+        seen.push(r.state.items.map((x) => x.id));
+        return r;
+      },
+      { initialProps: { s: a } },
+    );
+    await waitFor(() => expect(result.current.state.items.map((x) => x.id)).toEqual(["a"]));
+    const from = seen.length;
+    rerender({ s: b });
+    await waitFor(() => expect(result.current.state.items.map((x) => x.id)).toEqual(["b"]));
+    expect(seen.slice(from).flat()).not.toContain("a");
+  });
 });

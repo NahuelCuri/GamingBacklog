@@ -294,9 +294,9 @@ export function TripMap() {
   const loadState = !needZones ? null : zones.key !== zKey || zones.status === "loading" ? "loading" : zones.status === "error" ? "error" : zones.d ? "on" : "none";
   const zoneState = showZones ? loadState : null;
   // The last districts found stay for the filter while the next ones load.
-  const lastZones = useRef<Districts | null>(null);
-  if (zones.d) lastZones.current = zones.d;
-  const zd = lastZones.current;
+  const [lastZones, setLastZones] = useState<Districts | null>(null);
+  if (zones.d && zones.d !== lastZones) setLastZones(zones.d);
+  const zd = zones.d ?? lastZones;
   const zoneOpts = useMemo(() => {
     if (!zd) return [];
     const n = stopsIn(zd.zones, baseScene.pins.map((p) => p.at));
@@ -342,9 +342,10 @@ export function TripMap() {
   const sideCard = sidePin && cards.find((c) => c.id === sidePin.id);
   const sideOpen = sideCard ? sidePin.id : null;
   // The bubble stays drawn while it slips back into its row, showing what it last showed.
-  const lastSide = useRef<{ card: TripCard; n: number } | null>(null);
-  if (sideCard) lastSide.current = { card: sideCard, n: sidePin!.n };
-  const [, sideGone] = useState(0);
+  const [lastSide, setLastSide] = useState<{ card: TripCard; n: number } | null>(null);
+  if (sideCard && (lastSide?.card !== sideCard || lastSide.n !== sidePin!.n)) setLastSide({ card: sideCard, n: sidePin!.n });
+  const sideShown = sideCard ? { card: sideCard, n: sidePin!.n } : lastSide;
+  const sideDrawn = useEffectEvent(() => sideShown != null);
   // Where it grows from and shrinks back to: the tail's tip, and the row's height against its own.
   const sideFrom = useRef({ origin: "100% 50%", squash: 0.2 });
   useEffect(() => {
@@ -415,11 +416,8 @@ export function TripMap() {
   useLayoutEffect(() => {
     const inner = sideEl.current?.firstElementChild;
     if (!sideOpen) {
-      if (!lastSide.current) return;
-      const done = () => {
-        lastSide.current = null;
-        sideGone((n) => n + 1);
-      };
+      if (!sideDrawn()) return;
+      const done = () => setLastSide(null);
       const { origin } = sideFrom.current;
       const a = play(inner, [{ transformOrigin: origin, transform: "none", opacity: 1 }, { transformOrigin: origin, transform: tucked(), opacity: 0.6, offset: 0.85 }, { transformOrigin: origin, transform: tucked(), opacity: 0 }], { duration: 230, easing: "cubic-bezier(.5, 0, .75, 0)", fill: "forwards" });
       if (!a) return done();
@@ -509,10 +507,10 @@ export function TripMap() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div ref={area} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          {lastSide.current && (
+          {sideShown && (
             <div ref={sideEl} data-bubble="" className="absolute top-3 right-3 z-[7]" style={{ pointerEvents: sideOpen ? "auto" : "none" }}>
               <div>
-                <CardBubble card={lastSide.current.card} n={lastSide.current.n} compact={false} onEdit={() => openEdit(lastSide.current!.card.id)} onShow={() => openStop(lastSide.current!.card.id)} tail="right" tailRef={sideTail} />
+                <CardBubble card={sideShown.card} n={sideShown.n} compact={false} onEdit={() => openEdit(sideShown.card.id)} onShow={() => openStop(sideShown.card.id)} tail="right" tailRef={sideTail} />
               </div>
             </div>
           )}
