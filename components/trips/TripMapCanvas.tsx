@@ -5,7 +5,7 @@
 // MapLibre only downloads when the Map tab opens.
 import maplibregl, { LngLatBounds, type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { stopsIn, type District, type Districts } from "@/lib/trips/districts";
 import { boxOf, minZoomFor, type LngLat, type MapPin, type MapScene } from "@/lib/trips/map-scene";
 import { play, reducedMotion } from "@/lib/motion";
@@ -420,23 +420,20 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   const map = useRef<MLMap | null>(null);
   // The hover card slots: the hot pin's card, and one still fading out.
   const slots = useRef<Slot[]>(SLOTS.map(() => ({ id: null, live: false })));
-  // Titles clicked off (until the stops or the day change), and the scene for handlers set up once.
+  // Titles clicked off (until the stops or the day change).
   const offRef = useRef(new Set<string>());
-  const sceneRef = useRef(scene);
-  sceneRef.current = scene;
-  const onHotRef = useRef(onHot);
-  onHotRef.current = onHot;
-  const onOpenRef = useRef(onOpen);
-  onOpenRef.current = onOpen;
-  const onDistrictRef = useRef(onDistrict);
-  onDistrictRef.current = onDistrict;
-  const openRef = useRef(open);
-  openRef.current = open;
+  // The latest props, for the map's handlers (set up once) and effects that only read them.
+  const sceneNow = useEffectEvent(() => scene);
+  const hotPin = useEffectEvent((id: string | null) => onHot(id));
+  const openPin = useEffectEvent((id: string | null) => onOpen(id));
+  const openDistrict = useEffectEvent((id: number) => onDistrict(id));
+  const openNow = useEffectEvent(() => open);
   // The bubble stays drawn while it fades out, showing what it last showed.
   const bubbleEl = useRef<HTMLDivElement>(null);
-  const shown = useRef<{ id: string; node: ReactNode } | null>(null);
-  if (open) shown.current = { id: open, node: bubble };
-  const [, closed] = useState(0);
+  const [lastBubble, setLastBubble] = useState<{ id: string; node: ReactNode } | null>(null);
+  if (open && (lastBubble?.id !== open || lastBubble.node !== bubble)) setLastBubble({ id: open, node: bubble });
+  const shown = open ? { id: open, node: bubble } : lastBubble;
+  const bubbleDrawn = useEffectEvent(() => shown != null);
   const [bubbleMax, setBubbleMax] = useState(400);
   const [ready, setReady] = useState(false);
   // The first tiles are drawn: until then the loading state covers an empty dark box.
@@ -446,10 +443,8 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   // Fits leave more room at the sides and top: a pin's title sits above it, centred, and runs wider than the pin.
   const fitPad = compact ? { top: 56, bottom: 32, left: 64, right: 64 } : { top: 72, bottom: 48, left: 120, right: 120 };
   // Latest frame for handlers set up once; and whether the user has moved the map themselves.
-  const frameRef = useRef(frame);
-  frameRef.current = frame;
-  const overviewRef = useRef(overview);
-  overviewRef.current = overview;
+  const frameNow = useEffectEvent(() => frame);
+  const overviewNow = useEffectEvent(() => overview);
   const touched = useRef(false);
 
   // The map is created once; everything else updates it in place.
@@ -462,7 +457,8 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
     const el = box.current!;
     const size = () => [el.clientWidth || innerWidth, el.clientHeight || innerHeight] as const;
     const limitZoom = () => {
-      if (overviewRef.current.length) m.setMinZoom(minZoom(overviewRef.current, ...size(), padding));
+      const o = overviewNow();
+      if (o.length) m.setMinZoom(minZoom(o, ...size(), padding));
     };
     try {
       m = new maplibregl.Map({
@@ -532,7 +528,7 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
       if (id === over) return;
       over = id;
       m.getCanvas().style.cursor = id ? "pointer" : "";
-      onHotRef.current(id);
+      hotPin(id);
     };
     // The district under the pointer, unless a pin is.
     let zone: string | number | null = null;
@@ -558,18 +554,18 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
     let closeSoon: ReturnType<typeof setTimeout> | undefined;
     m.on("click", (e) => {
       const id = pinAt(e.point);
-      const o = openRef.current;
+      const o = openNow();
       if (o) {
         clearTimeout(closeSoon);
         // A click on the open pin waits a moment: it may be a double-click on it.
-        if (id === o) closeSoon = setTimeout(() => onOpenRef.current(null), 260);
-        else onOpenRef.current(null);
+        if (id === o) closeSoon = setTimeout(() => openPin(null), 260);
+        else openPin(null);
         return;
       }
       if (!id) return;
       const off = offRef.current;
       if (!off.delete(id)) off.add(id);
-      (m.getSource("pins") as GeoJSONSource | undefined)?.setData(pinData(sceneRef.current.pins, off));
+      (m.getSource("pins") as GeoJSONSource | undefined)?.setData(pinData(sceneNow().pins, off));
     });
     // A double-click on a pin opens it into a bubble (the camera moves there
     // itself); anywhere else it zooms in as usual.
@@ -580,17 +576,17 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
         const z = m.getLayer("district-fill") ? query(e.point, ["district-fill"])[0]?.id : undefined;
         if (z != null) {
           e.preventDefault();
-          onDistrictRef.current(Number(z));
+          openDistrict(Number(z));
         }
         return;
       }
       e.preventDefault();
       clearTimeout(closeSoon);
-      onOpenRef.current(id);
+      openPin(id);
     });
     // Zooming by hand closes the bubble (our own easeTo has no originalEvent).
     m.on("zoomstart", (e) => {
-      if ((e as { originalEvent?: Event }).originalEvent && openRef.current) onOpenRef.current(null);
+      if ((e as { originalEvent?: Event }).originalEvent && openNow()) openPin(null);
     });
     // A user pan or zoom (not our fitBounds) means their view wins over re-framing on resize.
     m.on("movestart", (e) => {
@@ -598,7 +594,8 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
     });
     m.on("resize", () => {
       limitZoom();
-      if (!touched.current && frameRef.current.length) m.fitBounds(boundsOf(frameRef.current), { padding: fitPad, maxZoom: MAX_ZOOM, duration: 0 });
+      const f = frameNow();
+      if (!touched.current && f.length) m.fitBounds(boundsOf(f), { padding: fitPad, maxZoom: MAX_ZOOM, duration: 0 });
     });
     m.on("load", () => {
       limitZoom();
@@ -755,7 +752,7 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   // then the bubble bounces lightly, so the eye finds it.
   useEffect(() => {
     const m = map.current;
-    const pin = open ? sceneRef.current.pins.find((p) => p.id === open) : undefined;
+    const pin = open ? sceneNow().pins.find((p) => p.id === open) : undefined;
     if (!nudge || !m || !pin) return;
     const c = m.getContainer();
     const off: [number, number] = [0, Math.round(c.clientHeight * 0.3)];
@@ -781,11 +778,9 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
 
   // Closing: the bubble shrinks back into the pin, then goes.
   useEffect(() => {
-    if (open || !shown.current) return;
+    if (open || !bubbleDrawn()) return;
     const done = () => {
-      if (openRef.current) return;
-      shown.current = null;
-      closed((n) => n + 1);
+      if (!openNow()) setLastBubble(null);
     };
     const a = play(bubbleEl.current?.firstElementChild, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.4)" }], { duration: 150, easing: "ease-in", fill: "forwards" });
     if (!a) return done();
@@ -850,9 +845,9 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   return (
     <div style={{ position: "absolute", inset: 0 }}>
       <div ref={box} data-testid="trip-map" style={{ position: "absolute", inset: 0, background: "#14181a" }} aria-label="Map of the trip's stops" role="region" />
-      {shown.current && (
+      {shown && (
         <div ref={bubbleEl} style={{ position: "absolute", left: 0, top: 0, zIndex: 5, pointerEvents: "none", willChange: "transform" }}>
-          <div style={{ transformOrigin: "50% 100%", pointerEvents: open ? "auto" : "none", ["--bubble-max" as string]: bubbleMax + "px" }}>{shown.current.node}</div>
+          <div style={{ transformOrigin: "50% 100%", pointerEvents: open ? "auto" : "none", ["--bubble-max" as string]: bubbleMax + "px" }}>{shown.node}</div>
         </div>
       )}
       {!(ready && painted) && !failed && <MapLoading />}

@@ -43,9 +43,6 @@
     "local/no-exhaustive-deps-disable": {
       "count": 6
     },
-    "react-hooks/refs": {
-      "count": 11
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
