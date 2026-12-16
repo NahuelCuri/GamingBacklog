@@ -14,7 +14,7 @@ describe("prodBlocked", () => {
     expect(prodBlocked(LOCAL, true, false)).toBe(false);
     expect(prodBlocked("http://localhost:54321", true, false)).toBe(false);
     expect(prodBlocked(PROD, false, false)).toBe(false);
-    expect(prodBlocked(undefined, true, false)).toBe(false);
+    expect(prodBlocked("", true, false)).toBe(false);
   });
 
   it("treats a malformed or lookalike URL as remote", () => {
