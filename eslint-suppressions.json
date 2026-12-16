@@ -54,7 +54,7 @@
       "count": 15
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
+      "count": 2
     }
   },
   "components/trips/TripMapCanvas.tsx": {

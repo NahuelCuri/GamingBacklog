@@ -2,10 +2,9 @@
 
 // Trip Planner dialogs: read-only card view, card editor, trip editor, the
 // type-the-name delete confirmation and who a trip is shared with.
-import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ArrowUpRightIcon, CloseIcon, PinIcon } from "@/components/icons";
 import { DatePicker } from "@/components/ui/DatePicker";
-import { useLatest } from "@/lib/hooks/useLatest";
 import { useDialog } from "@/lib/hooks/useDialog";
 import {
   PRIOS, STATUSES, TYPES, addTag, byNearness, dayHint, locQuery, locStatus, locStr, lookalikes, money, parseLoc, pickPlace, regionFromAddress, regionSuggestions, reverseUrl, tagSuggestions, tripArea, typeMeta, type Place, type Trip, type TripCard,
@@ -256,7 +255,7 @@ export function CardEditorDialog({ modal: m, setModal, confirmDel, onSave, onDel
   const at = parseLoc(locText);
   const atKey = at ? at.lat.toFixed(5) + "," + at.lng.toFixed(5) : "";
   // Looks the place up when the coordinates change (atKey), not on every edit of the form.
-  const lookUpPlace = useLatest(() => {
+  const lookUpPlace = useEffectEvent(() => {
     if (!at || ((m.region || "").trim() && m.country)) return;
     const ac = new AbortController();
     const t = setTimeout(() => {
@@ -278,7 +277,7 @@ export function CardEditorDialog({ modal: m, setModal, confirmDel, onSave, onDel
       ac.abort();
     };
   });
-  useEffect(() => lookUpPlace(), [atKey, lookUpPlace]);
+  useEffect(() => lookUpPlace(), [atKey]);
 
   // The query of the last search, so leaving the field again (or Find right after) doesn't repeat it.
   const searched = useRef("");

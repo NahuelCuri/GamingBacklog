@@ -1,8 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useLayoutEffect, useRef } from "react";
 import { play } from "@/lib/motion";
-import { useLatest } from "./useLatest";
 
 interface Options {
   /** Only the first `limit` positions animate; later ones just show. */
@@ -27,7 +26,7 @@ export function useEnterStagger(ids: string[], getEl: (id: string) => Element | 
   const prev = useRef<Set<string> | null>(null);
   const sig = ids.join("\u0000");
   // Runs when the list changes (sig); getEl and the options are read fresh each time.
-  const animateNew = useLatest(() => {
+  const animateNew = useEffectEvent(() => {
     const before = prev.current;
     prev.current = new Set(ids);
     if (!before && skipInitial) return;
@@ -37,5 +36,5 @@ export function useEnterStagger(ids: string[], getEl: (id: string) => Element | 
       play(getEl(id), keyframes, { duration, delay: Math.min(n++, maxSteps) * step });
     });
   });
-  useLayoutEffect(() => animateNew(), [sig, animateNew]);
+  useLayoutEffect(() => animateNew(), [sig]);
 }

@@ -36,8 +36,9 @@ const noExhaustiveDepsDisable = {
     messages: {
       banned:
         "Don't silence react-hooks/exhaustive-deps: a missing dependency means the effect reads stale values. " +
-        "List the dependency; if that re-runs too often, stabilise it (useCallback/useMemo, a ref for " +
-        "latest-value reads, or move the logic into the effect or an event handler).",
+        "List the dependency; if that re-runs too often, stabilise it (useCallback/useMemo, " +
+        "useEffectEvent for values the effect reads but shouldn't re-run on, or move the logic into the " +
+        "effect or an event handler).",
     },
     schema: [],
   },
