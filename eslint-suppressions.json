@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "components/collection/LibraryView.tsx": {
-    "local/no-exhaustive-deps-disable": {
-      "count": 1
-    }
-  },
   "components/trips/TripMap.tsx": {
     "local/no-exhaustive-deps-disable": {
       "count": 2
