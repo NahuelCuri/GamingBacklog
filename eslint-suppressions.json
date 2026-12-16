@@ -34,11 +34,6 @@
       "count": 1
     }
   },
-  "components/trips/ItineraryTab.tsx": {
-    "react-hooks/refs": {
-      "count": 17
-    }
-  },
   "components/trips/TripMap.tsx": {
     "react-hooks/refs": {
       "count": 15
