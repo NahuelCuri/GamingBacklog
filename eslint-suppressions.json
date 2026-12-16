@@ -63,11 +63,6 @@
       "count": 1
     }
   },
-  "lib/data/useCollection.ts": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "lib/hooks/useGoals.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
