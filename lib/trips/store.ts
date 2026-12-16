@@ -5,6 +5,7 @@
 // realtime channel follows edits by the others in a trip.
 import { asInsert, type DB } from "@/lib/supabase";
 import { fromObj, selectList, toObj, type Row } from "@/supabase/functions/_shared/rows";
+import { writeJSON } from "@/lib/storage";
 import type { Trip, TripCard, TripData } from "./model";
 
 export type TripKind = "trips" | "cards";
@@ -172,9 +173,6 @@ export const LOCAL_KEY = "trip-planner-v1";
 export const localKey = (uid?: string) => (uid ? LOCAL_KEY + ":" + uid : LOCAL_KEY);
 
 export function saveLocalCopy(d: TripData, uid?: string) {
-  try {
-    localStorage.setItem(localKey(uid), JSON.stringify({ trips: d.trips, cards: d.cards }));
-  } catch {
-    /* quota or private mode: the cloud copy is the source of truth */
-  }
+  // Quota or private mode leaves no copy: the cloud copy is the source of truth.
+  writeJSON(localKey(uid), { trips: d.trips, cards: d.cards });
 }

@@ -110,26 +110,8 @@
       "count": 1
     }
   },
-  "lib/trips/districts.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "lib/trips/fx.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
-  "lib/trips/places.ts": {
-    "no-restricted-globals": {
-      "count": 2
-    }
-  },
   "lib/trips/store.ts": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
-    "no-restricted-globals": {
       "count": 1
     },
     "no-restricted-syntax": {
