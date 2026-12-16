@@ -1,5 +1,9 @@
 // Browser-only Supabase client (production project; access is enforced by RLS).
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/db/types";
+
+/** The app's client, typed by the generated schema (`npm run db:types`). */
+export type DB = SupabaseClient<Database>;
 
 const SB_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -26,11 +30,22 @@ export function prodBlocked(url = SB_URL, isDev = IS_DEV, allow = ALLOW_PROD): b
   return isDev && !!url && !isLocalUrl(url) && !allow;
 }
 
-let client: SupabaseClient | null = null;
+type Tables = Database["public"]["Tables"];
+export type TableName = keyof Tables;
+
+/**
+ * The one place rows built by supabase/functions/_shared/rows.ts meet the typed
+ * client. rows.ts maps columns at runtime (it is shared with the Deno MCP and can't
+ * import lib/db/types.ts); tests/db/schema.db.test.ts checks its columns against the
+ * real schema. Hand-written rows don't need this: type them directly.
+ */
+export const asInsert = <T extends TableName>(_table: T, rows: Record<string, unknown>[]) => rows as Tables[T]["Insert"][];
+
+let client: DB | null = null;
 let warned = false;
 
 /** The shared client, or null when the env vars are missing or production is blocked in dev. */
-export function getSupabase(): SupabaseClient | null {
+export function getSupabase(): DB | null {
   if (!SB_URL || !KEY) return null;
   if (prodBlocked()) {
     if (!warned) {
@@ -42,7 +57,7 @@ export function getSupabase(): SupabaseClient | null {
     }
     return null;
   }
-  client ??= createClient(SB_URL, KEY);
+  client ??= createClient<Database>(SB_URL, KEY);
   return client;
 }
 
