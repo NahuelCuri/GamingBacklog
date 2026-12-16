@@ -1,14 +1,4 @@
 {
-  "app/dev/preview/page.dev.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "components/auth/OAuthConsent.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "components/collection/CollectionHeader.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -20,11 +10,6 @@
     }
   },
   "components/collection/collection.test.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "components/settings/SettingsModal.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
@@ -49,20 +34,12 @@
       "count": 1
     }
   },
-  "lib/hooks/useCurrency.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "lib/hooks/useEnterStagger.ts": {
     "local/no-exhaustive-deps-disable": {
       "count": 1
     }
   },
   "lib/trips/store.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     }
