@@ -15,8 +15,9 @@ target; CI gets typecheck, boundary checks and `test:db` now.
    (`npm run dev:prod`). `scripts/preview.mjs` refuses a production-configured build
    unless `BACKLOG_ALLOW_PROD=1`. `launch.json` lists `dev:local` first.
 2. ✅ 2026-12-15 **Minimal hooks.** Per-edit ESLint on the changed file; pre-Bash guard that asks
-   before production-touching commands.
-3. ✅ 2026-12-15 (client; drift test pending Docker) **2.2 Typed Supabase client.** `SupabaseClient<Database>` in the app; a `test:db`
+   before production-touching commands. Per-edit ESLint takes ~4.2s (config load);
+   accepted, no time budget. If it gets slow, add ESLint `--cache` to full runs.
+3. ✅ 2026-12-15 **2.2 Typed Supabase client.** `SupabaseClient<Database>` in the app; a `test:db`
    check that `lib/db/types.ts` matches the migrations. Stop for review.
 4. 2.3 Type-aware ESLint rules with an ESLint suppressions baseline.
 5. 2.4 Boundary rules; fix SettingsModal, OAuthConsent, CollectionHeader leaks.
