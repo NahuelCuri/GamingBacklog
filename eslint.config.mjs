@@ -59,7 +59,7 @@ const noExhaustiveDepsDisable = {
 };
 
 const STORAGE_MSG =
-  "Use lib/storage.ts (readString/writeString/readJSON/writeJSON/removeKey/keys, readSessionString/writeSessionString): " +
+  "Use lib/storage.ts (readString/writeString/readJSON/writeJSON/removeKey/keys, readSessionString/writeSessionString, storageAvailable): " +
   "storage can throw and stored values can be " +
   "malformed. Don't wrap localStorage in your own try/catch. User data belongs in Supabase, not here.";
 
