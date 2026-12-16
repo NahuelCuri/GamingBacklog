@@ -4,7 +4,7 @@ import type { Item } from "@/lib/collection/types";
 import { collectionActions } from "./collection-actions";
 import { canTransfer, collectionReducer, initialCollectionState, type CollectionAction, type CollectionState } from "./collection-state";
 import { memoryStore, supabaseStore, type CollectionStore } from "./store";
-import { fromObj, selectList, toObj } from "@/supabase/functions/_shared/rows";
+import { fromObj, selectList } from "@/supabase/functions/_shared/rows";
 import { buildExports, diffImport, exportFileName, parseImport } from "./transfer";
 
 const a = (id: string, title = id): Item => ({ id, title });
@@ -42,13 +42,6 @@ describe("collectionReducer", () => {
     expect(s.items.map((x) => x.title)).toEqual(["edited", "2", "3"]);
   });
 
-  it("applies remote changes only once loaded", () => {
-    const change: CollectionAction = { type: "remote", change: { type: "upsert", item: a("9") } };
-    expect(collectionReducer(initialCollectionState, change)).toBe(initialCollectionState);
-    let s = collectionReducer(ready([a("1")]), change);
-    s = collectionReducer(s, { type: "remote", change: { type: "delete", id: "1" } });
-    expect(s.items.map((x) => x.id)).toEqual(["9"]);
-  });
 });
 
 // ---------------------------------------------------------------- actions
@@ -244,7 +237,6 @@ describe("supabaseStore", () => {
       ["from", "books"], ["delete"], ["eq", "user_id", "u1"], ["in", "id", ["1", "2"]],
       ["from", "books"], ["delete"], ["eq", "user_id", "u1"],
     ]);
-    expect(s.subscribe).toBeUndefined();
   });
 
   it("games read the platforms once, to store the platform's id", async () => {
@@ -256,50 +248,11 @@ describe("supabaseStore", () => {
     expect(log.find((l) => l[0] === "upsert")![1]).toEqual([expect.objectContaining({ id: "g", platform_id: 1, user_id: "u1" })]);
   });
 
-  it("wines is shared: keyed by id with an added_by audit column", async () => {
-    const { sb, log } = fakeSupabase();
-    const s = supabaseStore(sb, "wines", "u1");
-    await s.putOne(a("w1"));
-    const [, [, [row], opts]] = log as [unknown, [string, Record<string, unknown>[], unknown]];
-    expect(row).toEqual({ ...fromObj("wines", a("w1")), added_by: "u1" });
-    expect(row).not.toHaveProperty("data");
-    expect(opts).toEqual({ onConflict: "id" });
-    expect(typeof s.subscribe).toBe("function");
-  });
-
   it("load maps rows to items and throws on error", async () => {
     const ok = supabaseStore(fakeSupabase({ data: [{ id: "1", title: "1", language: "es", extra: { kept: true } }] }).sb, "books", "u1");
     expect(await ok.load()).toEqual([{ id: "1", title: "1", language: "Spanish", genres: [], kept: true }]);
     const bad = supabaseStore(fakeSupabase({ error: { message: "permission denied" } }).sb, "books", "u1");
     await expect(bad.load()).rejects.toMatchObject({ message: "permission denied" });
-  });
-
-  it("wines realtime: maps inserts, updates and deletes, and unsubscribes", () => {
-    let handler: ((p: unknown) => void) | null = null;
-    const removed: unknown[] = [];
-    const channel = {
-      on: (_evt: string, filter: unknown, cb: (p: unknown) => void) => {
-        expect(filter).toEqual({ event: "*", schema: "public", table: "wines" });
-        handler = cb;
-        return channel;
-      },
-      subscribe: () => channel,
-    };
-    const sb = { channel: (name: string) => (expect(name).toBe("wines-shared"), channel), removeChannel: (c: unknown) => removed.push(c) };
-    const changes: unknown[] = [];
-    const unsubscribe = supabaseStore(sb as never, "wines", "u1").subscribe!((c) => changes.push(c));
-
-    handler!({ eventType: "INSERT", new: { id: "w1", title: "w1", extra: {} } });
-    handler!({ eventType: "UPDATE", new: { id: "w1", title: "Malbec", extra: {} } });
-    handler!({ eventType: "DELETE", old: { id: "w1" } });
-    handler!({ eventType: "UPDATE", new: null }); // nothing: ignored
-    expect(changes).toEqual([
-      { type: "upsert", item: toObj("wines", { id: "w1", title: "w1" }) },
-      { type: "upsert", item: toObj("wines", { id: "w1", title: "Malbec" }) },
-      { type: "delete", id: "w1" },
-    ]);
-    unsubscribe();
-    expect(removed).toEqual([channel]);
   });
 
   it("empty bulk writes skip the network", async () => {

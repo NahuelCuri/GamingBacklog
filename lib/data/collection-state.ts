@@ -4,7 +4,6 @@
 // and a failed refresh never discards rows that were already loaded.
 import { monthKey } from "@/lib/collection/format";
 import type { Item } from "@/lib/collection/types";
-import type { RemoteChange } from "./store";
 
 export type LoadStatus = "loading" | "ready" | "error";
 
@@ -31,7 +30,6 @@ export type CollectionAction =
   | { type: "upsert"; item: Item }
   | { type: "remove"; id: string }
   | { type: "replace"; items: Item[] }
-  | { type: "remote"; change: RemoteChange }
   | { type: "syncFailed"; error: string }
   | { type: "dismissSyncError" };
 
@@ -71,13 +69,6 @@ export function collectionReducer(s: CollectionState, a: CollectionAction): Coll
       return { ...s, items: s.items.filter((x) => x.id !== a.id) };
     case "replace":
       return { ...s, items: a.items };
-    case "remote": {
-      if (s.status !== "ready") return s;
-      const c = a.change;
-      return c.type === "delete"
-        ? { ...s, items: s.items.filter((x) => x.id !== c.id) }
-        : { ...s, items: upsert(s.items, c.item) };
-    }
     case "syncFailed":
       return { ...s, syncError: a.error };
     case "dismissSyncError":

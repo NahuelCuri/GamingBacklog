@@ -32,6 +32,9 @@
   "components/collection/LibraryView.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
+    },
+    "local/no-exhaustive-deps-disable": {
+      "count": 1
     }
   },
   "components/collection/RouletteView.tsx": {
@@ -65,8 +68,16 @@
     }
   },
   "components/trips/TripMap.tsx": {
+    "local/no-exhaustive-deps-disable": {
+      "count": 2
+    },
     "no-restricted-globals": {
       "count": 2
+    }
+  },
+  "components/trips/TripMapCanvas.tsx": {
+    "local/no-exhaustive-deps-disable": {
+      "count": 6
     }
   },
   "components/trips/TripTour.tsx": {
@@ -74,8 +85,8 @@
       "count": 2
     }
   },
-  "lib/data/store.ts": {
-    "@typescript-eslint/no-floating-promises": {
+  "components/trips/dialogs.tsx": {
+    "local/no-exhaustive-deps-disable": {
       "count": 1
     }
   },
@@ -94,9 +105,9 @@
       "count": 1
     }
   },
-  "lib/i18n/translator.ts": {
-    "no-restricted-globals": {
-      "count": 2
+  "lib/hooks/useEnterStagger.ts": {
+    "local/no-exhaustive-deps-disable": {
+      "count": 1
     }
   },
   "lib/theme.ts": {

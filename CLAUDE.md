@@ -21,7 +21,7 @@ Lint enforces the data-layer boundary (UI never imports supabase-js, `getSupabas
 - **RLS**: every new table gets RLS in the same migration, plus `tests/db` cases for owner, other user and anonymous. A policy change without a test isn't done.
 - **Data access** goes through `lib/data/store.ts`, `lib/trips/store.ts` and `supabase/functions/_shared/backlog-tools.ts`. `_shared/` runs in Deno and Node: relative imports only.
 - **Fix the cause.** A failing check means the code is wrong until shown otherwise; don't weaken tests, loosen types or skip pages to get green.
-- **Don't invest in** `public/legacy` (dead code), the Wines library or the EN/ES translation (both to be removed).
+- `public/legacy` is dead code: no compatibility needed.
 - Commit per reviewable step; never push or merge without the user's OK.
 
 ## Larger work: plan, then delegate

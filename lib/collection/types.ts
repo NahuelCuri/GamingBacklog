@@ -6,7 +6,7 @@
 /** A stored row. Fields are defined by the collection config. */
 export type Item = { id: string } & Record<string, unknown>;
 
-export type CollectionKey = "games" | "books" | "wines" | "movies" | "expenses";
+export type CollectionKey = "games" | "books" | "movies" | "expenses";
 
 /** `{ field, eq | neq | in | notIn }` — a null/undefined condition always matches. */
 export type Cond =
@@ -447,7 +447,6 @@ export interface CollectionConfig {
    * Pirated / GamePass platforms). Applied when the data is read; saved with the next edit.
    */
   derive?: (item: Item) => Item;
-  geo?: { field?: string; label?: string; subtitle?: string };
   currency?: CurrencyConfig;
   goal?: GoalConfig;
 }

@@ -265,7 +265,6 @@ describe("tabs a collection lacks", () => {
   it("fall back to the library", () => {
     expect(hasView(COLLECTIONS.games, "months")).toBe(false);
     expect(hasView(COLLECTIONS.expenses, "months")).toBe(true);
-    expect(hasView(COLLECTIONS.wines, "map")).toBe(true);
     expect(hasView(COLLECTIONS.expenses, "roulette")).toBe(false);
     expect(hasView(COLLECTIONS.games, "stats")).toBe(true);
   });

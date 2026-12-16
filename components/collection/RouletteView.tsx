@@ -244,7 +244,6 @@ export function RouletteView() {
             >
               {poolItems.length}
             </span>
-            {/* one text node, as in legacy, so i18n leaves the sentence whole */}
             {` ${cfg.nounPlural} in the pool`}
           </div>
         </div>

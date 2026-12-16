@@ -57,10 +57,5 @@ export function useCollection(key: CollectionKey, store: CollectionStore | null,
     actions.refresh();
   }, [actions]);
 
-  useEffect(() => {
-    if (!store?.subscribe) return;
-    return store.subscribe((change) => rawDispatch({ type: "remote", change }));
-  }, [store]);
-
   return { state, actions };
 }

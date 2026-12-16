@@ -33,6 +33,31 @@ const DATA_LAYER_MSG =
 const STORE_MSG =
   "Get stores through the data layer (storeFor/useStore in lib/data/useStore.ts, useTrips, useGoals), " +
   "which pick the signed-in user and the right client.";
+// Flags `eslint-disable*` comments that switch off react-hooks/exhaustive-deps.
+const noExhaustiveDepsDisable = {
+  meta: {
+    type: "problem",
+    messages: {
+      banned:
+        "Don't silence react-hooks/exhaustive-deps: a missing dependency means the effect reads stale values. " +
+        "List the dependency; if that re-runs too often, stabilise it (useCallback/useMemo, a ref for " +
+        "latest-value reads, or move the logic into the effect or an event handler).",
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      Program() {
+        for (const comment of context.sourceCode.getAllComments()) {
+          if (/^\s*eslint-disable(-next-line|-line)?\b[^\n]*react-hooks\/exhaustive-deps/.test(comment.value)) {
+            context.report({ loc: comment.loc, messageId: "banned" });
+          }
+        }
+      },
+    };
+  },
+};
+
 const STORAGE_MSG =
   "Use lib/storage.ts (readString/writeString/readJSON/writeJSON/removeKey): storage can throw and stored values can be " +
   "malformed. Don't wrap localStorage in your own try/catch. User data belongs in Supabase, not here.";
@@ -148,6 +173,12 @@ const eslintConfig = [
         { object: "window", property: "sessionStorage", message: STORAGE_MSG },
       ],
     },
+  },
+  {
+    // Silencing exhaustive-deps hides stale-closure bugs. Existing ones are baselined
+    // in eslint-suppressions.json; new code fixes the dependency list instead.
+    plugins: { local: { rules: { "no-exhaustive-deps-disable": noExhaustiveDepsDisable } } },
+    rules: { "local/no-exhaustive-deps-disable": "error" },
   },
   {
     ignores: [

@@ -13,7 +13,7 @@ import { supabaseTripStore } from "@/lib/trips/store";
 import type { DB } from "@/lib/supabase";
 import { selectList, type Table } from "@/supabase/functions/_shared/rows";
 import { KEYS, seed } from "@/tests/seeds";
-import { admin, createUser, deleteUsers, runId, type TestUser } from "./helpers";
+import { admin, createUser, deleteUsers, type TestUser } from "./helpers";
 
 const norm = (s: string) => s.replace(/\r\n/g, "\n").trim();
 
@@ -24,7 +24,7 @@ describe("generated types", () => {
   });
 });
 
-const TABLES: Table[] = ["games", "books", "movies", "expenses", "wines", "trips", "trip_cards"];
+const TABLES: Table[] = ["games", "books", "movies", "expenses", "trips", "trip_cards"];
 
 describe("rows.ts columns exist", () => {
   it.each(TABLES)("%s", async (table) => {
@@ -35,18 +35,10 @@ describe("rows.ts columns exist", () => {
 
 describe("stores round-trip the seeds", () => {
   let u: TestUser;
-  let cellarId: string | undefined;
   beforeAll(async () => {
     u = await createUser("schema");
-    // Wines go to the writer's cellar (a trigger fills cellar_id), so the user needs one.
-    const cellar = await admin().from("cellars").insert({ name: `Schema cellar ${runId}`, created_by: u.id }).select("id").single();
-    expect(cellar.error).toBeNull();
-    cellarId = cellar.data!.id as string;
-    const member = await admin().from("cellar_members").insert({ cellar_id: cellarId, user_id: u.id, role: "owner" });
-    expect(member.error).toBeNull();
   });
   afterAll(async () => {
-    if (cellarId) await admin().from("cellars").delete().eq("id", cellarId);
     await deleteUsers([u]);
   });
 

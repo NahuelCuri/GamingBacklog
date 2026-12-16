@@ -11,7 +11,6 @@ import { CountUp } from "@/components/ui/CountUp";
 import { LIBRARIES, type LibraryDef, type LibraryKey } from "@/config/libraries";
 import { useAuth } from "@/lib/auth";
 import { readHome, type LibSummary } from "@/lib/home";
-import { readLang } from "@/lib/i18n/translator";
 
 const SEEN_KEY = "bl_home_seen";
 
@@ -102,7 +101,7 @@ export function LibraryPicker() {
 
   const pal = hover ? wash.color : null;
   const chipBorder = pal ? `color-mix(in srgb, ${pal} 45%, transparent)` : "var(--wd)";
-  const date = now.toLocaleDateString(readLang() === "es" ? "es-AR" : "en-US", { weekday: "long", day: "numeric", month: "long" });
+  const date = now.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" });
 
   const enter = (l: LibraryDef, el: HTMLElement) => {
     setHover(l.key);
