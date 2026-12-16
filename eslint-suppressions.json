@@ -52,16 +52,6 @@
       "count": 1
     }
   },
-  "lib/hooks/useIsMobile.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "lib/hooks/useReducedMotion.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "lib/trips/store.ts": {
     "no-restricted-syntax": {
       "count": 1
