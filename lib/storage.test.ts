@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { keys, readJSON, readSessionString, readString, removeKey, writeJSON, writeSessionString, writeString } from "./storage";
+import { keys, storageAvailable, readJSON, readSessionString, readString, removeKey, writeJSON, writeSessionString, writeString } from "./storage";
 
 const isNums = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === "number");
 
@@ -50,6 +50,12 @@ describe("storage", () => {
     found.forEach(removeKey);
     expect(keys("osm:")).toEqual([]);
     expect(readString("other")).toBe("c");
+  });
+
+  it("reports blocked storage", () => {
+    expect(storageAvailable()).toBe(true);
+    vi.stubGlobal("localStorage", undefined);
+    expect(storageAvailable()).toBe(false);
   });
 
   it("keeps session values apart from local ones", () => {

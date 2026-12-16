@@ -70,19 +70,11 @@
   "components/trips/TripMap.tsx": {
     "local/no-exhaustive-deps-disable": {
       "count": 2
-    },
-    "no-restricted-globals": {
-      "count": 2
     }
   },
   "components/trips/TripMapCanvas.tsx": {
     "local/no-exhaustive-deps-disable": {
       "count": 6
-    }
-  },
-  "components/trips/TripTour.tsx": {
-    "no-restricted-globals": {
-      "count": 2
     }
   },
   "components/trips/dialogs.tsx": {

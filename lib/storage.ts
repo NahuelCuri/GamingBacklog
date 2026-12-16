@@ -13,6 +13,14 @@ function storage(area: "local" | "session" = "local"): Storage | null {
   }
 }
 
+/**
+ * False when this browser blocks site storage (access throws). Only for choosing a
+ * fallback, e.g. not nagging every visit when "seen" can never be remembered.
+ */
+export function storageAvailable(): boolean {
+  return storage() !== null;
+}
+
 export function readString(key: string): string | null {
   try {
     return storage()?.getItem(key) ?? null;
