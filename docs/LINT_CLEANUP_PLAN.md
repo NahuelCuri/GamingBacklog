@@ -57,7 +57,7 @@ stateful shell (S3), then auth (S4), then the map (S5).
 - **Don't:** change any caller, or the server value (false), which would change the prerender.
 - **Verify:** `npm run check`; `npm run verify` and `npm run verify -- --mobile`.
 
-### S2. Fetches tag their result (4)
+### S2. ✅ 2026-12-16 Fetches tag their result (4)
 
 - **Goal:** no reset-before-fetch in `FxPanel`, `useGoals`, `SettingsModal`'s admin usage,
   or TripMap's districts.
@@ -85,6 +85,16 @@ stateful shell (S3), then auth (S4), then the map (S5).
 - **Verify:** `npm run check`; `npm run verify -- --db games trips` (goals and the
   FX panel read real stores); open the map's districts layer in the browser pane and
   retry after a forced failure (offline).
+
+- **Done differently:** FxPanel's key also carries a retry count (`${from}>${to}#${retries}`) so
+  Refresh refetches; useGoals keeps `store` and `collection` as two fields instead of one `for`
+  string; a failed `setGoal` now puts back only that year, from the value at the time of the
+  change (the old rollback depended on when React ran the updater and lost it when the save
+  failed at once). SettingsModal's fetch sets state in `.then` callbacks: an async function that
+  sets state after an `await` is still flagged.
+- **Found, not fixed (out of scope):** `bundleList()` in `lib/trips/districts.ts` caches a failed
+  `index.json` fetch as `[]` until reload, so after one offline moment the kept city bundles are
+  skipped and every retry goes to Overpass.
 
 ### S3. ShellProvider (3)
 
