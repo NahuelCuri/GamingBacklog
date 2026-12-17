@@ -19,11 +19,6 @@
       "count": 1
     }
   },
-  "components/shell/ShellProvider.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
   "components/trips/TripMap.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
