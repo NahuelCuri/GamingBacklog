@@ -1,9 +1,4 @@
 {
-  "app/dev/preview/page.dev.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "components/collection/CollectionHeader.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
