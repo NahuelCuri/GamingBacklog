@@ -29,11 +29,6 @@
       "count": 3
     }
   },
-  "components/trips/FxPanel.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "components/trips/TripMap.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2

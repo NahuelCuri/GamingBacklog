@@ -1,7 +1,7 @@
 "use client";
 
 // Currency quick-convert, a floating panel above the library switcher.
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CloseIcon, RefreshIcon, SwapVerticalIcon } from "@/components/icons";
 import { ccy, fetchFx, nfx, rateLine, readFxPref, saveFxPref, searchCcy } from "@/lib/trips/fx";
 import { IconButton, Kicker, cx, inputCls } from "./ui";
@@ -16,22 +16,25 @@ export function FxPanel({ onClose }: { onClose(): void }) {
   const [amount, setAmount] = useState("100");
   const [drop, setDrop] = useState<Which | null>(null);
   const [search, setSearch] = useState("");
-  const [rate, setRate] = useState<{ rate: number; updated: string } | null>(null);
-  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  // The rate carries the pair it answers; a different pair reads as loading, and a late reply for an old pair is dropped.
+  const [fx, setFx] = useState<{ key: string; rate: { rate: number; updated: string } | null; failed: boolean } | null>(null);
+  const [retries, setRetries] = useState(0);
+  const key = `${pair.from}>${pair.to}#${retries}`;
 
-  const load = useCallback((from: string, to: string) => {
-    setStatus("loading");
-    setRate(null);
-    fetchFx(from, to).then(
-      (r) => {
-        setRate(r);
-        setStatus("idle");
-      },
-      () => setStatus("error"),
+  useEffect(() => {
+    let live = true;
+    fetchFx(pair.from, pair.to).then(
+      (r) => live && setFx({ key, rate: r, failed: false }),
+      () => live && setFx({ key, rate: null, failed: true }),
     );
-  }, []);
+    return () => {
+      live = false;
+    };
+  }, [pair, key]);
 
-  useEffect(() => load(pair.from, pair.to), [pair, load]);
+  const current = fx?.key === key ? fx : null;
+  const rate = current?.rate ?? null;
+  const status = !current ? "loading" : current.failed ? "error" : "idle";
 
   // Escape closes the panel (when no dialog is open on top).
   useEffect(() => {
@@ -164,7 +167,7 @@ export function FxPanel({ onClose }: { onClose(): void }) {
               </div>
             )}
           </div>
-          <IconButton tone="framed" onClick={() => load(pair.from, pair.to)} title="Refresh rate" aria-label="Refresh exchange rate">
+          <IconButton tone="framed" onClick={() => setRetries((n) => n + 1)} title="Refresh rate" aria-label="Refresh exchange rate">
             <RefreshIcon size={14} />
           </IconButton>
         </div>
