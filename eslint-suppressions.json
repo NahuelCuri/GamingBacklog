@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "components/trips/TripMap.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "components/trips/TripMapCanvas.tsx": {
     "local/no-exhaustive-deps-disable": {
       "count": 6

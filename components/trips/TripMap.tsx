@@ -349,13 +349,15 @@ export function TripMap() {
   const sideDrawn = useEffectEvent(() => sideShown != null);
   // Where it grows from and shrinks back to: the tail's tip, and the row's height against its own.
   const sideFrom = useRef({ origin: "100% 50%", squash: 0.2 });
-  useEffect(() => {
-    setOpened(null);
-    setSide(null);
-  }, [day]);
   const closeAll = () => {
     setOpened(null);
     setSide(null);
+  };
+  // Another day closes the open stop (its pin may not be on that day's map).
+  const pickDay = (d: MapDay) => {
+    if (d === day) return;
+    setDay(d);
+    closeAll();
   };
   const openSide = (id: string) => {
     // Its row clicked again: a light bounce towards the map.
@@ -461,7 +463,7 @@ export function TripMap() {
       <div className="g-noscroll flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-wf bg-surface px-4 py-2.5 tp:px-6">
         <div role="group" aria-label="Show stops for" className="flex gap-1.5">
           {chips.map((c) => (
-            <Chip key={String(c.v)} on={day === c.v} onClick={() => setDay(c.v)}>
+            <Chip key={String(c.v)} on={day === c.v} onClick={() => pickDay(c.v)}>
               {c.label}
             </Chip>
           ))}
