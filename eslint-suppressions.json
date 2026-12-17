@@ -26,7 +26,7 @@
   },
   "components/trips/TripMap.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "components/trips/TripMapCanvas.tsx": {

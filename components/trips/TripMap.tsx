@@ -247,7 +247,7 @@ export function TripMap() {
   const [showZones, setShowZones] = useState(false);
   const [transit, setTransit] = useState(false);
   const [stations, setStations] = useState(false);
-  const [zones, setZones] = useState<{ key: string; d: Districts | null; status: "loading" | "ready" | "error" }>({ key: "", d: null, status: "ready" });
+  const [zones, setZones] = useState<{ key: string; d: Districts | null; status: "ready" | "error" }>({ key: "", d: null, status: "ready" });
   const [retries, setRetries] = useState(0);
   // Which toolbar menu is open, and their buttons (the popovers hang from them).
   const [menu, setMenu] = useState<"layers" | "districts" | null>(null);
@@ -280,18 +280,19 @@ export function TripMap() {
   // opening the menu after a failure retries.
   const needZones = showZones || menu === "districts" || pickZones.length > 0;
   const zKey = baseFrame.map((p) => p.map((v) => v.toFixed(3)).join(",")).join(";");
+  // The result carries the request it answers (stops + retry count); any other reads as loading.
+  const zReq = `${zKey}#${retries}`;
   const fetchZones = useEffectEvent(() => {
-    if (!needZones || !baseFrame.length || (zones.key === zKey && zones.status === "ready")) return;
+    if (!needZones || !baseFrame.length || (zones.key === zReq && zones.status === "ready")) return;
     const ac = new AbortController();
-    setZones({ key: zKey, d: null, status: "loading" });
     loadDistricts(baseFrame, ac.signal)
-      .then((d) => setZones({ key: zKey, d, status: "ready" }))
-      .catch(() => !ac.signal.aborted && setZones({ key: zKey, d: null, status: "error" }));
+      .then((d) => setZones({ key: zReq, d, status: "ready" }))
+      .catch(() => !ac.signal.aborted && setZones({ key: zReq, d: null, status: "error" }));
     return () => ac.abort();
   });
   // baseFrame changes identity more often than zKey; zones only gates the fetch.
-  useEffect(() => fetchZones(), [needZones, zKey, retries]);
-  const loadState = !needZones ? null : zones.key !== zKey || zones.status === "loading" ? "loading" : zones.status === "error" ? "error" : zones.d ? "on" : "none";
+  useEffect(() => fetchZones(), [needZones, zReq]);
+  const loadState = !needZones ? null : zones.key !== zReq ? "loading" : zones.status === "error" ? "error" : zones.d ? "on" : "none";
   const zoneState = showZones ? loadState : null;
   // The last districts found stay for the filter while the next ones load.
   const [lastZones, setLastZones] = useState<Districts | null>(null);
