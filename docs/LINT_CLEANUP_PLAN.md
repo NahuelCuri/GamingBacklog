@@ -145,7 +145,7 @@ stateful shell (S3), then auth (S4), then the map (S5).
   missing id, approved before, ask + Allow, private + Go back, load failure, decision failure, and
   the prerender.
 
-### S5. Map (2), with one decision
+### S5. ✅ 2026-12-16 Map (2), with one decision
 
 - **TripMap day change (P3):** `opened` and `side` store the day they were opened on
   (`{ id, day }`); a different day reads as closed, so nothing resets in an effect.
@@ -158,6 +158,15 @@ stateful shell (S3), then auth (S4), then the map (S5).
   in an untested file.
 - **Verify:** `npm run check`; in the browser pane switch days with a bubble open, and
   load the map tab fresh.
+
+- **Done differently:** the day chip is the only place the day changes, so its handler closes
+  the open stop (no `{ id, day }` needed); test "picking another day closes the open stop's
+  card". Dropping the reset uncovered a third hit in the same effect: `setFailed("webgl")` when
+  the map can't be created. WebGL failing is now a module-level store (a fact about the browser)
+  read with `useSyncExternalStore`; tile failures stay state, set in the map's error handler.
+  Checked in the browser pane by turning WebGL off.
+
+**Group done 2026-12-16:** `react-hooks/set-state-in-effect` has no baseline entries.
 
 When the group is done the rule has no baseline entries, and `npm run lint:baseline` keeps
 it at zero.
