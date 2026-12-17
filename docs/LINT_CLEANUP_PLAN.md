@@ -92,9 +92,9 @@ stateful shell (S3), then auth (S4), then the map (S5).
   change (the old rollback depended on when React ran the updater and lost it when the save
   failed at once). SettingsModal's fetch sets state in `.then` callbacks: an async function that
   sets state after an `await` is still flagged.
-- **Found, not fixed (out of scope):** `bundleList()` in `lib/trips/districts.ts` caches a failed
+- **Found and fixed after S2:** `bundleList()` in `lib/trips/districts.ts` caches a failed
   `index.json` fetch as `[]` until reload, so after one offline moment the kept city bundles are
-  skipped and every retry goes to Overpass.
+  skipped and every retry went to Overpass. It now forgets a failed read (`districts-bundles.test.ts`).
 
 ### S3. ShellProvider (3)
 
