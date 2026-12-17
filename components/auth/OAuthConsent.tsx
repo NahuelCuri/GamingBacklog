@@ -8,6 +8,7 @@ import { accentButton, secondaryButton } from "@/components/ui/Pills";
 import { useAuth } from "@/lib/auth";
 import { decideAuthorization, loadAuthorization, type AuthorizationDetails } from "@/lib/oauth";
 import { errorMessage } from "@/lib/supabase";
+import { useSearchParam } from "@/lib/hooks/useSearchParam";
 
 type Details = AuthorizationDetails;
 type State =
@@ -17,42 +18,47 @@ type State =
   | { kind: "ask"; details: Details }
   | { kind: "leaving" };
 
+const MISSING: State = { kind: "error", message: "This link is missing its authorization request." };
+const LOADING: State = { kind: "loading" };
+
 export function OAuthConsent() {
   const { user } = useAuth();
-  const [id, setId] = useState<string | null>(null);
-  const [state, setState] = useState<State>({ kind: "loading" });
+  // undefined until the URL is read on the client (the prerender shows loading), null when it has no id.
+  const id = useSearchParam("authorization_id");
+  // Each result carries the request it answers.
+  const [result, setResult] = useState<{ id: string; state: State } | null>(null);
 
   useEffect(() => {
-    const authorizationId = new URLSearchParams(window.location.search).get("authorization_id");
-    if (!authorizationId) {
-      setState({ kind: "error", message: "This link is missing its authorization request." });
-      return;
-    }
-    setId(authorizationId);
+    if (!id) return;
+    let live = true;
     // Never rejects: every failure becomes the error state.
-    void (async () => {
-      try {
-        const pending = await loadAuthorization(authorizationId);
+    loadAuthorization(id).then(
+      (pending) => {
+        if (!live) return;
         // Approved before: straight back to the app.
         if (pending.kind === "redirect") {
-          setState({ kind: "leaving" });
+          setResult({ id, state: { kind: "leaving" } });
           window.location.replace(pending.url);
           return;
         }
-        setState(pending);
-      } catch (e) {
-        setState({ kind: "error", message: errorMessage(e) });
-      }
-    })();
-  }, []);
+        setResult({ id, state: pending });
+      },
+      (e: unknown) => live && setResult({ id, state: { kind: "error", message: errorMessage(e) } }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  const state = id === null ? MISSING : !id || result?.id !== id ? LOADING : result.state;
 
   const decide = async (approve: boolean) => {
     if (!id) return;
-    setState({ kind: "leaving" });
+    setResult({ id, state: { kind: "leaving" } });
     try {
       window.location.replace(await decideAuthorization(id, approve));
     } catch (e) {
-      setState({ kind: "error", message: errorMessage(e) });
+      setResult({ id, state: { kind: "error", message: errorMessage(e) } });
     }
   };
 
