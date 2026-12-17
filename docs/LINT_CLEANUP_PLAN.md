@@ -125,7 +125,7 @@ stateful shell (S3), then auth (S4), then the map (S5).
   libraries to all, instead of keeping the last user's list. The theme following another tab
   is new behaviour (it was read once on mount).
 
-### S4. [opus] OAuthConsent (1)
+### S4. ✅ 2026-12-16 [opus] OAuthConsent (1)
 
 - **Goal:** the consent page reads `authorization_id` without an effect.
 - **Why opus:** it's the MCP's OAuth approval screen; a wrong state could approve or strand a
@@ -137,6 +137,13 @@ stateful shell (S3), then auth (S4), then the map (S5).
 - **Tests first:** `components/auth/OAuthConsent.test.tsx` with `lib/oauth.ts` mocked: missing
   id → error; already approved → redirects; pending → asks; load failure → error.
 - **Verify:** `npm run check`; the OAuth flow against the local stack (no production).
+
+- **Done differently:** `useSearchParam` answers `undefined` on the server and in the first render
+  while the page loads (not `null`), so "not read yet" never shows as "missing id": the prerendered
+  consent page still says loading (tested). The local stack has `oauth_server.enabled: false`,
+  so the full flow wasn't run; 7 consent tests (written first, all passing on the old code) cover
+  missing id, approved before, ask + Allow, private + Go back, load failure, decision failure, and
+  the prerender.
 
 ### S5. Map (2), with one decision
 
