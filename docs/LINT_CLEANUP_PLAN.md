@@ -96,7 +96,7 @@ stateful shell (S3), then auth (S4), then the map (S5).
   `index.json` fetch as `[]` until reload, so after one offline moment the kept city bundles are
   skipped and every retry went to Overpass. It now forgets a failed read (`districts-bundles.test.ts`).
 
-### S3. ShellProvider (3)
+### S3. ✅ 2026-12-16 ShellProvider (3)
 
 - **Goal:** theme, visible libraries and the wipe reveal without setState in effects.
 - **Files:** `lib/theme.ts`, `components/shell/ShellProvider.tsx`, `components/shell/shell.test.tsx`.
@@ -118,6 +118,12 @@ stateful shell (S3), then auth (S4), then the map (S5).
 - **Don't:** touch `lib/storage.ts`, the theme inline script, or the wipe timings.
 - **Verify:** `npm run check`; `npm run verify`; in the browser pane switch theme and move
   between libraries (the wipe), with reduced motion off and on.
+
+- **Done differently:** one commit (one rule × one module). `subscribeTheme`'s storage handler
+  also sets `data-theme`, so another tab's change repaints the page, not just React state; it
+  reacts to `key === null` (another tab's `localStorage.clear()`). Signing out resets the
+  libraries to all, instead of keeping the last user's list. The theme following another tab
+  is new behaviour (it was read once on mount).
 
 ### S4. [opus] OAuthConsent (1)
 
