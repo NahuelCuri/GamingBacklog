@@ -19,11 +19,6 @@
       "count": 1
     }
   },
-  "components/settings/SettingsModal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "components/shell/ShellProvider.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 3
