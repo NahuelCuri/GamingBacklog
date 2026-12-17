@@ -5,7 +5,7 @@
 // MapLibre only downloads when the Map tab opens.
 import maplibregl, { LngLatBounds, type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { stopsIn, type District, type Districts } from "@/lib/trips/districts";
 import { boxOf, minZoomFor, type LngLat, type MapPin, type MapScene } from "@/lib/trips/map-scene";
 import { play, reducedMotion } from "@/lib/motion";
@@ -415,6 +415,20 @@ const BLOOM_AT = 500;
 /** Bubble's gap above the pin's centre: past the dot, where its title sits. */
 const lift = (p: MapPin) => (p.n ? 19 : 11);
 
+// Whether this browser can draw a map: it can until creating one fails (WebGL off or unsupported).
+// A fact about the browser, not one map, so it lives outside React and every map reads it.
+let webglFailed = false;
+const webglListeners = new Set<() => void>();
+const subscribeWebgl = (cb: () => void) => {
+  webglListeners.add(cb);
+  return () => webglListeners.delete(cb);
+};
+const webglWorks = () => !webglFailed;
+const markWebglFailed = () => {
+  webglFailed = true;
+  webglListeners.forEach((cb) => cb());
+};
+
 export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, compact, onHot, districts, glow, onDistrict, transit, stations, open, onOpen, nudge, bubble }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MLMap | null>(null);
@@ -438,7 +452,9 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   const [ready, setReady] = useState(false);
   // The first tiles are drawn: until then the loading state covers an empty dark box.
   const [painted, setPainted] = useState(false);
-  const [failed, setFailed] = useState<null | "webgl" | "tiles">(null);
+  const [tilesFailed, setTilesFailed] = useState(false);
+  const webgl = useSyncExternalStore(subscribeWebgl, webglWorks, () => true);
+  const failed = !webgl ? "webgl" : tilesFailed ? "tiles" : null;
   const padding = compact ? 40 : 70;
   // Fits leave more room at the sides and top: a pin's title sits above it, centred, and runs wider than the pin.
   const fitPad = compact ? { top: 56, bottom: 32, left: 64, right: 64 } : { top: 72, bottom: 48, left: 120, right: 120 };
@@ -451,9 +467,6 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   useEffect(() => {
     let m: MLMap;
     let loaded = false;
-    // A new map (remount, hot reload) isn't ready until its own style loads.
-    setReady(false);
-    setPainted(false);
     const el = box.current!;
     const size = () => [el.clientWidth || innerWidth, el.clientHeight || innerHeight] as const;
     const limitZoom = () => {
@@ -479,7 +492,7 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
         maxTileCacheZoomLevels: 2,
       });
     } catch {
-      setFailed("webgl");
+      markWebglFailed();
       return;
     }
     m.touchZoomRotate.disableRotation();
@@ -505,7 +518,7 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
       setReady(true);
     });
     // Only a style that never loads is fatal; a missing tile later is not.
-    m.on("error", () => !loaded && setFailed("tiles"));
+    m.on("error", () => !loaded && setTilesFailed(true));
 
     // The pin (or its visible title) under the pointer, with a few pixels of slack.
     // MapLibre throws if asked while a source's data is being replaced (a pin just added): nothing there yet.

@@ -12,11 +12,29 @@ export function readTheme(): ThemeMode {
   }
 }
 
+const listeners = new Set<() => void>();
+
 export function applyTheme(mode: ThemeMode) {
   document.documentElement.dataset.theme = mode;
   try {
     localStorage.setItem(THEME_KEY, mode);
   } catch {}
+  listeners.forEach((cb) => cb());
+}
+
+/** Calls `cb` when the theme changes here (applyTheme) or in another tab (storage event). */
+export function subscribeTheme(cb: () => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== null && e.key !== THEME_KEY) return;
+    document.documentElement.dataset.theme = readTheme();
+    cb();
+  };
+  listeners.add(cb);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(cb);
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 // Runs in <head> before first paint so there is no dark→light flash.

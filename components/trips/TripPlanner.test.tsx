@@ -312,6 +312,17 @@ describe("TripPlanner", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: stop.title })).toBeNull());
   });
 
+  it("picking another day closes the open stop's card", async () => {
+    history.replaceState(null, "", "/trips/?trip=t1&tab=map");
+    const store = await setupAt();
+    const stop = store.data.cards.find((c) => c.trip === "t1" && c.loc)!;
+    fireEvent.click(await screen.findByRole("button", { name: "Open " + stop.title }));
+    await screen.findByRole("dialog", { name: stop.title });
+    const days = within(screen.getByRole("group", { name: "Show stops for" })).getAllByRole("button");
+    fireEvent.click(days[1]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: stop.title })).toBeNull());
+  });
+
   it("tabs move with the arrow keys", async () => {
     await setup();
     openJapan();

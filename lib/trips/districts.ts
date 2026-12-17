@@ -217,11 +217,15 @@ export function pickBundle(list: Bundle[], b: Box): Bundle | undefined {
 /** A kept city's districts, cut down to those reaching into the box. */
 export const zonesNear = (d: Districts, b: Box): Districts => ({ level: d.level, zones: d.zones.filter((z) => meets(zoneBox(z), b)) });
 
+// The list is read once per page; a failed read (offline, an error page) isn't kept, so the next ask tries again.
 let bundles: Promise<Bundle[]> | null = null;
 const bundleList = () =>
   (bundles ??= fetch(withBase("/districts/index.json"))
-    .then((r) => (r.ok ? r.json() : []))
-    .catch(() => []));
+    .then((r): Promise<Bundle[]> => (r.ok ? r.json() : Promise.reject(new Error("districts index " + r.status))))
+    .catch(() => {
+      bundles = null;
+      return [];
+    }));
 
 /**
  * Districts around the stops (those in their main city): from the ones kept

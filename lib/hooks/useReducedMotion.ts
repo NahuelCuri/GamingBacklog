@@ -1,18 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { REDUCED_MOTION_QUERY } from "@/lib/motion";
+import { useMediaQuery } from "./useMediaQuery";
 
-/** Live prefers-reduced-motion. False on the server and first render. */
+/** Live prefers-reduced-motion. False on the server and while hydrating. */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mql = window.matchMedia?.(REDUCED_MOTION_QUERY);
-    if (!mql) return;
-    setReduced(mql.matches);
-    const on = (e: MediaQueryListEvent) => setReduced(e.matches);
-    mql.addEventListener("change", on);
-    return () => mql.removeEventListener("change", on);
-  }, []);
-  return reduced;
+  return useMediaQuery(REDUCED_MOTION_QUERY);
 }

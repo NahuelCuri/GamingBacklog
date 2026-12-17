@@ -101,24 +101,34 @@ export function SettingsModal() {
 
 function AdminUsagePanel({ uid }: { uid: string }) {
   const [usage, setUsage] = useState<AdminUsage | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  // Fetches and settles into a result; state is set only in the `.then`, never in an effect body.
+  const fetchUsage = useCallback(
+    () =>
+      fetchAdminUsage().then(
+        (data) => {
+          if (data) setUsage(data);
+          setError("");
+          setBusy(false);
+        },
+        (e: unknown) => {
+          setError(errorMessage(e, "Could not load usage."));
+          setBusy(false);
+        },
+      ),
+    [],
+  );
+  const refresh = () => {
     setBusy(true);
     setError("");
-    try {
-      const data = await fetchAdminUsage();
-      if (data) setUsage(data);
-    } catch (e) {
-      setError(errorMessage(e, "Could not load usage."));
-    }
-    setBusy(false);
-  }, []);
+    void fetchUsage();
+  };
 
   useEffect(() => {
-    void load(); // catches its own errors into `error`
-  }, [load]);
+    void fetchUsage();
+  }, [fetchUsage]);
 
   const v = usage ? usageView(usage, uid) : null;
 
@@ -130,7 +140,7 @@ function AdminUsagePanel({ uid }: { uid: string }) {
         <div className="flex-1" />
         <button
           type="button"
-          onClick={load}
+          onClick={refresh}
           title="Refresh"
           className="cursor-pointer rounded-md border border-wh px-[9px] py-1 font-mono text-[11px] text-muted transition-[color,border-color] duration-200 hover:border-wk hover:text-text"
         >

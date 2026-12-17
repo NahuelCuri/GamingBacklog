@@ -117,6 +117,29 @@ describe("library picker", () => {
     expect(overlay().style.pointerEvents).toBe("none");
   });
 
+  it("lifts the going-home cover as soon as the route arrives, not before", () => {
+    pathname = "/games/";
+    const tree = () => (
+      <ShellProvider>
+        <HomeLink />
+      </ShellProvider>
+    );
+    const { rerender } = render(tree());
+    const overlay = () => document.querySelector<HTMLElement>('[style*="z-wipe"]')!;
+    fireEvent.click(screen.getByText("home"));
+    act(() => {
+      vi.advanceTimersByTime(180);
+    });
+    expect(router.push).toHaveBeenCalledWith("/");
+    expect(overlay().style.pointerEvents).toBe("auto");
+    pathname = "/movies/"; // some other route: not the target
+    rerender(tree());
+    expect(overlay().style.pointerEvents).toBe("auto");
+    pathname = "/";
+    rerender(tree());
+    expect(overlay().style.pointerEvents).toBe("none"); // revealed
+  });
+
   it("goes home from a library after its colour covers the page, and remembers it for the big tile", () => {
     pathname = "/games/";
     render(
@@ -139,6 +162,56 @@ describe("library picker", () => {
     localStorage.setItem("backlog:libsSeen:someone", '["games","books","wines","movies","expenses","trips","trips:open"]');
     renderPicker();
     expect(router.replace).toHaveBeenCalledWith("/movies/");
+  });
+});
+
+describe("per-user libraries", () => {
+  it("loads each user's own libraries when the signed-in user changes", () => {
+    localStorage.setItem("backlog:libs:other", '["books","movies"]');
+    localStorage.setItem("backlog:libsSeen:other", '["games","books","movies","expenses","trips","trips:open"]');
+    const tree = () => (
+      <ShellProvider>
+        <LibraryPicker />
+      </ShellProvider>
+    );
+    const { rerender } = render(tree());
+    expect(cardNames()).toHaveLength(5);
+    auth.user = { id: "other", email: "o@example.com" };
+    rerender(tree());
+    expect(cardNames()).toEqual([expect.stringMatching(/^Books/), expect.stringMatching(/^Movies/)]);
+    auth.user = { id: "someone", email: "me@example.com" };
+    rerender(tree());
+    expect(cardNames()).toHaveLength(5);
+  });
+});
+
+describe("theme", () => {
+  const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+  it("shows the theme saved on this device", () => {
+    localStorage.setItem("backlog:theme", "light");
+    renderPicker();
+    fireEvent.click(screen.getByText("open-settings"));
+    expect(pressed("Light")).toBe("true");
+    expect(pressed("Dark")).toBe("false");
+  });
+
+  it("follows a change made in another tab", () => {
+    renderPicker();
+    fireEvent.click(screen.getByText("open-settings"));
+    expect(pressed("Dark")).toBe("true");
+    act(() => {
+      localStorage.setItem("backlog:theme", "light");
+      window.dispatchEvent(new StorageEvent("storage", { key: "backlog:theme", newValue: "light" }));
+    });
+    expect(pressed("Light")).toBe("true");
+  });
+
+  it("shows a theme picked in Settings", () => {
+    renderPicker();
+    fireEvent.click(screen.getByText("open-settings"));
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(pressed("Light")).toBe("true");
   });
 });
 

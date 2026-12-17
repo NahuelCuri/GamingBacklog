@@ -1,14 +1,4 @@
 {
-  "app/dev/preview/page.dev.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "components/auth/OAuthConsent.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "components/collection/CollectionHeader.tsx": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -19,47 +9,9 @@
       "count": 1
     }
   },
-  "components/settings/SettingsModal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "components/shell/ShellProvider.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "components/trips/FxPanel.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "components/trips/TripMap.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "components/trips/TripMapCanvas.tsx": {
     "local/no-exhaustive-deps-disable": {
       "count": 6
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "lib/hooks/useGoals.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "lib/hooks/useIsMobile.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "lib/hooks/useReducedMotion.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "lib/trips/store.ts": {
