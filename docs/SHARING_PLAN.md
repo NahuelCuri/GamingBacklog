@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 expanded, not started.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 expanded, not started.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -476,7 +476,24 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 403 tes
 5. `npm run test:db`: the 95 existing tests and the new ones pass.
 6. No UI changed, so no `verify` run.
 
-### S4: Settings → Profile and friends
+### S4: Settings → Profile and friends ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 418 tests (15 new). Browser pane, on `dev:local` with two local users:
+- handle, display name and public switch saved (checked in the database);
+- the invalid-handle and unknown-handle messages;
+- request → accept → two-click remove between the two users;
+- dark and light themes, and 375px with nothing overflowing.
+
+`verify --db home` is clean.
+
+Done differently:
+- a successful profile save patches the profile in memory instead of re-reading it;
+- the handle input allows 40 characters, so the invalid message can show;
+- `Cancel @handle` labels.
+
+Found while checking, for later:
+- `request_friend`'s `P0002` reaches the browser as HTTP 500 (PostgREST maps `P0xxx` other than `P0001` to 500), so an unknown handle logs a console error. The store maps the code correctly. A future migration could raise `PT404`-style codes instead.
+- In development the first Settings open after signing in shows two 401s from React's double effect run; the retry succeeds.
 
 **Goal:** from Settings, a signed-in user can:
 - set their handle and display name;
