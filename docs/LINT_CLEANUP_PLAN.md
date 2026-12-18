@@ -2,7 +2,150 @@
 
 The groups recorded in `eslint-suppressions.json`, worked down one at a time (one rule × one
 module per commit, each commit shrinking its own baseline with `npm run lint:prune`).
-Done so far: storage (PR #4), floating promises (#5), exhaustive-deps 5 of 11 (#6), refs 50 → 0 (#7).
+Done so far: storage (PR #4), floating promises (#5), exhaustive-deps 5 of 11 (#6), refs 50 → 0 (#7), set-state-in-effect 13 → 0 (#8).
+
+## Group: `local/no-exhaustive-deps-disable` in `TripMapCanvas.tsx` (6)
+
+**Why it matters.** Each `eslint-disable-next-line react-hooks/exhaustive-deps` hides a value
+the effect reads but doesn't list. When that value changes, the effect keeps using the old one.
+Agents copy the comment as a way to "stop the effect re-running". The real tool is
+`useEffectEvent` (the file already uses it for `sceneNow`, `openNow`, `frameNow`, `overviewNow`):
+the dependency list holds what should *trigger* the effect, and everything else is read fresh
+through an effect event.
+
+**The six sites** (as `react-hooks/exhaustive-deps` reports them with the comments removed):
+
+| # | Effect | Deps today | Missing | Stale today? |
+|---|---|---|---|---|
+| 1 | create the map (line 624) | `[]` | `fitPad`, `frame`, `overview`, `padding` | **Yes.** The `resize` handler and `limitZoom` keep the first render's `padding`/`fitPad`. Rotating a phone across the `isMobile` breakpoint re-frames with the wrong padding. |
+| 2 | district glow (695) | `[glow?.tick, ready]` | `glow` | No (reads `glow.zone` in the same run its tick changes) |
+| 3 | min zoom (713) | `[overviewKey, padding]` | `overview` | No (`overviewKey` is derived from `overview`) |
+| 4 | re-frame (729) | `[frameKey, padding]` | `fitPad`, `frame` | No in practice (`fitPad` follows `padding`) |
+| 5 | open pin, layout effect (763) | `[open, ready]` | `scene.pins` | **Yes.** `place` keeps the pin's `at` from opening. Moving the open stop (editing its location) leaves the bubble at the old spot until the next open. |
+| 6 | nudge (790) | `[nudge]` | `open` | No (a nudge always comes with the current `open`) |
+
+**Tests today:** none. `TripPlanner.test` mocks `./TripMapCanvas` away, and nothing loads
+`maplibre-gl` in jsdom. So E0 writes characterization tests against a fake `maplibre-gl`
+before anything changes.
+
+Order: tests (E0), then the create-once effect with the padding fix (E1), the three "read
+through a key" effects (E2), and the open-pin pair (E3). Each fix step removes its own
+comments and runs `npm run lint:prune`, so the baseline count drops 6 → 5 → 2 → 0.
+
+### E0. Characterization tests with a fake MapLibre
+
+**Goal.** Pin down today's behaviour of the six effects, so E1–E3 can't change it by accident.
+
+**Files.** New `components/trips/TripMapCanvas.test.tsx`. No production code.
+
+**Changes.**
+- `vi.mock("maplibre-gl", ...)`: a `FakeMap` class that records its constructor options and
+  each `new` in a module array `maps`. Methods: `on(ev, fn)`/`off(ev, fn)` (keep handlers so
+  tests can `fire(ev, e?)`), `remove`, `addControl`, `addSource`, `addLayer`,
+  `getLayer` (truthy for any id once `style.load` fired), `getSource` → `{ setData: vi.fn() }`
+  (one per id, kept), `setPaintProperty`, `setLayoutProperty`, `setFilter`,
+  `setFeatureState`, `removeFeatureState`, `moveLayer`, `setMinZoom`, `fitBounds`, `easeTo`,
+  `getZoom` (returns 10), `project` (returns `{ x: lng, y: lat }`), `getContainer` (a div with
+  `clientWidth`/`clientHeight` 800×600), `getCanvas` (a canvas), `queryRenderedFeatures` → `[]`,
+  `touchZoomRotate.disableRotation`, `keyboard.disableRotation`, `getStyle` → `{ layers: [] }`
+  (enough for `restyle`; read `restyle` and stub whatever else it calls). Also export
+  `AttributionControl` as an empty class. All spies are `vi.fn()`.
+- A `renderCanvas(props?)` helper with full default `Props` (two pins, one numbered, a 2-point
+  `frame`/`overview`, `frameKey: "a"`, `compact: false`, everything else off/null) that returns
+  `{ rerender(next), map: maps.at(-1)! }`. A `ready(map)` helper fires `style.load` inside `act`.
+- Tests, one `describe` per site; all must pass on the current code:
+  1. The map is created once; rerendering with a new `frame`, `overview` and `compact: true`
+     doesn't create another or call `remove`. The constructor got bounds from the first `frame`.
+  2. A `glow` with a new `tick` writes its rings to `district-glow` (`setData`); rerendering with a
+     new `glow` object with the **same** tick writes nothing more.
+  3. `setMinZoom` runs when the overview's contents change, not for a new array with the same points.
+  4. The first render doesn't call `fitBounds`. A new `frameKey` calls it once with the latest
+     `frame`'s bounds; a new `frame` array with the same `frameKey` doesn't call it.
+  5. Opening a pin (after `ready`) calls `easeTo` with `center` = that pin's `at` and
+     `zoom: 15`. Rerendering with a new `scene` (same pin, edited title) doesn't `easeTo` again.
+  6. Bumping `nudge` while a pin is open calls `easeTo` to it (the fake `project` makes it
+     "away"). Changing `open` with the same `nudge` doesn't play a nudge (no second `easeTo`
+     beyond the one site 5 makes).
+- There is no vitest setup file, and jsdom has no `matchMedia`, so `reducedMotion()` (`lib/motion.ts`)
+  returns false. Stub `window.matchMedia` in `beforeEach` to report `matches: true`: durations are 0
+  and the glow uses its `setTimeout` path, not a rAF loop. Use fake timers where a test waits.
+
+**Don't.** Touch `TripMapCanvas.tsx`. Mock React or the hooks. Use `as` casts to fake MapLibre
+types: type the fake with only the members used, and `vi.mock` the module factory.
+
+**Verify.** `npx vitest run components/trips/TripMapCanvas.test.tsx` (all green), `npm run check`.
+
+### E1. Create-once effect reads its inputs through effect events (site 1)
+
+**Goal.** The map is still created once, but its handlers read the current padding.
+
+**Files.** `TripMapCanvas.tsx`, `TripMapCanvas.test.tsx`.
+
+**Changes.**
+- Module constants, so the padding for each layout is one stable object:
+  `const PADS = { compact: { edge: 40, fit: { top: 56, bottom: 32, left: 64, right: 64 } }, wide: { edge: 70, fit: { top: 72, bottom: 48, left: 120, right: 120 } } } as const;`
+  (keep the existing comment about why fits leave more room). In the component:
+  `const pad = compact ? PADS.compact : PADS.wide;` and replace `padding`/`fitPad` uses with
+  `pad.edge`/`pad.fit`.
+- Replace `frameNow` and `overviewNow` with one `const latest = useEffectEvent(() => ({ frame, overview, pad }));`.
+  In the create effect, read `const init = latest()` at the top for the constructor's
+  `bounds`/`fitBoundsOptions`/`minZoom`. `limitZoom` and the `resize` handler call `latest()`
+  each time instead of closing over `padding`/`fitPad`.
+- Delete the two comment lines above `}, []);`.
+- New test in the site 1 `describe`: after `ready`, rerender with `compact: true`, `fire("resize")`;
+  `fitBounds` gets the compact `fit` padding and `setMinZoom` is computed with 40. This test must
+  **fail** on the old code: run it before the fix and say so in the report.
+
+**Don't.** Add `frame`/`overview`/`pad` to the create effect's deps (it would rebuild the map).
+Change site 3/4 yet (they keep `padding` until E2: there, use `pad.edge` only where E1 renamed it).
+
+**Verify.** The file's tests, `npm run lint:prune`, `npm run check`, `npm run verify -- trips` and
+`npm run verify -- --mobile trips`.
+
+### E2. Glow, min zoom and re-frame trigger on a key (sites 2–4)
+
+**Goal.** Each effect lists its trigger, and reads the object behind it through an effect event.
+
+**Files.** `TripMapCanvas.tsx`.
+
+**Changes.**
+- Site 2: `const glowTick = glow?.tick;` and `const glowNow = useEffectEvent(() => glow);`. The
+  effect starts `const g = glowNow(); if (!m || !ready || glowTick == null || !g) return;` and
+  uses `g.zone`. Deps `[glowTick, ready]`.
+- Site 3: body uses `latest().overview` and `latest().pad.edge`. Deps `[overviewKey, pad]`.
+- Site 4: body uses `latest().frame` and `latest().pad.fit`. Deps `[frameKey, pad]`.
+- Delete the three comment pairs.
+
+**Don't.** Memoize `glow`/`overview`/`frame` in `TripMap.tsx` instead. The keys already exist,
+and memoizing on a string key would trip `preserve-manual-memoization`.
+
+**Verify.** The file's tests (sites 2–4 unchanged), `npm run lint:prune`, `npm run check`,
+`npm run verify -- trips`.
+
+### E3. [opus] Open pin and nudge (sites 5–6)
+
+**Goal.** The open-pin effect still re-runs only for another pin, but the bubble follows the pin
+where it is now.
+
+**Files.** `TripMapCanvas.tsx`, `TripMapCanvas.test.tsx`.
+
+**Changes.**
+- Site 5: `const pinNow = useEffectEvent((id: string) => scene.pins.find((p) => p.id === id));`.
+  The layout effect takes `const pin = open ? pinNow(open) : undefined` for the camera move.
+  `place` looks the pin up again on every call (`const p = pinNow(pin.id); if (!p) return;`), so
+  an edited location moves the bubble on the next `move`/`resize`. Main-session check: an effect
+  event called from a layout effect sees this render's props (React updates effect events before
+  layout effects run; a test proves it).
+- Site 6: `openNow()` in place of `open`. Deps stay `[nudge]`.
+- Delete both comment pairs.
+- New test: open a pin, rerender with that pin's `at` moved, `fire("move")`: the bubble's
+  `transform` uses the new point. It must fail on the old code.
+
+**Don't.** Add `scene` to site 5's deps (the camera would fly back to the pin on every edit).
+
+**Verify.** The file's tests, `npm run lint:prune` (baseline: `TripMapCanvas.tsx` gone),
+`npm run check`, `npm run verify -- trips`, and in the browser pane: open a stop's bubble on the
+map, edit its location, check the bubble moves with the pin.
 
 ## Group: `react-hooks/set-state-in-effect` (13)
 
