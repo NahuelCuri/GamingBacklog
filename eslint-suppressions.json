@@ -1,7 +1,2 @@
 {
-  "components/collection/goal/Goal.tsx": {
-    "react-hooks/preserve-manual-memoization": {
-      "count": 1
-    }
-  }
 }
