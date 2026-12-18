@@ -15,7 +15,7 @@ file is empty after L3.
 | L2 | `components/collection/goal/Goal.tsx:205` | `react-hooks/preserve-manual-memoization` | `useMemo` deps spelled `goals?.goals`: the compiler infers `goals` | `lib/goals.test.ts` covers `goalHistory`; nothing renders `GoalWidget` |
 | L3 | `components/collection/CollectionHeader.tsx:79` | `@typescript-eslint/no-misused-promises` | `onSelect: signOut` hands a Promise-returning function to a `() => void` slot | `header.test.tsx` clicks "Sign out" |
 
-### L1. Memory trip store removes without a cast
+### L1. ✅ 2026-12-18 Memory trip store removes without a cast
 
 **Why.** `as unknown as` turns off type checking for the whole expression. Here it lets
 `remove` assign any array to `data.trips` or `data.cards`. It's dev-preview and test code, but
@@ -42,7 +42,7 @@ Change `TripStore`.
 
 **Verify.** `npx vitest run lib/trips/store.test.tsx`, `npm run lint:prune`, `npm run check`.
 
-### L2. GoalWidget's history memo lists what it reads
+### L2. ✅ 2026-12-18 GoalWidget's history memo lists what it reads
 
 **Why.** The compiler rule checks that hand-written deps match what the callback reads. Here
 `goals?.goals` (optional chain) and the inferred `goals` differ in spelling only, so the fix is a
@@ -68,7 +68,7 @@ memoize it). Change `goalHistory`.
 
 **Verify.** The new test file, `npm run lint:prune`, `npm run check`, `npm run verify -- books`.
 
-### L3. [opus] `signOut` returns nothing
+### L3. ✅ 2026-12-18 [opus] `signOut` returns nothing
 
 **Why.** `signOut` already swallows its own errors (`lib/auth.tsx:92`), so its promise can never
 reject, and no caller awaits it (`grep -rn "await signOut"` finds nothing). Typing it
@@ -102,6 +102,12 @@ hit goes away with the type), any test or fake that implements `signOut`.
 **Verify.** `npm run check`, `npm run test:db` not needed (no schema). `npm run verify -- --db games`
 covers a signed-in page; and in the browser pane against local Supabase: sign out from the
 collection menu and from the home page, and land on the sign-in screen.
+
+**Done differently.** L1 and L2 ran in parallel worktrees and L3 here; the branches were merged
+and `eslint-suppressions.json` settled at `{}` with one prune. L3 also got `lib/auth.test.tsx` (sign-out
+with Supabase succeeding, reporting an error, throwing, and absent): nothing tested `signOut` before.
+
+**Group done 2026-12-18. The lint baseline is empty.**
 
 ## Group: `local/no-exhaustive-deps-disable` in `TripMapCanvas.tsx` (6)
 
