@@ -1,40 +1,37 @@
 # Backlog
 
-Personal backlog app (games, books, movies, wines, expenses, trips). Next.js + Supabase (free tier), plus a remote MCP server as a Supabase Edge Function.
+Personal backlog app (games, books, movies, expenses, trips). Next.js static export on GitHub Pages + Supabase (free tier; RLS is the only security layer), plus a remote MCP server as a Supabase Edge Function.
 
-- Data access goes through `lib/data/store.ts`, `lib/trips/store.ts` and `supabase/functions/_shared/backlog-tools.ts`.
-- Checks: `npm run lint`, `npm test`, `npm run build`. Local DB: `npm run db:start`, then `npm run db:types` after a schema change.
-- Plans live in `docs/*_PLAN.md`. Read the relevant one before touching that area.
+## Commands
 
-## Workflow: plan with Opus, implement with a subagent
+- `npm run check`: typecheck + lint + unit tests. Run before calling work done (the Stop hook runs it too).
+- `npm run verify [-- pages] [--db]`: drive the app in Chromium and screenshot it; see the `verify` skill. Required for UI changes.
+- `npm run test:db`: RLS and schema tests against local Supabase (`npm run db:start` first; Docker).
+- Schema change: `npx supabase migration new <name>`, `npm run db:reset`, `npm run db:types`, `npm run test:db`.
+- `npm run dev:local`: dev server on local Supabase. Plain `npm run dev` has no database (production is blocked).
+- `npm run lint:prune`: after fixing baselined lint violations, shrink `eslint-suppressions.json`.
 
-Work larger than a few edits goes in two phases.
+## Enforced by tools (don't work around them)
 
-### 1. Plan (main session, Opus)
+Lint enforces the data-layer boundary (UI never imports supabase-js, `getSupabase` or the stores; storage goes through `lib/storage.ts`), no `any`, no `as unknown as`, no floating promises. Hooks lint each edit, ask before production-touching commands and `git push`, and block stopping while checks fail. If a rule seems wrong for a case, stop and say why; never add `eslint-disable`, casts or `any` to get past it. `eslint-suppressions.json` only shrinks (`npm run lint:baseline`, run by check, the Stop hook and CI).
 
-Write or extend a plan in `docs/<TOPIC>_PLAN.md`. Expand a step to this level just before delegating it, not all steps up front. Each step must stand on its own, because the implementer starts with no memory of this conversation. A step has:
+## Judgment calls
 
-- **Goal**: one sentence.
-- **Files**: exact paths to create or change.
-- **Changes**: what to do in each file, concretely: function names, signatures, columns, SQL. Decisions are made here, not left to the implementer.
-- **Don't**: anything out of scope or tempting but wrong.
-- **Verify**: the commands to run and what passing looks like.
+- **Production needs the user's go-ahead**: migrations, `supabase db push`, MCP deploy, `npm run dev:prod`, anything with the production URL. Back up first with `scripts/backup-db.ps1`. Backups contain auth tokens: never copy them into the repo or anywhere shared.
+- **RLS**: every new table gets RLS in the same migration, plus `tests/db` cases for owner, other user and anonymous. A policy change without a test isn't done.
+- **Data access** goes through `lib/data/store.ts`, `lib/trips/store.ts` and `supabase/functions/_shared/backlog-tools.ts`. `_shared/` runs in Deno and Node: relative imports only.
+- **Fix the cause.** A failing check means the code is wrong until shown otherwise; don't weaken tests, loosen types or skip pages to get green.
+- `public/legacy` is dead code: no compatibility needed.
+- Commit per reviewable step; never push or merge without the user's OK.
 
-Mark a step **[opus]** when it needs judgement the plan can't pin down (RLS policies, migrations against production data, auth, anything destructive). The main session does those itself.
+## Larger work: plan, then delegate
 
-### 2. Implement (`implementer` subagent, Sonnet)
+Small tasks (a bug fix, a few edits) skip this. For bigger work:
 
-For each step not marked [opus], in order:
+1. Write the plan in `docs/<TOPIC>_PLAN.md` (read the existing one for the area first). Expand a step just before delegating it: **Goal**, exact **Files**, concrete **Changes** (names, signatures, SQL), **Don't**, **Verify** commands. Mark **[opus]** steps that need judgement (RLS, migrations on production data, auth, anything destructive); the main session does those.
+2. Delegate each other step to the `implementer` subagent with the plan path and step heading. Review its `git diff` against the step, fix slips or send it back, mark the step ✅ with the date, commit.
+3. If the implementer says the plan is ambiguous, fix the plan, then re-delegate. Don't let it guess.
 
-1. Delegate it to the `implementer` subagent, passing the plan path and the step heading.
-2. When it returns, review its diff (`git diff`) against the step. Fix small slips yourself; send real misses back to it with what is wrong.
-3. Mark the step ✅ with the date in the plan, then commit (one commit per step).
+## When the user corrects you
 
-If the implementer reports the plan is ambiguous or wrong, fix the plan first, then re-delegate. Don't let it guess.
-
-Small tasks (a bug fix, a few edits, a question) skip all of this: do them directly.
-
-## Rules
-
-- Never run migrations against the production database, `supabase db push`, or the MCP deploy without the user's go-ahead. Back up first with `scripts/backup-db.ps1`.
-- `public/legacy` is dead code; no compatibility needed.
+If the user corrects you on something that could recur, propose a lint rule, test or hook that would catch it, instead of only apologizing. Prose in this file is the last resort.

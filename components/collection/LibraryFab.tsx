@@ -13,7 +13,6 @@ const ITEMS: { key: LibraryKey | "_home"; label: string; color: string }[] = [
   { key: "_home", label: "All libraries", color: "#d6d8d6" },
   { key: "games", label: "Games", color: LIBRARY_ICON_COLOR.games },
   { key: "books", label: "Books", color: LIBRARY_ICON_COLOR.books },
-  { key: "wines", label: "Wines", color: LIBRARY_ICON_COLOR.wines },
   { key: "movies", label: "Movies", color: LIBRARY_ICON_COLOR.movies },
   { key: "expenses", label: "Expenses", color: LIBRARY_ICON_COLOR.expenses },
 ];

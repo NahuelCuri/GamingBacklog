@@ -4,6 +4,7 @@
 // Madrid's distritos 9), so the level is picked by how many zones it gives,
 // not by country. Fetches go to Overpass; the rest is plain data and maths.
 import { withBase } from "@/lib/paths";
+import { readJSON, writeJSON } from "@/lib/storage";
 import { boxOf, type Box, type LngLat } from "./map-scene";
 
 /** Fewer zones than this says little; more paints the whole map. */
@@ -171,6 +172,10 @@ export function stopsIn(zones: District[], pts: LngLat[]): Map<number, number> {
 const OVERPASS = "https://overpass-api.de/api/interpreter";
 const CACHE = "trip-districts:v1:";
 
+/** Enough of the shape to use a cached value; anything else is fetched again. */
+const isDistricts = (v: unknown): v is Districts =>
+  typeof v === "object" && v !== null && "level" in v && "zones" in v && typeof v.level === "number" && Array.isArray(v.zones);
+
 /**
  * Overpass answers 429, or 504 "too busy", when it's loaded (often, at peak
  * hours); a few retries, further apart each time, usually get through.
@@ -212,11 +217,15 @@ export function pickBundle(list: Bundle[], b: Box): Bundle | undefined {
 /** A kept city's districts, cut down to those reaching into the box. */
 export const zonesNear = (d: Districts, b: Box): Districts => ({ level: d.level, zones: d.zones.filter((z) => meets(zoneBox(z), b)) });
 
+// The list is read once per page; a failed read (offline, an error page) isn't kept, so the next ask tries again.
 let bundles: Promise<Bundle[]> | null = null;
 const bundleList = () =>
   (bundles ??= fetch(withBase("/districts/index.json"))
-    .then((r) => (r.ok ? r.json() : []))
-    .catch(() => []));
+    .then((r): Promise<Bundle[]> => (r.ok ? r.json() : Promise.reject(new Error("districts index " + r.status))))
+    .catch(() => {
+      bundles = null;
+      return [];
+    }));
 
 /**
  * Districts around the stops (those in their main city): from the ones kept
@@ -232,19 +241,11 @@ export async function loadDistricts(pts: LngLat[], signal?: AbortSignal): Promis
     if (near?.zones.length) return near;
   }
   const k = CACHE + bbox(b);
-  try {
-    const hit = localStorage.getItem(k);
-    if (hit) return JSON.parse(hit) as Districts;
-  } catch {
-    /* storage blocked */
-  }
+  const hit = readJSON(k, isDistricts);
+  if (hit) return hit;
   const lv = pickLevel(await overpass(countsQuery(b), signal));
   const found = lv ? { level: lv, zones: zonesOf(await overpass(shapesQuery(lv, b), signal)) } : null;
   if (!found?.zones.length) return null;
-  try {
-    localStorage.setItem(k, JSON.stringify(found));
-  } catch {
-    /* full or blocked: fetch again next time */
-  }
+  writeJSON(k, found); // full or blocked: fetch again next time
   return found;
 }

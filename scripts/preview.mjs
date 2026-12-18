@@ -5,6 +5,28 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 
+// The build bakes in the Supabase URL from .env.local, so a local preview of a
+// production-configured build would read and write production data. Same rule
+// as lib/supabase.ts (prodBlocked): the user opts in with BACKLOG_ALLOW_PROD=1.
+try {
+  process.loadEnvFile(join(import.meta.dirname, "..", ".env.local"));
+} catch {}
+const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const sbHost = (() => {
+  try {
+    return new URL(sbUrl).hostname;
+  } catch {
+    return "";
+  }
+})();
+if (sbUrl && !/^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(sbHost) && process.env.BACKLOG_ALLOW_PROD !== "1") {
+  console.error(
+    "Refusing to preview: this build points at the production Supabase project.\n" +
+      "To check UI, use `npm run dev` and open /dev/preview/. The user can opt in with BACKLOG_ALLOW_PROD=1.",
+  );
+  process.exit(1);
+}
+
 const BASE = "/GamingBacklog";
 const OUT = join(import.meta.dirname, "..", "out");
 const PORT = Number(process.env.PORT) || 4173;

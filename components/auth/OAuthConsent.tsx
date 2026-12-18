@@ -6,9 +6,11 @@
 import { useEffect, useState } from "react";
 import { accentButton, secondaryButton } from "@/components/ui/Pills";
 import { useAuth } from "@/lib/auth";
-import { errorMessage, getSupabase } from "@/lib/supabase";
+import { decideAuthorization, loadAuthorization, type AuthorizationDetails } from "@/lib/oauth";
+import { errorMessage } from "@/lib/supabase";
+import { useSearchParam } from "@/lib/hooks/useSearchParam";
 
-type Details = { client: { name: string; uri: string }; redirect_uri: string; scope: string };
+type Details = AuthorizationDetails;
 type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
@@ -16,56 +18,48 @@ type State =
   | { kind: "ask"; details: Details }
   | { kind: "leaving" };
 
-/** Whether the MCP function lets this user in; the function's check is the real gate. */
-async function mcpAccess(token: string): Promise<boolean> {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/mcp/access`, {
-    headers: { Authorization: `Bearer ${token}`, apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" },
-  });
-  if (!res.ok) throw new Error(`The connector didn't answer (${res.status}).`);
-  return !!(await res.json()).allowed;
-}
+const MISSING: State = { kind: "error", message: "This link is missing its authorization request." };
+const LOADING: State = { kind: "loading" };
 
 export function OAuthConsent() {
   const { user } = useAuth();
-  const [id, setId] = useState<string | null>(null);
-  const [state, setState] = useState<State>({ kind: "loading" });
+  // undefined until the URL is read on the client (the prerender shows loading), null when it has no id.
+  const id = useSearchParam("authorization_id");
+  // Each result carries the request it answers.
+  const [result, setResult] = useState<{ id: string; state: State } | null>(null);
 
   useEffect(() => {
-    const authorizationId = new URLSearchParams(window.location.search).get("authorization_id");
-    const sb = getSupabase();
-    if (!authorizationId || !sb) {
-      setState({ kind: "error", message: "This link is missing its authorization request." });
-      return;
-    }
-    setId(authorizationId);
-    (async () => {
-      try {
-        const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authorizationId);
-        if (error) throw error;
+    if (!id) return;
+    let live = true;
+    // Never rejects: every failure becomes the error state.
+    loadAuthorization(id).then(
+      (pending) => {
+        if (!live) return;
         // Approved before: straight back to the app.
-        if ("redirect_url" in data) {
-          setState({ kind: "leaving" });
-          window.location.replace(data.redirect_url);
+        if (pending.kind === "redirect") {
+          setResult({ id, state: { kind: "leaving" } });
+          window.location.replace(pending.url);
           return;
         }
-        const token = (await sb.auth.getSession()).data.session?.access_token;
-        if (!token || !(await mcpAccess(token))) setState({ kind: "private" });
-        else setState({ kind: "ask", details: data });
-      } catch (e) {
-        setState({ kind: "error", message: errorMessage(e) });
-      }
-    })();
-  }, []);
+        setResult({ id, state: pending });
+      },
+      (e: unknown) => live && setResult({ id, state: { kind: "error", message: errorMessage(e) } }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  const state = id === null ? MISSING : !id || result?.id !== id ? LOADING : result.state;
 
   const decide = async (approve: boolean) => {
-    const sb = getSupabase();
-    if (!sb || !id) return;
-    setState({ kind: "leaving" });
-    const { data, error } = approve
-      ? await sb.auth.oauth.approveAuthorization(id, { skipBrowserRedirect: true })
-      : await sb.auth.oauth.denyAuthorization(id, { skipBrowserRedirect: true });
-    if (error) setState({ kind: "error", message: errorMessage(error) });
-    else window.location.replace(data.redirect_url);
+    if (!id) return;
+    setResult({ id, state: { kind: "leaving" } });
+    try {
+      window.location.replace(await decideAuthorization(id, approve));
+    } catch (e) {
+      setResult({ id, state: { kind: "error", message: errorMessage(e) } });
+    }
   };
 
   return (

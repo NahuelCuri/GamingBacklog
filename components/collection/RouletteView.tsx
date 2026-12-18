@@ -93,7 +93,7 @@ export function RouletteView() {
   const startAction = () => {
     if (!winner) return;
     const g = { ...winner, [r.startAction.field]: r.startAction.value };
-    actions?.save(g);
+    void actions?.save(g);
     setWinner(g);
   };
 
@@ -244,7 +244,6 @@ export function RouletteView() {
             >
               {poolItems.length}
             </span>
-            {/* one text node, as in legacy, so i18n leaves the sentence whole */}
             {` ${cfg.nounPlural} in the pool`}
           </div>
         </div>

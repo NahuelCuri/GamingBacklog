@@ -2,7 +2,6 @@
 
 // Collection route: loads the data, owns the URL-synced view and filters, and
 // hosts the header, the active tab, the add/edit form and the library switcher.
-import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CloseIcon } from "@/components/icons";
@@ -34,9 +33,17 @@ import { ShareCardDialog } from "./share/ShareCardDialog";
 import { ShareImageDialog } from "./share/ShareImageDialog";
 import { StatsView } from "./stats/StatsView";
 
-// Only wines has a map, and it pulls in d3. Keeping it out of the page bundle
-// means every other library stops downloading it.
-const GeoMapView = dynamic(() => import("./GeoMapView").then((m) => m.GeoMapView), { ssr: false });
+// Fields older rows don't store yet, filled in as they're read. Cached per row (and per
+// derive function), so an unchanged row stays the same object and the table can tell
+// what was edited. Weak keys: rows that leave the store are dropped with it.
+const derivedRows = new WeakMap<(g: Item) => Item, WeakMap<Item, Item>>();
+function derivedRow(derive: (g: Item) => Item, g: Item): Item {
+  let rows = derivedRows.get(derive);
+  if (!rows) derivedRows.set(derive, (rows = new WeakMap()));
+  let x = rows.get(g);
+  if (!x) rows.set(g, (x = derive(g)));
+  return x;
+}
 
 export function CollectionPage({ collection }: { collection: CollectionKey }) {
   useCollectionTheme(collection);
@@ -82,17 +89,9 @@ export function CollectionBody({
   const [shareItem, setShareItem] = useState<Item | null>(null);
   const [statsImage, setStatsImage] = useState(false);
   const { user } = useAuth();
-  // Fields older rows don't store yet, filled in as they're read (cached per row, so an
-  // unchanged row stays the same object and the table can tell what was edited).
-  const derived = useRef(new WeakMap<Item, Item>());
   const items = useMemo(() => {
     const d = cfg.derive;
-    if (!d) return data.items;
-    return data.items.map((g) => {
-      let x = derived.current.get(g);
-      if (!x) derived.current.set(g, (x = d(g)));
-      return x;
-    });
+    return d ? data.items.map((g) => derivedRow(d, g)) : data.items;
   }, [cfg, data.items]);
 
   // Deleting is one click; Undo puts the row back for a few seconds.
@@ -234,7 +233,6 @@ export function CollectionBody({
           {all && url.view === "stats" && <StatsView />}
           {all && url.view === "months" && <MonthsView />}
           {all && url.view === "roulette" && <RouletteView />}
-          {all && url.view === "map" && <GeoMapView />}
         </main>
         {form && (docked ? createPortal(form, dockSlot!) : form)}
         {statsImage && <ShareImageDialog onClose={() => setStatsImage(false)} />}

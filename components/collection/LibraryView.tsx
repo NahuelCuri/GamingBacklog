@@ -26,7 +26,7 @@ export function LibraryView() {
   }
   // Expenses read one month from the server at a time; this asks for the one picked.
   useEffect(() => {
-    if (cfg.ledgerMonth) actions?.loadMonth(month);
+    if (cfg.ledgerMonth) void actions?.loadMonth(month);
   }, [cfg.ledgerMonth, actions, month, data.status, data.months]);
   // What the strip, the category chips and the table work on: the month shown, for ledgers.
   const scoped = useMemo(() => (cfg.ledgerMonth ? items.filter((g) => monthKey(g.date) === month) : items), [cfg.ledgerMonth, items, month]);
@@ -35,12 +35,11 @@ export function LibraryView() {
   // The order is in the URL with the filters, so a sorted view can be linked and survives a reload.
   const sort = useMemo(() => ({ sortKey: url.sortKey, sortDir: url.sortDir }), [url.sortKey, url.sortDir]);
   const setSort = (s: Pick<LibraryFilters, "sortKey" | "sortDir">) => setUrl(s);
-  const filters: LibraryFilters = { q: url.q, status: url.status, catFilter: url.catFilter, tagFilters: url.tagFilters, ...sort };
-  const view = useMemo(
-    () => visibleRows(cfg, items, filters, { month, rowLimit }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cfg, items, url.q, url.status, url.catFilter, url.tagFilters, sort, month, rowLimit],
+  const filters = useMemo<LibraryFilters>(
+    () => ({ q: url.q, status: url.status, catFilter: url.catFilter, tagFilters: url.tagFilters, ...sort }),
+    [url.q, url.status, url.catFilter, url.tagFilters, sort],
   );
+  const view = useMemo(() => visibleRows(cfg, items, filters, { month, rowLimit }), [cfg, items, filters, month, rowLimit]);
   const months = useMemo(() => (cfg.ledgerMonth ? ledgerMonths(items, currentMonthKey(), month) : []), [cfg, items, month]);
   const pickMonth = (k: string) => {
     setMonth(k);
@@ -147,7 +146,7 @@ export function LibraryView() {
             aria-label="Search your library"
             autoComplete="off"
             spellCheck={false}
-            // Legacy used the games wording everywhere ("platform, review" on wines and expenses).
+            // Legacy used the games wording everywhere ("platform, review" on expenses too).
             placeholder={`Search ${cfg.nounPlural}…`}
             className="flex-1 border-none bg-transparent p-0 text-[13.5px] text-text outline-none"
           />

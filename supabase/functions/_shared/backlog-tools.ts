@@ -11,7 +11,6 @@ export interface CollectionSchema {
   key: string;
   noun: string;
   nounPlural: string;
-  shared: boolean;
   titleField: string;
   statusField: string;
   statuses: string[];
@@ -88,7 +87,8 @@ export function supabaseRows(sb: Sb, uid: string): Rows {
   const check = ({ error }: { error: unknown }) => {
     if (error) throw error;
   };
-  const shared = (c: string) => TRIP_TABLES.includes(c) || schemaOf(c).shared;
+  // Trip tables are shared by a trip's people (RLS); every other table is per user.
+  const shared = (c: string) => TRIP_TABLES.includes(c);
   return {
     async list(c, range) {
       let q = sb.from(c).select(selectList(table(c)));
@@ -247,9 +247,6 @@ export const FIELD_HINTS: Record<string, string> = {
   "movies.year": "Release year (first season for series)",
   "movies.finished": "When I finished watching it",
   "movies.dateAdded": "When it went on my list",
-  "wines.vintage": "Vintage (harvest year)",
-  "wines.storage": "Where the bottle is kept at home",
-  "wines.grape": "Grape varieties, one per entry for a blend",
   "expenses.title": "What it was, e.g. Steam, McDonald's, Salary",
   "expenses.amount": "Amount in Argentine pesos (ARS), always positive",
   "expenses.type": "expense = money out, income = money in, transfer = moved to one of my accounts",
@@ -345,7 +342,6 @@ const STATS: Record<string, { done: string; doneYear: (g: Item) => string; score
   games: { done: "played", doneYear: (g) => String(g.yearCompleted ?? ""), score: "score", length: { field: "hltb", unit: "hours to beat" }, tags: "tags" },
   books: { done: "finished", doneYear: (g) => String(g.finished ?? "").slice(0, 4), score: "score", length: { field: "pages", unit: "pages" }, tags: "genres" },
   movies: { done: "completed", doneYear: (g) => String(g.finished ?? "").slice(0, 4), score: "rating", length: { field: "runtime", unit: "minutes" }, tags: "genres" },
-  wines: { done: "opened", doneYear: () => "", tags: "grape" },
 };
 
 // Trip cards as lib/trips/model.ts defines them (tests/mcp.test.ts keeps these in sync).
@@ -544,7 +540,7 @@ const EXTRA_TOOLS: Record<string, Tool> = {
     },
   },
   backlog_stats: {
-    description: "Overview of the games, books, movies and wines libraries (or one): how many per status, finished this year, average score and top tags.",
+    description: "Overview of the games, books and movies libraries (or one): how many per status, finished this year, average score and top tags.",
     inputSchema: {
       type: "object",
       properties: { collection: { type: "string", enum: Object.keys(STATS) }, year: { type: "string", pattern: "^\\d{4}$", description: "default this year" } },
@@ -565,7 +561,7 @@ const EXTRA_TOOLS: Record<string, Tool> = {
         out[key] = {
           total: items.length,
           byStatus,
-          ...(key !== "wines" && { finishedThisYear: items.filter((g) => g[s.statusField] === st.done && st.doneYear(g) === year).length }),
+          finishedThisYear: items.filter((g) => g[s.statusField] === st.done && st.doneYear(g) === year).length,
           ...(scores.length && { averageScore: money(scores.reduce((x, y) => x + y, 0) / scores.length), scored: scores.length }),
           topTags: [...tagCount.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([tag, count]) => ({ tag, count })),
         };
@@ -848,7 +844,7 @@ export async function handleRpc(msg: Rpc, ctx: Ctx): Promise<RpcReply | null> {
           capabilities: { tools: {} },
           serverInfo: SERVER_INFO,
           instructions:
-            "The user's personal Backlog: games, books, movies, wines, expenses and trips. " +
+            "The user's personal Backlog: games, books, movies, expenses and trips. " +
             "Amounts are in the user's currency (ARS). Dates are YYYY-MM-DD in the user's time zone. " +
             "Check list_items before adding when a duplicate is plausible. " +
             "reconcile_statement and recurring_expenses only suggest: show the user what would be added and add with add_expenses once they agree.",

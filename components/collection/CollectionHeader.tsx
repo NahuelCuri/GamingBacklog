@@ -14,9 +14,9 @@ import type { CollectionConfig, CollectionKey, Item } from "@/lib/collection/typ
 import { hasView, type CollectionView } from "@/lib/collection/url-state";
 import { duplicateTitles } from "@/lib/collection/draft";
 import { canTransfer } from "@/lib/data/collection-state";
-import { isShared, supabaseStore } from "@/lib/data/store";
+import { storeFor } from "@/lib/data/useStore";
 import { buildExports, diffImport, downloadAll, parseImport } from "@/lib/data/transfer";
-import { errorMessage, getSupabase } from "@/lib/supabase";
+import { errorMessage } from "@/lib/supabase";
 import { dockShift, useCollectionCtx } from "./CollectionContext";
 
 export function CollectionHeader() {
@@ -43,7 +43,6 @@ export function CollectionHeader() {
     { view: "library", label: cfg.libraryLabel || "Library" },
     { view: "stats", label: "Stats" },
     { view: "months", label: cfg.months?.label || "Months" },
-    { view: "map", label: "Map" },
     { view: "roulette", label: "Roulette" },
   ];
 
@@ -186,9 +185,9 @@ export function CollectionHeader() {
           load={async (key) => {
             // The open library exports what is on screen; the others are read fresh.
             if (key === collection) return data.items;
-            const sb = getSupabase();
-            if (!sb || !user) throw new Error("Sign in to export other libraries.");
-            return supabaseStore(sb, key, user.id).load();
+            const store = storeFor(key, user?.id);
+            if (!store) throw new Error("Sign in to export other libraries.");
+            return store.load();
           }}
         />
       )}
@@ -197,7 +196,6 @@ export function CollectionHeader() {
           current={data.items}
           incoming={pendingImport}
           cfg={cfg}
-          shared={isShared(collection)}
           onConfirm={confirmImport}
           onClose={() => setPendingImport(null)}
         />
@@ -215,14 +213,12 @@ function ImportDialog({
   current,
   incoming,
   cfg,
-  shared,
   onConfirm,
   onClose,
 }: {
   current: Item[];
   incoming: Item[];
   cfg: CollectionConfig;
-  shared: boolean;
   onConfirm: (mode: ImportMode) => void;
   onClose: () => void;
 }) {
@@ -320,9 +316,6 @@ function ImportDialog({
         </p>
       )}
       <p className="mt-3 mb-0 text-xs leading-[1.6] text-pretty text-muted2">A backup of the current data downloads first.</p>
-      {shared && mode === "replace" && (
-        <p className="mt-2 mb-0 text-xs leading-[1.6] text-pretty text-neg">This library is shared: everyone&apos;s copy is replaced.</p>
-      )}
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" onClick={onClose} className={secondaryButton + " px-4 py-2 text-[13px]"}>
           Cancel

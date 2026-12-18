@@ -9,7 +9,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Backlog",
-  description: "Games, books, movies, wines, expenses and trips.",
+  description: "Games, books, movies, expenses and trips.",
 };
 
 // viewport-fit=cover makes env(safe-area-inset-*) non-zero on notched phones,
@@ -22,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>

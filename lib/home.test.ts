@@ -1,19 +1,23 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
 import type { Item } from "@/lib/collection/types";
-import { collectionSummary, readHome, rememberLast, rememberSummary, tripsSummary } from "./home";
+import { collectionSummary, homeSeenThisTab, readHome, rememberLast, rememberSummary, tripsSummary } from "./home";
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  sessionStorage.clear();
+});
 
 describe("home memory", () => {
   it("keeps the last library and summaries per account", () => {
     rememberLast("a", "books");
     rememberSummary("a", "books", { metrics: [{ value: "12", label: "books" }] });
-    rememberLast("b", "wines");
+    rememberLast("b", "movies");
     expect(readHome("a").last).toBe("books");
     expect(readHome("a").libs.books?.metrics[0].value).toBe("12");
-    expect(readHome("b")).toEqual({ last: "wines", libs: {} });
+    expect(readHome("b")).toEqual({ last: "movies", libs: {} });
   });
 
   it("ignores missing accounts and bad data", () => {
@@ -21,6 +25,13 @@ describe("home memory", () => {
     expect(localStorage.length).toBe(0);
     localStorage.setItem("bl_home:a", "{not json");
     expect(readHome("a")).toEqual({ libs: {} });
+  });
+
+  it("knows whether home was already shown in this tab", () => {
+    expect(homeSeenThisTab()).toBe(false);
+    expect(homeSeenThisTab()).toBe(true);
+    vi.stubGlobal("sessionStorage", undefined);
+    expect(homeSeenThisTab()).toBe(false);
   });
 });
 

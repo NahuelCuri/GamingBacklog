@@ -1,4 +1,5 @@
 // Place lookups for the card editor's Location field (Nominatim).
+import { readString, writeString } from "@/lib/storage";
 import { countryUrl, placesFrom, placeSearchUrl, type BBox, type LatLng, type Place, type TripCard } from "./model";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<{ json(): Promise<unknown> }>;
@@ -11,20 +12,11 @@ const MAX_LOOKUPS = 5;
 /** The country a point is in (ISO code, "" if none), remembered per ~10 km cell on this device. */
 export async function countryAt(p: LatLng, fetchFn: Fetch = fetch): Promise<string> {
   const key = CACHE + p.lat.toFixed(1) + "," + p.lng.toFixed(1);
-  try {
-    const hit = localStorage.getItem(key);
-    if (hit) return hit;
-  } catch {
-    /* storage blocked */
-  }
+  const hit = readString(key);
+  if (hit) return hit;
   const j = (await (await fetchFn(countryUrl(p), HEADERS)).json()) as { address?: { country_code?: string } } | null;
   const code = String(j?.address?.country_code || "").toLowerCase();
-  if (code)
-    try {
-      localStorage.setItem(key, code);
-    } catch {
-      /* storage blocked */
-    }
+  if (code) writeString(key, code);
   return code;
 }
 

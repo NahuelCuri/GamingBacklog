@@ -6,12 +6,13 @@
 // other up. The map (MapLibre) loads lazily, the first time this tab opens.
 //
 // One toolbar holds every control: days, pin types, districts and map layers.
-import { Component, lazy, useCallback, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { Component, lazy, useCallback, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { PinIcon, ResetIcon } from "@/components/icons";
 import { loadDistricts, stopsIn, zoneAt, type District, type Districts } from "@/lib/trips/districts";
 import { boxOf, framePoints, frameKey, mapScene } from "@/lib/trips/map-scene";
 import { blankCard, cleanCard, mapStops, normTitle, TYPES, typeMeta, type MapDay, type TripCard } from "@/lib/trips/model";
 import { play } from "@/lib/motion";
+import { keys, removeKey } from "@/lib/storage";
 import { CardViewBody } from "./dialogs";
 import { MapLoading } from "./MapLoading";
 import { useTripCtx } from "./TripPlanner";
@@ -21,13 +22,7 @@ const TripMapCanvas = lazy(() => import("./TripMapCanvas"));
 
 /** Streets used to come from Overpass and were cached per bounding box; free that space once. */
 function forgetOldStreetCache() {
-  try {
-    Object.keys(localStorage)
-      .filter((k) => k.startsWith("trip-map-osm:"))
-      .forEach((k) => localStorage.removeItem(k));
-  } catch {
-    /* storage blocked */
-  }
+  keys("trip-map-osm:").forEach(removeKey);
 }
 
 /** If the map chunk can't load (offline), say so; the side list keeps working. */
@@ -252,7 +247,7 @@ export function TripMap() {
   const [showZones, setShowZones] = useState(false);
   const [transit, setTransit] = useState(false);
   const [stations, setStations] = useState(false);
-  const [zones, setZones] = useState<{ key: string; d: Districts | null; status: "loading" | "ready" | "error" }>({ key: "", d: null, status: "ready" });
+  const [zones, setZones] = useState<{ key: string; d: Districts | null; status: "ready" | "error" }>({ key: "", d: null, status: "ready" });
   const [retries, setRetries] = useState(0);
   // Which toolbar menu is open, and their buttons (the popovers hang from them).
   const [menu, setMenu] = useState<"layers" | "districts" | null>(null);
@@ -285,23 +280,24 @@ export function TripMap() {
   // opening the menu after a failure retries.
   const needZones = showZones || menu === "districts" || pickZones.length > 0;
   const zKey = baseFrame.map((p) => p.map((v) => v.toFixed(3)).join(",")).join(";");
-  useEffect(() => {
-    if (!needZones || !baseFrame.length || (zones.key === zKey && zones.status === "ready")) return;
+  // The result carries the request it answers (stops + retry count); any other reads as loading.
+  const zReq = `${zKey}#${retries}`;
+  const fetchZones = useEffectEvent(() => {
+    if (!needZones || !baseFrame.length || (zones.key === zReq && zones.status === "ready")) return;
     const ac = new AbortController();
-    setZones({ key: zKey, d: null, status: "loading" });
     loadDistricts(baseFrame, ac.signal)
-      .then((d) => setZones({ key: zKey, d, status: "ready" }))
-      .catch(() => !ac.signal.aborted && setZones({ key: zKey, d: null, status: "error" }));
+      .then((d) => setZones({ key: zReq, d, status: "ready" }))
+      .catch(() => !ac.signal.aborted && setZones({ key: zReq, d: null, status: "error" }));
     return () => ac.abort();
-    // baseFrame is read through zKey; zones only gates the fetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needZones, zKey, retries]);
-  const loadState = !needZones ? null : zones.key !== zKey || zones.status === "loading" ? "loading" : zones.status === "error" ? "error" : zones.d ? "on" : "none";
+  });
+  // baseFrame changes identity more often than zKey; zones only gates the fetch.
+  useEffect(() => fetchZones(), [needZones, zReq]);
+  const loadState = !needZones ? null : zones.key !== zReq ? "loading" : zones.status === "error" ? "error" : zones.d ? "on" : "none";
   const zoneState = showZones ? loadState : null;
   // The last districts found stay for the filter while the next ones load.
-  const lastZones = useRef<Districts | null>(null);
-  if (zones.d) lastZones.current = zones.d;
-  const zd = lastZones.current;
+  const [lastZones, setLastZones] = useState<Districts | null>(null);
+  if (zones.d && zones.d !== lastZones) setLastZones(zones.d);
+  const zd = zones.d ?? lastZones;
   const zoneOpts = useMemo(() => {
     if (!zd) return [];
     const n = stopsIn(zd.zones, baseScene.pins.map((p) => p.at));
@@ -347,18 +343,21 @@ export function TripMap() {
   const sideCard = sidePin && cards.find((c) => c.id === sidePin.id);
   const sideOpen = sideCard ? sidePin.id : null;
   // The bubble stays drawn while it slips back into its row, showing what it last showed.
-  const lastSide = useRef<{ card: TripCard; n: number } | null>(null);
-  if (sideCard) lastSide.current = { card: sideCard, n: sidePin!.n };
-  const [, sideGone] = useState(0);
+  const [lastSide, setLastSide] = useState<{ card: TripCard; n: number } | null>(null);
+  if (sideCard && (lastSide?.card !== sideCard || lastSide.n !== sidePin!.n)) setLastSide({ card: sideCard, n: sidePin!.n });
+  const sideShown = sideCard ? { card: sideCard, n: sidePin!.n } : lastSide;
+  const sideDrawn = useEffectEvent(() => sideShown != null);
   // Where it grows from and shrinks back to: the tail's tip, and the row's height against its own.
   const sideFrom = useRef({ origin: "100% 50%", squash: 0.2 });
-  useEffect(() => {
-    setOpened(null);
-    setSide(null);
-  }, [day]);
   const closeAll = () => {
     setOpened(null);
     setSide(null);
+  };
+  // Another day closes the open stop (its pin may not be on that day's map).
+  const pickDay = (d: MapDay) => {
+    if (d === day) return;
+    setDay(d);
+    closeAll();
   };
   const openSide = (id: string) => {
     // Its row clicked again: a light bounce towards the map.
@@ -412,30 +411,28 @@ export function TripMap() {
     sideFrom.current = { origin: `100% ${tail + 11}px`, squash: Math.min(1, rr.height / Math.max(h, 1)) };
     if (y < 0 || y > ar.height) setSide(null);
   };
+  // The layout effect below re-places the bubble on resize with the latest refs and row.
+  const placeSideNow = useEffectEvent(placeSide);
   // In and out through the row: it opens from the tail, row-high and thin, out
   // to its full size, and folds back the same way when it closes.
   const tucked = () => `scale(.06, ${sideFrom.current.squash})`;
   useLayoutEffect(() => {
     const inner = sideEl.current?.firstElementChild;
     if (!sideOpen) {
-      if (!lastSide.current) return;
-      const done = () => {
-        lastSide.current = null;
-        sideGone((n) => n + 1);
-      };
+      if (!sideDrawn()) return;
+      const done = () => setLastSide(null);
       const { origin } = sideFrom.current;
       const a = play(inner, [{ transformOrigin: origin, transform: "none", opacity: 1 }, { transformOrigin: origin, transform: tucked(), opacity: 0.6, offset: 0.85 }, { transformOrigin: origin, transform: tucked(), opacity: 0 }], { duration: 230, easing: "cubic-bezier(.5, 0, .75, 0)", fill: "forwards" });
       if (!a) return done();
       a.onfinish = done;
       return () => a.cancel();
     }
-    placeSide();
+    placeSideNow();
     const { origin } = sideFrom.current;
     play(inner, [{ transformOrigin: origin, transform: tucked(), opacity: 0 }, { transformOrigin: origin, opacity: 1, offset: 0.25 }, { transformOrigin: origin, transform: "none", opacity: 1 }], { duration: 360 });
-    addEventListener("resize", placeSide);
-    return () => removeEventListener("resize", placeSide);
-    // placeSide reads the latest refs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const onResize = () => placeSideNow();
+    addEventListener("resize", onResize);
+    return () => removeEventListener("resize", onResize);
   }, [sideOpen]);
 
   // Re-frame on a new day, a reset, or stops added or moved.
@@ -466,7 +463,7 @@ export function TripMap() {
       <div className="g-noscroll flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-wf bg-surface px-4 py-2.5 tp:px-6">
         <div role="group" aria-label="Show stops for" className="flex gap-1.5">
           {chips.map((c) => (
-            <Chip key={String(c.v)} on={day === c.v} onClick={() => setDay(c.v)}>
+            <Chip key={String(c.v)} on={day === c.v} onClick={() => pickDay(c.v)}>
               {c.label}
             </Chip>
           ))}
@@ -513,10 +510,10 @@ export function TripMap() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div ref={area} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          {lastSide.current && (
+          {sideShown && (
             <div ref={sideEl} data-bubble="" className="absolute top-3 right-3 z-[7]" style={{ pointerEvents: sideOpen ? "auto" : "none" }}>
               <div>
-                <CardBubble card={lastSide.current.card} n={lastSide.current.n} compact={false} onEdit={() => openEdit(lastSide.current!.card.id)} onShow={() => openStop(lastSide.current!.card.id)} tail="right" tailRef={sideTail} />
+                <CardBubble card={sideShown.card} n={sideShown.n} compact={false} onEdit={() => openEdit(sideShown.card.id)} onShow={() => openStop(sideShown.card.id)} tail="right" tailRef={sideTail} />
               </div>
             </div>
           )}

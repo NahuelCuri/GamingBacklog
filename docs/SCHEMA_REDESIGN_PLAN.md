@@ -557,11 +557,97 @@ Progress (2026-12-10), all local:
 - **Not checked**: wines live sync between two signed-in accounts, export → re-import, and `next build` (fails locally before and after these changes, in webpack's hashing on Node 24; CI builds on Node 22).
 - **Rollout order**: `db push` first is safe on its own (the current app and MCP keep writing `data`, which still fills the columns), then the app (merge to `main`) and `supabase functions deploy mcp --no-verify-jwt`.
 
-### Step 4: contract
-After a week with no problems:
-- Drop the sync triggers.
-- Move leftover keys into `extra`, then drop `data`.
-- Drop `trip_members`, `wine_members` and the old generated `trip_id`.
+**Step 3 is live on production** (checked 2026-12-12): all 8 migrations applied remotely, the code on `main` (CI build and deploy green), the `mcp` function at version 7 answering on the typed columns.
+
+**Checks before step 4** (2026-12-12), instead of waiting a week (two users don't exercise much in a week):
+- `next build`: green in CI on every merge to `main` since step 3.
+- Production, read-only: in every table `data` is never empty and agrees with the columns. The only mismatch is the orphan card `c1785092233417`, and `migration_rejects` holds only that card. Rows written since the switch: games 1, books 1, movies 13, expenses 1.
+- Wines live sync, local, two accounts: a cellar member gets insert, update and delete; a non-member gets only deletes, which carry just the id (Supabase doesn't filter deletes by RLS). Shared trip cards behave the same.
+- Export → re-import, local, through `supabaseStore` + `toExportJson` / `parseImport` / `putAll`: games 173, books 35, wines 8, movies 18, expenses 149, all unchanged.
+
+### Step 4: contract [opus] ✅ (2026-12-13)
+
+Production: backup `2026-12-13_2205`, then `db push --linked` (CLI 3.5's plain `db push` targets the local stack). Checked read-only after: migration listed on remote; counts unchanged except trip_cards 97 → 96 (the orphan); no `data` column; old tables gone; the 10 `NOT NULL`s present; only `*_set_updated_at`, `trips_keep_owner` and `wines_default_cellar` triggers remain; MCP `list_items` reads fine. Not done: adding an item through the app and the MCP on production.
+
+Local: `20261213213945_contract.sql` applied with `migration up`, written by the `implementer` at the user's request (trigger names and signatures checked against `pg_trigger`/`pg_proc`). `tsc`, `npm test` (334), `test:db` (58) and lint pass; the round trip shows every item unchanged. `trips_delete_cards` was redundant: `trip_cards_trip_fk` is `on delete cascade`. Not done: the `dev:local` UI smoke test. Production: backup, then `db push`, then the checks below.
+
+**Goal:** remove the JSON side of the schema (`data`, its triggers and helpers, the old membership and reject tables) and add the `NOT NULL`s the data already meets. One migration, applied locally first, then on production.
+
+**[opus] because:** it drops columns and tables on production, and the only way back is a backup restore. The main session does it; the user runs `db push`.
+
+**Survey (2026-12-12, production read-only unless noted)**
+- **Keys in `data` that no column or `extra` holds**: all are ones that earlier steps decided to drop, so nothing is lost.
+
+  | Table | Key | Rows | Why it can go |
+  |---|---|---|---|
+  | books | `tags` | 27 | Hidden legacy data, dropped in step 1 |
+  | books | `notes` | 27, 1 non-empty | Merged into `review`; checked, that one is in `review` |
+  | books | `rereads` | 27, all empty | Dropped in step 2 |
+  | games | `gamepass` / `pirated` | 14 each, all `false` | Legacy flags, now `source` |
+  | trip_cards | `addedBy` | 97 | Display label ("Me"), dropped in step 3 |
+
+- **Constraints**: none left `NOT VALID`, neither locally nor on production. Nothing to validate.
+- **Nulls**: none in `title`/`name`, `status`, `movies.type`, the expenses columns or `wines.cellar_id`. The one exception is the orphan card's `trip_id`.
+- **Code**: no app, MCP or test code reads or writes `data`, `wine_members`, `migration_rejects` or the triggers. `selectList` already leaves `data` out. `lib/db/types.ts` is stale: it still has `data` and `wine_members`.
+- **Triggers** (local, same as production):
+  - `*_sync_from_data` and `*_to_data` on the 7 tables;
+  - `trips_delete_cards`.
+- **Functions in `private` used only by the expand migrations' backfills and sync triggers**:
+  - `reject`, `blank_null`, `try_numeric`, `try_bool`, `try_date`, `try_time`, `text_array`, `num_in`, `platform_id`, `language_code`, `currency_code`;
+  - the 14 trigger functions.
+
+  `private.wines_default_cellar` stays.
+
+**Decisions**
+- **Delete the orphan card** `c1785092233417`. Its `trip_id` is null, so `can_read_trip` hides it from everyone: nobody can see or edit it. The 2026-12-08 backup keeps a copy. *(User OK'd, 2026-12-13.)*
+- **Drop `migration_rejects`.** Its only row is that card.
+- **`NOT NULL` only where both the app and the MCP always send a value:**
+  - `title` on games, books, movies, expenses, wines and trip_cards;
+  - `trips.name`;
+  - `expenses.amount`;
+  - `wines.cellar_id` (the trigger fills it; a null would fail RLS anyway);
+  - `trip_cards.trip_id`.
+- **Not `NOT NULL` yet:**
+  - `status`, `movies.type`, `expenses.type` / `date`. The MCP's `add_*` tools require only `title` (plus `amount` for expenses), so a null there must keep working until each gets a column default or the MCP requires it.
+  - The plan's target schema still wants these; that's a later change.
+- **No down migration.** The rollback is restoring the backup taken just before.
+
+**Files**
+- `supabase/migrations/<timestamp>_contract.sql`: new, created with `npx supabase migration new contract`.
+- `lib/db/types.ts`: regenerated with `npm run db:types`.
+- `tests/db/misc.db.test.ts`: remove the `migration_rejects` case.
+
+**Migration, in this order (one transaction)**
+1. `delete from public.trip_cards where id = 'c1785092233417';`
+2. Drop triggers:
+   - `<t>_sync_from_data` and `<t>_to_data` on games, books, movies, expenses, wines, trips and trip_cards;
+   - `trips_delete_cards` on trips.
+3. Drop functions:
+   - the 14 `private.<t>_sync_from_data()` / `private.<t>_to_data()`;
+   - `public.trips_delete_cards()`;
+   - the 11 `private` helpers listed above, with their exact argument types from the expand migrations.
+4. `alter table … drop column data` on the 7 tables.
+5. `drop table public.wine_members;` and `drop table public.migration_rejects;`
+6. `alter table … alter column … set not null` for the columns listed under Decisions.
+
+**Don't**
+- Drop `trip_shares`, `trips_keep_owner`, `set_updated_at`, `wines_default_cellar` or `extra`.
+- Drop the `private` schema.
+- Add column defaults or other `NOT NULL`s in this migration.
+- Use `cascade` on the drops. A drop that fails because something still depends on it is information.
+
+**Verify**
+1. **Local** (backup copy, no reset):
+   - `npx supabase migration up` applies it.
+   - `npm run db:types`, then `tsc --noEmit`, `npm test`, `npm run test:db` and lint all pass.
+   - The export → re-import round trip (the 2026-12-12 check above) still shows every item unchanged.
+   - Smoke test on `dev:local`: add, edit and delete a game, an expense, a wine and a trip card.
+   - The MCP storage tests pass.
+2. **Production**:
+   - The user runs `scripts/backup-db.ps1`.
+   - The user runs `npx supabase db push`.
+   - Read-only checks: row counts equal the pre-push counts (minus the orphan card); no `data` column remains; the app and MCP read and add one item each.
+   - Old browser tabs from before step 3 would fail on save: reload.
 
 ### Step 5: RLS tests ✅ (2026-12-11)
 
@@ -705,7 +791,7 @@ Also:
 ## Order relative to the other plans
 
 1. This plan, steps 0–4.
-2. Sharing: profiles, friendships, rules and `*_shared` views (above). It replaces phase 0 of the social plan.
+2. Sharing: profiles, friendships, rules and `*_shared` views (above). It replaces phase 0 of the social plan. Steps in `SHARING_PLAN.md`.
 3. IGDB catalog (`igdb_id` / `cover_id` columns already exist).
 4. Images: trip photos in object storage (Supabase Storage or S3 with presigned URLs) and a `trip_photos(id, trip_id, path, width, height, taken_at)` table.
 

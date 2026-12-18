@@ -5,6 +5,7 @@
 // "?" button in the header that replays the tour.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDialog } from "@/lib/hooks/useDialog";
+import { readString, storageAvailable, writeString } from "@/lib/storage";
 import { useTripCtx, type BoardTab } from "./TripPlanner";
 import { Button, cx } from "./ui";
 
@@ -12,19 +13,12 @@ import { Button, cx } from "./ui";
 export const TOUR_KEY = "bl_trips_tour";
 
 export function tourSeen(): boolean {
-  try {
-    return localStorage.getItem(TOUR_KEY) === "1";
-  } catch {
-    return true; // storage blocked: don't start it on every visit
-  }
+  // Storage blocked: the tour could never be marked seen, so don't start it on every visit.
+  return !storageAvailable() || readString(TOUR_KEY) === "1";
 }
 
 function markTourSeen() {
-  try {
-    localStorage.setItem(TOUR_KEY, "1");
-  } catch {
-    /* private mode: it shows again next visit */
-  }
+  writeString(TOUR_KEY, "1"); // private mode: it shows again next visit
 }
 
 interface TourStep {
@@ -33,7 +27,7 @@ interface TourStep {
   /** The tab the step needs open. */
   tab?: BoardTab;
   title: string;
-  /** One text node each, so the EN/ES translator swaps it whole. */
+  /** Plain text, shown as the note's body. */
   body: string;
 }
 

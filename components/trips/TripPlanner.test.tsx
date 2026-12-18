@@ -42,6 +42,14 @@ async function setup(data = seedTrips()) {
   return store;
 }
 
+/** Renders straight at the URL already set (a trip and tab), without the trip list first. */
+async function setupAt(data = seedTrips()) {
+  const store = memoryTripStore(data);
+  render(<TripPlanner store={store} />);
+  await screen.findByRole("tabpanel");
+  return store;
+}
+
 const openJapan = () => fireEvent.click(screen.getByRole("button", { name: "Open Japan · Cherry Season" }));
 const dialog = () => screen.getByRole("dialog");
 /** Removes a day from its "⋯" menu. */
@@ -291,6 +299,28 @@ describe("TripPlanner", () => {
     await screen.findByText("This trip isn’t here");
     fireEvent.click(screen.getByRole("button", { name: "See all trips" }));
     await screen.findByText("Where to next?");
+  });
+
+  it("a stop's row opens its card beside the list; Escape closes it", async () => {
+    history.replaceState(null, "", "/trips/?trip=t1&tab=map");
+    const store = await setupAt();
+    const stop = store.data.cards.find((c) => c.trip === "t1" && c.loc)!;
+    fireEvent.click(await screen.findByRole("button", { name: "Open " + stop.title }));
+    const bubble = await screen.findByRole("dialog", { name: stop.title });
+    expect(bubble.closest("[data-bubble]")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: stop.title })).toBeNull());
+  });
+
+  it("picking another day closes the open stop's card", async () => {
+    history.replaceState(null, "", "/trips/?trip=t1&tab=map");
+    const store = await setupAt();
+    const stop = store.data.cards.find((c) => c.trip === "t1" && c.loc)!;
+    fireEvent.click(await screen.findByRole("button", { name: "Open " + stop.title }));
+    await screen.findByRole("dialog", { name: stop.title });
+    const days = within(screen.getByRole("group", { name: "Show stops for" })).getAllByRole("button");
+    fireEvent.click(days[1]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: stop.title })).toBeNull());
   });
 
   it("tabs move with the arrow keys", async () => {

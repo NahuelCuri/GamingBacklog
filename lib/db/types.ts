@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "books": {
                   Row: {
-                    "author": string | null,"created_at": string,"data": NonNullable<Json>,"date_added": string | null,"extra": NonNullable<Json>,"finished": string | null,"genres": (string)[],"id": string,"isbn": string | null,"language": string | null,"pages": number | null,"pub_year": number | null,"review": string | null,"score": number | null,"series": string | null,"started": string | null,"status": string | null,"synopsis": string | null,"title": string | null,"updated_at": string,"user_id": string,"visibility": string,"volume": number | null
+                    "author": string | null,"created_at": string,"date_added": string | null,"extra": NonNullable<Json>,"finished": string | null,"genres": (string)[],"id": string,"isbn": string | null,"language": string | null,"pages": number | null,"pub_year": number | null,"review": string | null,"score": number | null,"series": string | null,"started": string | null,"status": string | null,"synopsis": string | null,"title": string,"updated_at": string,"user_id": string,"visibility": string,"volume": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "author"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"date_added"?: string | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id": string,"isbn"?: string | null,"language"?: string | null,"pages"?: number | null,"pub_year"?: number | null,"review"?: string | null,"score"?: number | null,"series"?: string | null,"started"?: string | null,"status"?: string | null,"synopsis"?: string | null,"title"?: string | null,"updated_at"?: string,"user_id": string,"visibility"?: string,"volume"?: number | null
+                    "author"?: string | null,"created_at"?: string,"date_added"?: string | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id": string,"isbn"?: string | null,"language"?: string | null,"pages"?: number | null,"pub_year"?: number | null,"review"?: string | null,"score"?: number | null,"series"?: string | null,"started"?: string | null,"status"?: string | null,"synopsis"?: string | null,"title": string,"updated_at"?: string,"user_id": string,"visibility": string,"volume"?: number | null
                   }
                   Update: {
-                    "author"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"date_added"?: string | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id"?: string,"isbn"?: string | null,"language"?: string | null,"pages"?: number | null,"pub_year"?: number | null,"review"?: string | null,"score"?: number | null,"series"?: string | null,"started"?: string | null,"status"?: string | null,"synopsis"?: string | null,"title"?: string | null,"updated_at"?: string,"user_id"?: string,"visibility"?: string,"volume"?: number | null
+                    "author"?: string | null,"created_at"?: string,"date_added"?: string | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id"?: string,"isbn"?: string | null,"language"?: string | null,"pages"?: number | null,"pub_year"?: number | null,"review"?: string | null,"score"?: number | null,"series"?: string | null,"started"?: string | null,"status"?: string | null,"synopsis"?: string | null,"title"?: string,"updated_at"?: string,"user_id"?: string,"visibility"?: string,"volume"?: number | null
                   }
                   Relationships: [
                     
@@ -73,28 +73,42 @@ isOneToOne: false
                   ]
                 },"expenses": {
                   Row: {
-                    "account": string | null,"amount": number | null,"category": string | null,"created_at": string,"data": NonNullable<Json>,"date": string | null,"extra": NonNullable<Json>,"id": string,"notes": string | null,"title": string | null,"type": string | null,"updated_at": string,"user_id": string
+                    "account": string | null,"amount": number,"category": string | null,"created_at": string,"date": string | null,"extra": NonNullable<Json>,"id": string,"notes": string | null,"title": string,"type": string | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account"?: string | null,"amount"?: number | null,"category"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"date"?: string | null,"extra"?: NonNullable<Json>,"id": string,"notes"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id": string
+                    "account"?: string | null,"amount": number,"category"?: string | null,"created_at"?: string,"date"?: string | null,"extra"?: NonNullable<Json>,"id": string,"notes"?: string | null,"title": string,"type"?: string | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "account"?: string | null,"amount"?: number | null,"category"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"date"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"notes"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id"?: string
+                    "account"?: string | null,"amount"?: number,"category"?: string | null,"created_at"?: string,"date"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"notes"?: string | null,"title"?: string,"type"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"friendships": {
+                  Row: {
+                    "created_at": string,"requested_by": string,"status": string,"user_a": string,"user_b": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"requested_by": string,"status"?: string,"user_a": string,"user_b": string
+                  }
+                  Update: {
+                    "created_at"?: string,"requested_by"?: string,"status"?: string,"user_a"?: string,"user_b"?: string
                   }
                   Relationships: [
                     
                   ]
                 },"games": {
                   Row: {
-                    "cover_id": string | null,"created_at": string,"data": NonNullable<Json>,"extra": NonNullable<Json>,"hltb": number | null,"hours": number | null,"id": string,"igdb_id": number | null,"owned": boolean,"platform_id": number | null,"price": number | null,"purchase_date": string | null,"release_date": string | null,"review": string | null,"score": number | null,"source": string | null,"status": string | null,"tags": (string)[],"title": string | null,"updated_at": string | null,"user_id": string,"visibility": string,"year_completed": number | null
+                    "cover_id": string | null,"created_at": string,"extra": NonNullable<Json>,"hltb": number | null,"hours": number | null,"id": string,"igdb_id": number | null,"owned": boolean,"platform_id": number | null,"price": number | null,"purchase_date": string | null,"release_date": string | null,"review": string | null,"score": number | null,"source": string | null,"status": string | null,"tags": (string)[],"title": string,"updated_at": string | null,"user_id": string,"visibility": string,"year_completed": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cover_id"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"extra"?: NonNullable<Json>,"hltb"?: number | null,"hours"?: number | null,"id": string,"igdb_id"?: number | null,"owned"?: boolean,"platform_id"?: number | null,"price"?: number | null,"purchase_date"?: string | null,"release_date"?: string | null,"review"?: string | null,"score"?: number | null,"source"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"updated_at"?: string | null,"user_id": string,"visibility"?: string,"year_completed"?: number | null
+                    "cover_id"?: string | null,"created_at"?: string,"extra"?: NonNullable<Json>,"hltb"?: number | null,"hours"?: number | null,"id": string,"igdb_id"?: number | null,"owned"?: boolean,"platform_id"?: number | null,"price"?: number | null,"purchase_date"?: string | null,"release_date"?: string | null,"review"?: string | null,"score"?: number | null,"source"?: string | null,"status"?: string | null,"tags"?: (string)[],"title": string,"updated_at"?: string | null,"user_id": string,"visibility": string,"year_completed"?: number | null
                   }
                   Update: {
-                    "cover_id"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"extra"?: NonNullable<Json>,"hltb"?: number | null,"hours"?: number | null,"id"?: string,"igdb_id"?: number | null,"owned"?: boolean,"platform_id"?: number | null,"price"?: number | null,"purchase_date"?: string | null,"release_date"?: string | null,"review"?: string | null,"score"?: number | null,"source"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"updated_at"?: string | null,"user_id"?: string,"visibility"?: string,"year_completed"?: number | null
+                    "cover_id"?: string | null,"created_at"?: string,"extra"?: NonNullable<Json>,"hltb"?: number | null,"hours"?: number | null,"id"?: string,"igdb_id"?: number | null,"owned"?: boolean,"platform_id"?: number | null,"price"?: number | null,"purchase_date"?: string | null,"release_date"?: string | null,"review"?: string | null,"score"?: number | null,"source"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string,"updated_at"?: string | null,"user_id"?: string,"visibility"?: string,"year_completed"?: number | null
                   }
                   Relationships: [
                     {
@@ -119,30 +133,50 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"migration_rejects": {
+                },"library_settings": {
                   Row: {
-                    "created_at": string,"field": string,"id": number,"reason": string,"row_id": string | null,"table_name": string,"user_id": string | null,"value": string | null
+                    "collection": string,"default_visibility": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"field": string,"id"?: never,"reason": string,"row_id"?: string | null,"table_name": string,"user_id"?: string | null,"value"?: string | null
+                    "collection": string,"default_visibility"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"field"?: string,"id"?: never,"reason"?: string,"row_id"?: string | null,"table_name"?: string,"user_id"?: string | null,"value"?: string | null
+                    "collection"?: string,"default_visibility"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
                   ]
-                },"movies": {
+                },"library_share_rules": {
                   Row: {
-                    "awards": string | null,"cast": (string)[],"created_at": string,"creator": string | null,"data": NonNullable<Json>,"date_added": string | null,"director": string | null,"ep_length": number | null,"episodes": number | null,"extra": NonNullable<Json>,"finished": string | null,"genres": (string)[],"id": string,"imdb": number | null,"notes": string | null,"rating": number | null,"rt": number | null,"runtime": number | null,"seasons": number | null,"status": string | null,"studio": string | null,"title": string | null,"type": string | null,"updated_at": string,"user_id": string,"visibility": string,"watched_on": string | null,"year": number | null
+                    "audience": string,"collection": string,"field": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "awards"?: string | null,"cast"?: (string)[],"created_at"?: string,"creator"?: string | null,"data": NonNullable<Json>,"date_added"?: string | null,"director"?: string | null,"ep_length"?: number | null,"episodes"?: number | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id": string,"imdb"?: number | null,"notes"?: string | null,"rating"?: number | null,"rt"?: number | null,"runtime"?: number | null,"seasons"?: number | null,"status"?: string | null,"studio"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id": string,"visibility"?: string,"watched_on"?: string | null,"year"?: number | null
+                    "audience": string,"collection": string,"field": string,"user_id": string
                   }
                   Update: {
-                    "awards"?: string | null,"cast"?: (string)[],"created_at"?: string,"creator"?: string | null,"data"?: NonNullable<Json>,"date_added"?: string | null,"director"?: string | null,"ep_length"?: number | null,"episodes"?: number | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id"?: string,"imdb"?: number | null,"notes"?: string | null,"rating"?: number | null,"rt"?: number | null,"runtime"?: number | null,"seasons"?: number | null,"status"?: string | null,"studio"?: string | null,"title"?: string | null,"type"?: string | null,"updated_at"?: string,"user_id"?: string,"visibility"?: string,"watched_on"?: string | null,"year"?: number | null
+                    "audience"?: string,"collection"?: string,"field"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "library_share_rules_collection_field_fkey"
+      columns: ["collection","field"]
+isOneToOne: false
+      referencedRelation: "shareable_fields"
+      referencedColumns: ["scope","field"]
+    }
+                  ]
+                },"movies": {
+                  Row: {
+                    "awards": string | null,"cast": (string)[],"created_at": string,"creator": string | null,"date_added": string | null,"director": string | null,"ep_length": number | null,"episodes": number | null,"extra": NonNullable<Json>,"finished": string | null,"genres": (string)[],"id": string,"imdb": number | null,"notes": string | null,"rating": number | null,"rt": number | null,"runtime": number | null,"seasons": number | null,"status": string | null,"studio": string | null,"title": string,"type": string | null,"updated_at": string,"user_id": string,"visibility": string,"watched_on": string | null,"year": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "awards"?: string | null,"cast"?: (string)[],"created_at"?: string,"creator"?: string | null,"date_added"?: string | null,"director"?: string | null,"ep_length"?: number | null,"episodes"?: number | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id": string,"imdb"?: number | null,"notes"?: string | null,"rating"?: number | null,"rt"?: number | null,"runtime"?: number | null,"seasons"?: number | null,"status"?: string | null,"studio"?: string | null,"title": string,"type"?: string | null,"updated_at"?: string,"user_id": string,"visibility": string,"watched_on"?: string | null,"year"?: number | null
+                  }
+                  Update: {
+                    "awards"?: string | null,"cast"?: (string)[],"created_at"?: string,"creator"?: string | null,"date_added"?: string | null,"director"?: string | null,"ep_length"?: number | null,"episodes"?: number | null,"extra"?: NonNullable<Json>,"finished"?: string | null,"genres"?: (string)[],"id"?: string,"imdb"?: number | null,"notes"?: string | null,"rating"?: number | null,"rt"?: number | null,"runtime"?: number | null,"seasons"?: number | null,"status"?: string | null,"studio"?: string | null,"title"?: string,"type"?: string | null,"updated_at"?: string,"user_id"?: string,"visibility"?: string,"watched_on"?: string | null,"year"?: number | null
                   }
                   Relationships: [
                     
@@ -161,16 +195,44 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"trip_cards": {
+                },"profiles": {
                   Row: {
-                    "added_by": string | null,"country": string | null,"created_at": string,"data": Json | null,"day": number | null,"duration": string | null,"extra": NonNullable<Json>,"id": string,"lat": number | null,"lng": number | null,"notes": string | null,"price": number | null,"priority": string | null,"region": string | null,"sort_order": number | null,"source": string | null,"start_time": string | null,"status": string | null,"tags": (string)[],"title": string | null,"trip_id": string | null,"type": string | null,"updated_at": string | null
+                    "created_at": string,"display_name": string | null,"handle": string,"is_public": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"country"?: string | null,"created_at"?: string,"data"?: Json | null,"day"?: number | null,"duration"?: string | null,"extra"?: NonNullable<Json>,"id": string,"lat"?: number | null,"lng"?: number | null,"notes"?: string | null,"price"?: number | null,"priority"?: string | null,"region"?: string | null,"sort_order"?: number | null,"source"?: string | null,"start_time"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"trip_id"?: string | null,"type"?: string | null,"updated_at"?: string | null
+                    "created_at"?: string,"display_name"?: string | null,"handle": string,"is_public"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "added_by"?: string | null,"country"?: string | null,"created_at"?: string,"data"?: Json | null,"day"?: number | null,"duration"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"lat"?: number | null,"lng"?: number | null,"notes"?: string | null,"price"?: number | null,"priority"?: string | null,"region"?: string | null,"sort_order"?: number | null,"source"?: string | null,"start_time"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string | null,"trip_id"?: string | null,"type"?: string | null,"updated_at"?: string | null
+                    "created_at"?: string,"display_name"?: string | null,"handle"?: string,"is_public"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"shareable_fields": {
+                  Row: {
+                    "default_friends": boolean,"default_public": boolean,"field": string,"locked": boolean,"scope": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "default_friends"?: boolean,"default_public"?: boolean,"field": string,"locked"?: boolean,"scope": string
+                  }
+                  Update: {
+                    "default_friends"?: boolean,"default_public"?: boolean,"field"?: string,"locked"?: boolean,"scope"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"trip_cards": {
+                  Row: {
+                    "added_by": string | null,"country": string | null,"created_at": string,"day": number | null,"duration": string | null,"extra": NonNullable<Json>,"id": string,"lat": number | null,"lng": number | null,"notes": string | null,"price": number | null,"priority": string | null,"region": string | null,"sort_order": number | null,"source": string | null,"start_time": string | null,"status": string | null,"tags": (string)[],"title": string,"trip_id": string,"type": string | null,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_by"?: string | null,"country"?: string | null,"created_at"?: string,"day"?: number | null,"duration"?: string | null,"extra"?: NonNullable<Json>,"id": string,"lat"?: number | null,"lng"?: number | null,"notes"?: string | null,"price"?: number | null,"priority"?: string | null,"region"?: string | null,"sort_order"?: number | null,"source"?: string | null,"start_time"?: string | null,"status"?: string | null,"tags"?: (string)[],"title": string,"trip_id": string,"type"?: string | null,"updated_at"?: string | null
+                  }
+                  Update: {
+                    "added_by"?: string | null,"country"?: string | null,"created_at"?: string,"day"?: number | null,"duration"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"lat"?: number | null,"lng"?: number | null,"notes"?: string | null,"price"?: number | null,"priority"?: string | null,"region"?: string | null,"sort_order"?: number | null,"source"?: string | null,"start_time"?: string | null,"status"?: string | null,"tags"?: (string)[],"title"?: string,"trip_id"?: string,"type"?: string | null,"updated_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -203,42 +265,28 @@ isOneToOne: false
                   ]
                 },"trips": {
                   Row: {
-                    "added_by": string | null,"budget": number | null,"companions": NonNullable<Json>,"cover": string | null,"created_at": string,"currency": string,"data": Json | null,"day_count": number | null,"end_date": string | null,"extra": NonNullable<Json>,"id": string,"name": string | null,"owner_id": string,"start_date": string | null,"subtitle": string | null,"updated_at": string | null,"visibility": string
+                    "added_by": string | null,"budget": number | null,"companions": NonNullable<Json>,"cover": string | null,"created_at": string,"currency": string,"day_count": number | null,"end_date": string | null,"extra": NonNullable<Json>,"id": string,"name": string,"owner_id": string,"start_date": string | null,"subtitle": string | null,"updated_at": string | null,"visibility": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"budget"?: number | null,"companions"?: NonNullable<Json>,"cover"?: string | null,"created_at"?: string,"currency"?: string,"data"?: Json | null,"day_count"?: number | null,"end_date"?: string | null,"extra"?: NonNullable<Json>,"id": string,"name"?: string | null,"owner_id"?: string,"start_date"?: string | null,"subtitle"?: string | null,"updated_at"?: string | null,"visibility"?: string
+                    "added_by"?: string | null,"budget"?: number | null,"companions"?: NonNullable<Json>,"cover"?: string | null,"created_at"?: string,"currency"?: string,"day_count"?: number | null,"end_date"?: string | null,"extra"?: NonNullable<Json>,"id": string,"name": string,"owner_id"?: string,"start_date"?: string | null,"subtitle"?: string | null,"updated_at"?: string | null,"visibility"?: string
                   }
                   Update: {
-                    "added_by"?: string | null,"budget"?: number | null,"companions"?: NonNullable<Json>,"cover"?: string | null,"created_at"?: string,"currency"?: string,"data"?: Json | null,"day_count"?: number | null,"end_date"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"name"?: string | null,"owner_id"?: string,"start_date"?: string | null,"subtitle"?: string | null,"updated_at"?: string | null,"visibility"?: string
-                  }
-                  Relationships: [
-                    
-                  ]
-                },"wine_members": {
-                  Row: {
-                    "user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "user_id": string
-                  }
-                  Update: {
-                    "user_id"?: string
+                    "added_by"?: string | null,"budget"?: number | null,"companions"?: NonNullable<Json>,"cover"?: string | null,"created_at"?: string,"currency"?: string,"day_count"?: number | null,"end_date"?: string | null,"extra"?: NonNullable<Json>,"id"?: string,"name"?: string,"owner_id"?: string,"start_date"?: string | null,"subtitle"?: string | null,"updated_at"?: string | null,"visibility"?: string
                   }
                   Relationships: [
                     
                   ]
                 },"wines": {
                   Row: {
-                    "added_by": string | null,"aging": string | null,"awards": string | null,"cellar_id": string | null,"created_at": string,"data": NonNullable<Json>,"extra": NonNullable<Json>,"grape": (string)[],"id": string,"notes": string | null,"pairings": (string)[],"region": string | null,"status": string | null,"storage": string | null,"title": string | null,"updated_at": string,"vintage": number | null,"visibility": string,"winery": string | null
+                    "added_by": string | null,"aging": string | null,"awards": string | null,"cellar_id": string,"created_at": string,"extra": NonNullable<Json>,"grape": (string)[],"id": string,"notes": string | null,"pairings": (string)[],"region": string | null,"status": string | null,"storage": string | null,"title": string,"updated_at": string,"vintage": number | null,"visibility": string,"winery": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"aging"?: string | null,"awards"?: string | null,"cellar_id"?: string | null,"created_at"?: string,"data": NonNullable<Json>,"extra"?: NonNullable<Json>,"grape"?: (string)[],"id": string,"notes"?: string | null,"pairings"?: (string)[],"region"?: string | null,"status"?: string | null,"storage"?: string | null,"title"?: string | null,"updated_at"?: string,"vintage"?: number | null,"visibility"?: string,"winery"?: string | null
+                    "added_by"?: string | null,"aging"?: string | null,"awards"?: string | null,"cellar_id": string,"created_at"?: string,"extra"?: NonNullable<Json>,"grape"?: (string)[],"id": string,"notes"?: string | null,"pairings"?: (string)[],"region"?: string | null,"status"?: string | null,"storage"?: string | null,"title": string,"updated_at"?: string,"vintage"?: number | null,"visibility"?: string,"winery"?: string | null
                   }
                   Update: {
-                    "added_by"?: string | null,"aging"?: string | null,"awards"?: string | null,"cellar_id"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"extra"?: NonNullable<Json>,"grape"?: (string)[],"id"?: string,"notes"?: string | null,"pairings"?: (string)[],"region"?: string | null,"status"?: string | null,"storage"?: string | null,"title"?: string | null,"updated_at"?: string,"vintage"?: number | null,"visibility"?: string,"winery"?: string | null
+                    "added_by"?: string | null,"aging"?: string | null,"awards"?: string | null,"cellar_id"?: string,"created_at"?: string,"extra"?: NonNullable<Json>,"grape"?: (string)[],"id"?: string,"notes"?: string | null,"pairings"?: (string)[],"region"?: string | null,"status"?: string | null,"storage"?: string | null,"title"?: string,"updated_at"?: string,"vintage"?: number | null,"visibility"?: string,"winery"?: string | null
                   }
                   Relationships: [
                     {
@@ -252,11 +300,41 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "books_shared": {
+                  Row: {
+                    "audience": string | null,"author": string | null,"finished": string | null,"genres": (string)[] | null,"id": string,"isbn": string | null,"language": string | null,"pages": number | null,"pub_year": number | null,"review": string | null,"score": number | null,"series": string | null,"started": string | null,"status": string | null,"synopsis": string | null,"title": string,"user_id": string,"volume": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"games_shared": {
+                  Row: {
+                    "audience": string | null,"cover_id": string | null,"hltb": number | null,"hours": number | null,"id": string,"igdb_id": number | null,"platform_id": number | null,"release_date": string | null,"review": string | null,"score": number | null,"status": string | null,"tags": (string)[] | null,"title": string,"user_id": string,"year_completed": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"movies_shared": {
+                  Row: {
+                    "audience": string | null,"awards": string | null,"cast": (string)[] | null,"creator": string | null,"director": string | null,"ep_length": number | null,"episodes": number | null,"finished": string | null,"genres": (string)[] | null,"id": string,"imdb": number | null,"notes": string | null,"rating": number | null,"rt": number | null,"runtime": number | null,"seasons": number | null,"status": string | null,"studio": string | null,"title": string,"type": string | null,"user_id": string,"watched_on": string | null,"year": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                }
           }
           Functions: {
             "admin_usage":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"are_friends":
+{ Args: { "a": string,"b": string }; Returns: boolean
+                           },
+"can_edit_cellar":
+{ Args: { "p_cellar": string }; Returns: boolean
                            },
 "can_edit_trip":
 { Args: { "t": string }; Returns: boolean
@@ -264,11 +342,28 @@ isOneToOne: false
 "can_read_trip":
 { Args: { "t": string }; Returns: boolean
                            },
+"friend_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"handle": string,"incoming": boolean,"status": string,"user_id": string
+            }[]
+                           },
 "is_cellar_member":
 { Args: { "p_cellar": string }; Returns: boolean
                            },
 "is_trip_owner":
 { Args: { "t": string }; Returns: boolean
+                           },
+"remove_friend":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
+"request_friend":
+{ Args: { "p_handle": string }; Returns: string
+                           },
+"respond_friend":
+{ Args: { "p_accept": boolean,"p_user": string }; Returns: undefined
+                           },
+"set_share_rules":
+{ Args: { "p_audience": string,"p_collection": string,"p_fields": (string)[] }; Returns: undefined
                            },
 "share_trip":
 { Args: { "p_email": string,"p_trip": string }; Returns: string
@@ -277,6 +372,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "email": string,"role": string,"trip_id": string,"user_id": string
             }[]
+                           },
+"viewer_audience":
+{ Args: { "p_owner": string,"p_visibility": string }; Returns: string
                            }
           }
           Enums: {

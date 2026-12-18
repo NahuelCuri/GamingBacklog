@@ -3,9 +3,8 @@ import { books } from "./books";
 import { expenses } from "./expenses";
 import { games } from "./games";
 import { movies } from "./movies";
-import { wines } from "./wines";
 
-export const COLLECTIONS: Record<CollectionKey, CollectionConfig> = { games, books, wines, movies, expenses };
+export const COLLECTIONS: Record<CollectionKey, CollectionConfig> = { games, books, movies, expenses };
 
 export const COLLECTION_KEYS = Object.keys(COLLECTIONS) as CollectionKey[];
 

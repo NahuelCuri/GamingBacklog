@@ -60,7 +60,7 @@ describe("library picker", () => {
   it("shows every library, trips included, to every user", () => {
     renderPicker();
     expect(cardNames()).toEqual([
-      expect.stringMatching(/^Games/), expect.stringMatching(/^Books/), expect.stringMatching(/^Wines/),
+      expect.stringMatching(/^Games/), expect.stringMatching(/^Books/),
       expect.stringMatching(/^Movies/), expect.stringMatching(/^Expenses/), expect.stringMatching(/^Trips/),
     ]);
   });
@@ -74,7 +74,9 @@ describe("library picker", () => {
     expect(cardNames()[0]).toBe("Movies");
     const movies = screen.getByRole("button", { name: "Open Movies" });
     expect(within(movies).getByText("Continue")).toBeTruthy();
-    act(() => vi.advanceTimersByTime(1000)); // numbers count up
+    act(() => {
+      vi.advanceTimersByTime(1000); // numbers count up
+    });
     expect(movies.textContent).toContain("87");
     expect(movies.textContent).toContain("titles");
   });
@@ -83,7 +85,9 @@ describe("library picker", () => {
     renderPicker();
     fireEvent.click(screen.getByRole("button", { name: "Open Books" }));
     expect(router.push).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(430));
+    act(() => {
+      vi.advanceTimersByTime(430);
+    });
     expect(router.push).toHaveBeenCalledWith("/books/");
   });
 
@@ -91,10 +95,14 @@ describe("library picker", () => {
     const { rerender } = renderPicker();
     const overlay = () => document.querySelector<HTMLElement>('[style*="z-wipe"]')!;
     fireEvent.click(screen.getByRole("button", { name: "Open Books" }));
-    act(() => vi.advanceTimersByTime(430));
+    act(() => {
+      vi.advanceTimersByTime(430);
+    });
     expect(router.push).toHaveBeenCalledWith("/books/");
     // The route hasn't changed yet (slow page): the old one must stay hidden.
-    act(() => vi.advanceTimersByTime(1000));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(overlay().style.pointerEvents).toBe("auto");
     pathname = "/books/";
     rerender(
@@ -103,8 +111,33 @@ describe("library picker", () => {
         <Opener />
       </ShellProvider>,
     );
-    act(() => vi.advanceTimersByTime(430));
+    act(() => {
+      vi.advanceTimersByTime(430);
+    });
     expect(overlay().style.pointerEvents).toBe("none");
+  });
+
+  it("lifts the going-home cover as soon as the route arrives, not before", () => {
+    pathname = "/games/";
+    const tree = () => (
+      <ShellProvider>
+        <HomeLink />
+      </ShellProvider>
+    );
+    const { rerender } = render(tree());
+    const overlay = () => document.querySelector<HTMLElement>('[style*="z-wipe"]')!;
+    fireEvent.click(screen.getByText("home"));
+    act(() => {
+      vi.advanceTimersByTime(180);
+    });
+    expect(router.push).toHaveBeenCalledWith("/");
+    expect(overlay().style.pointerEvents).toBe("auto");
+    pathname = "/movies/"; // some other route: not the target
+    rerender(tree());
+    expect(overlay().style.pointerEvents).toBe("auto");
+    pathname = "/";
+    rerender(tree());
+    expect(overlay().style.pointerEvents).toBe("none"); // revealed
   });
 
   it("goes home from a library after its colour covers the page, and remembers it for the big tile", () => {
@@ -116,16 +149,69 @@ describe("library picker", () => {
     );
     fireEvent.click(screen.getByText("home"));
     expect(router.push).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(180));
+    act(() => {
+      vi.advanceTimersByTime(180);
+    });
     expect(router.push).toHaveBeenCalledWith("/");
     expect(JSON.parse(localStorage.getItem("bl_home:someone")!).last).toBe("games");
   });
 
   it("opens the only visible library right after sign-in", () => {
-    localStorage.setItem("backlog:libs:someone", '["wines"]');
+    // Saved before Wines was removed: the stale key is ignored.
+    localStorage.setItem("backlog:libs:someone", '["wines","movies"]');
     localStorage.setItem("backlog:libsSeen:someone", '["games","books","wines","movies","expenses","trips","trips:open"]');
     renderPicker();
-    expect(router.replace).toHaveBeenCalledWith("/wines/");
+    expect(router.replace).toHaveBeenCalledWith("/movies/");
+  });
+});
+
+describe("per-user libraries", () => {
+  it("loads each user's own libraries when the signed-in user changes", () => {
+    localStorage.setItem("backlog:libs:other", '["books","movies"]');
+    localStorage.setItem("backlog:libsSeen:other", '["games","books","movies","expenses","trips","trips:open"]');
+    const tree = () => (
+      <ShellProvider>
+        <LibraryPicker />
+      </ShellProvider>
+    );
+    const { rerender } = render(tree());
+    expect(cardNames()).toHaveLength(5);
+    auth.user = { id: "other", email: "o@example.com" };
+    rerender(tree());
+    expect(cardNames()).toEqual([expect.stringMatching(/^Books/), expect.stringMatching(/^Movies/)]);
+    auth.user = { id: "someone", email: "me@example.com" };
+    rerender(tree());
+    expect(cardNames()).toHaveLength(5);
+  });
+});
+
+describe("theme", () => {
+  const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+  it("shows the theme saved on this device", () => {
+    localStorage.setItem("backlog:theme", "light");
+    renderPicker();
+    fireEvent.click(screen.getByText("open-settings"));
+    expect(pressed("Light")).toBe("true");
+    expect(pressed("Dark")).toBe("false");
+  });
+
+  it("follows a change made in another tab", () => {
+    renderPicker();
+    fireEvent.click(screen.getByText("open-settings"));
+    expect(pressed("Dark")).toBe("true");
+    act(() => {
+      localStorage.setItem("backlog:theme", "light");
+      window.dispatchEvent(new StorageEvent("storage", { key: "backlog:theme", newValue: "light" }));
+    });
+    expect(pressed("Light")).toBe("true");
+  });
+
+  it("shows a theme picked in Settings", () => {
+    renderPicker();
+    fireEvent.click(screen.getByText("open-settings"));
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(pressed("Light")).toBe("true");
   });
 });
 
@@ -134,7 +220,7 @@ describe("settings", () => {
     renderPicker();
     fireEvent.click(screen.getByText("open-settings"));
     const dialog = screen.getByRole("dialog", { name: "Settings" });
-    for (const name of ["Books", "Wines", "Movies", "Expenses", "Trips"]) {
+    for (const name of ["Books", "Movies", "Expenses", "Trips"]) {
       fireEvent.click(within(dialog).getByRole("switch", { name: new RegExp("^" + name) }));
     }
     expect(JSON.parse(localStorage.getItem("backlog:libs:someone")!)).toEqual(["games"]);

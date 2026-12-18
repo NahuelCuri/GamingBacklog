@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* Tailwind would otherwise scan agent tooling in .claude/ (skills, worktrees). It also
+   makes webpack walk that folder, and webpack mangles the absolute target of a Windows
+   junction there (e.g. .claude/skills/ui-ux-pro-max), which breaks `next build`. */
+@source not "../.claude";
 
 /* ==========================================================================
    Theme tokens, ported 1:1 from the legacy app:
@@ -37,7 +41,6 @@
   --z-popover: 60;   /* date picker, menus (inside their own parent) */
   --z-float: 250;    /* trip compare button and drawer, drag ghost */
   --z-fab: 300;      /* library switcher */
-  --z-lang: 310;     /* EN/ES toggle */
   --z-panel: 320;    /* trip currency converter */
   --z-overlay: 500;  /* item sheet, trip dialogs */
   --z-dialog: 520;   /* dialogs opened over an overlay (share, delete trip) */
@@ -63,14 +66,6 @@
   --text: #ece7e0; --text2: #d8ccbb; --text3: #c3b6a4; --muted2: #a89a86;
   --muted: #948873; --dim: #6b5f4d; --dim2: #453d30; --accent2: #ecdcc2;
   --accent: #d8b98f;
-}
-
-:root[data-collection="wines"] {
-  --bg: #0d0b0f; --surface: #141018; --card: #151019; --topchip: #161119;
-  --inset: #100d13; --chip: #221a2b; --chip2: #191420;
-  --text: #ece7ef; --text2: #d6cbdd; --text3: #c2b4cc; --muted2: #a294ad;
-  --muted: #8d8095; --dim: #5f5468; --dim2: #3f3747; --accent2: #e2cdec;
-  --accent: #c6a9d6;
 }
 
 :root[data-collection="movies"] {

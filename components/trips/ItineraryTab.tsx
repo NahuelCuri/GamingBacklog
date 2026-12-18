@@ -13,7 +13,7 @@
 //
 // Desktop: the pool sits on the left and the days scroll sideways like any
 // board. Phones: one vertical scroll, the pool first and then the days.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { CaretUpIcon, DotsIcon, PlusIcon, StarIcon, WarningCircleIcon } from "@/components/icons";
 import { Tick } from "@/components/ui/Tick";
 import { useEnterStagger } from "@/lib/hooks/useEnterStagger";
@@ -46,15 +46,28 @@ function dropTarget(x: number, y: number): { day: number | null; index: number }
  * Slides cards from their old position when the list re-orders (FLIP). `skip`
  * says the cards moved with their lane: only their new places are taken.
  */
+/**
+ * Lane identities for `dayCount` days: a removed day takes its own lane (`cut`, the day
+ * removed, when exactly one went), any other shrink drops lanes from the end, and new
+ * days get fresh ids. `cut` only describes this change of day count, so it's cleared.
+ */
+type Lanes = { ids: number[]; next: number; cut: number | null };
+export function fitLanes(l: Lanes, dayCount: number): Lanes {
+  const ids = [...l.ids];
+  let next = l.next;
+  if (ids.length > dayCount) ids.splice(ids.length - dayCount === 1 && l.cut != null ? l.cut - 1 : dayCount, ids.length - dayCount);
+  while (ids.length < dayCount) ids.push(next++);
+  return { ids, next, cut: null };
+}
+
 function useFlip(deps: unknown, skip: () => boolean) {
   const last = useRef(new Map<string, DOMRect>());
-  const skipped = useRef(skip);
-  skipped.current = skip;
+  const skipped = useEffectEvent(skip);
   // Takes the cards' current places as where they were: a move already made (a lane that closed up) isn't slid again.
   const settle = () => document.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => last.current.set(el.getAttribute("data-flip")!, el.getBoundingClientRect()));
   useLayoutEffect(() => {
     const els = [...document.querySelectorAll<HTMLElement>("[data-flip]")];
-    if (skipped.current()) return void settle();
+    if (skipped()) return void settle();
     els.forEach((el) => {
       const id = el.getAttribute("data-flip")!;
       const first = last.current.get(id);
@@ -124,19 +137,22 @@ export function ItineraryTab() {
   const leaving = useRef(false);
   // Each lane keeps an identity of its own (not its day number), so when a day is removed only
   // that lane goes: the rest keep their elements and cards, and just take their new number.
-  const laneIds = useRef<number[]>([]);
-  const nextLane = useRef(1);
-  const cut = useRef<number | null>(null);
+  const [laneKeys, setLanes] = useState<Lanes>({ ids: [], next: 1, cut: null });
+  const setCut = (cut: number | null) => setLanes((l) => (l.cut === cut ? l : { ...l, cut }));
   // The lane being dissolved, until the days change (or saving fails and it comes back).
   const fading = useRef<{ el: HTMLElement; as: Animation[] } | null>(null);
-  const unfade = () => {
+  const stopFade = () => {
     const f = fading.current;
     fading.current = null;
     leaving.current = false;
-    cut.current = null;
     if (!f) return;
     f.as.forEach((a) => a.cancel());
     Object.assign(f.el.style, { pointerEvents: "", minWidth: "", minHeight: "", overflow: "" });
+  };
+  // Saving failed: the lane comes back and no lane is marked as the one removed.
+  const unfade = () => {
+    stopFade();
+    setCut(null);
   };
   // A day being dragged by its header: where it came from and the place it would take.
   const [laneDrag, setLaneDrag] = useState<{ from: number; to: number; x: number; y: number } | null>(null);
@@ -206,7 +222,8 @@ export function ItineraryTab() {
   );
 
   useEffect(() => () => cleanup.current(), []);
-  useLayoutEffect(unfade, [trip?.dayCount]);
+  // The days changed: the dissolved lane is gone for good (fitLanes already cleared `cut`).
+  useLayoutEffect(stopFade, [trip?.dayCount]);
 
   if (!trip) return null;
   const dayCount = trip.dayCount || 0;
@@ -326,7 +343,7 @@ export function ItineraryTab() {
       fade?.cancel();
       close?.cancel();
       leaving.current = false;
-      cut.current = d;
+      setCut(d);
       void commit();
       return;
     }
@@ -336,7 +353,7 @@ export function ItineraryTab() {
     fading.current = { el: el!, as: [fade, close] };
     close.onfinish = () => {
       settle();
-      cut.current = d;
+      setCut(d);
       commit().catch(unfade);
     };
   };
@@ -356,8 +373,11 @@ export function ItineraryTab() {
     const before = { cards: data.cards };
     if (slide) markLanes(LANE_MS.menu);
     // The lanes keep their identity, so each one (and its cards) moves rather than being redrawn.
-    const ids = laneIds.current;
-    ids.splice(to - 1, 0, ids.splice(from - 1, 1)[0]);
+    setLanes((l) => {
+      const ids = [...l.ids];
+      ids.splice(to - 1, 0, ids.splice(from - 1, 1)[0]);
+      return { ...l, ids };
+    });
     relabel.current = { lo, hi, to };
     void persist({ cards: next }).then(() => offerUndo(label, before));
   };
@@ -475,12 +495,13 @@ export function ItineraryTab() {
   const poolShown = pool.filter((c) => c.id !== drag?.id && (poolFilter === "all" || c.type === poolFilter));
   const poolGhost = !!drag && over !== "none" && over?.day === null;
   const dragCard = drag ? data.cards.find((c) => c.id === drag.id) : undefined;
-  const ids = laneIds.current;
-  if (ids.length > dayCount) {
-    ids.splice(ids.length - dayCount === 1 && cut.current != null ? cut.current - 1 : dayCount, ids.length - dayCount);
-    cut.current = null;
+  // Fitted during render (not in an effect), so a new or removed day has its lane on the same render.
+  let lanesNow = laneKeys;
+  if (laneKeys.ids.length !== dayCount) {
+    lanesNow = fitLanes(laneKeys, dayCount);
+    setLanes(lanesNow);
   }
-  while (ids.length < dayCount) ids.push(nextLane.current++);
+  const ids = lanesNow.ids;
   const span = tripSpan(trip);
   const menuCard = menu ? cards.find((c) => c.id === menu) : undefined;
 

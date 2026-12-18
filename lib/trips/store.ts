@@ -1,10 +1,11 @@
 // Trip Planner storage. Trips and cards live in the `trips` and `trip_cards`
 // tables (PK id, typed columns, converted by supabase/functions/_shared/rows.ts). Each trip has an owner
 // and may be shared with other accounts (`trip_shares`); RLS returns only the
-// trips the user owns or was invited to (supabase/trips_sharing.sql). A
+// trips the user owns or was invited to (supabase/migrations). A
 // realtime channel follows edits by the others in a trip.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { asInsert, type DB } from "@/lib/supabase";
 import { fromObj, selectList, toObj, type Row } from "@/supabase/functions/_shared/rows";
+import { writeJSON } from "@/lib/storage";
 import type { Trip, TripCard, TripData } from "./model";
 
 export type TripKind = "trips" | "cards";
@@ -19,6 +20,12 @@ export interface TripPerson {
 }
 
 export type ShareResult = "ok" | "not_found" | "self" | "not_owner";
+
+const SHARE_RESULTS: readonly string[] = ["ok", "not_found", "self", "not_owner"] satisfies ShareResult[];
+const ROLES: readonly string[] = ["owner", "editor", "viewer"] satisfies TripPerson["role"][];
+const isShareResult = (s: string): s is ShareResult => SHARE_RESULTS.includes(s);
+/** The database types `role` as text; an unknown value gets the least access. */
+const toRole = (s: string): TripPerson["role"] => (ROLES.includes(s) ? (s as TripPerson["role"]) : "viewer");
 
 export type TripChange =
   | { kind: "trips"; type: "upsert"; row: Trip }
@@ -45,7 +52,7 @@ const fail = (error: unknown) => {
   if (error) throw error;
 };
 
-export function supabaseTripStore(sb: SupabaseClient, uid: string): TripStore {
+export function supabaseTripStore(sb: DB, uid: string): TripStore {
   return {
     uid,
     async load() {
@@ -58,8 +65,8 @@ export function supabaseTripStore(sb: SupabaseClient, uid: string): TripStore {
       fail(cr.error);
       fail(pr.error);
       const rows = <T extends { id: string }>(kind: TripKind, r: { data: unknown }) => ((r.data as Row[] | null) || []).map((x) => toObj<T>(TABLE[kind], x));
-      const people = ((pr.data as { trip_id: string; user_id: string; email: string; role: TripPerson["role"] }[] | null) || []).map((p) => ({
-        trip: p.trip_id, user: p.user_id, email: p.email, role: p.role,
+      const people = (pr.data ?? []).map((p) => ({
+        trip: p.trip_id, user: p.user_id, email: p.email, role: toRole(p.role),
       }));
       return { trips: rows<Trip>("trips", tr), cards: rows<TripCard>("cards", cr), people };
     },
@@ -69,7 +76,7 @@ export function supabaseTripStore(sb: SupabaseClient, uid: string): TripStore {
       // updated_at is stamped by the database.
       const { error } = await sb
         .from(TABLE[kind])
-        .upsert(list.map((x) => ({ ...fromObj(TABLE[kind], x), added_by: uid })), { onConflict: "id" });
+        .upsert(asInsert(TABLE[kind], list.map((x) => ({ ...fromObj(TABLE[kind], x), added_by: uid }))), { onConflict: "id" });
       fail(error);
     },
     async remove(kind, ids) {
@@ -80,7 +87,8 @@ export function supabaseTripStore(sb: SupabaseClient, uid: string): TripStore {
     async share(tripId, email) {
       const { data, error } = await sb.rpc("share_trip", { p_trip: tripId, p_email: email });
       fail(error);
-      return data as ShareResult;
+      if (data === null || !isShareResult(data)) throw new Error(`share_trip returned an unknown result: ${data}`);
+      return data;
     },
     async unshare(tripId, userId) {
       const { error } = await sb.from("trip_shares").delete().eq("trip_id", tripId).eq("user_id", userId);
@@ -103,7 +111,8 @@ export function supabaseTripStore(sb: SupabaseClient, uid: string): TripStore {
         .on("postgres_changes", { event: "*", schema: "public", table: "trip_shares" }, () => onChange({ kind: "shares", type: "reload" }))
         .subscribe();
       return () => {
-        sb.removeChannel(channel);
+        // On unmount nothing can show a failure; the channel just closes with the socket.
+        sb.removeChannel(channel).catch(() => {});
       };
     },
   };
@@ -135,7 +144,9 @@ export function memoryTripStore(
       put(data[kind] as { id: string }[], structuredClone(rows) as { id: string }[]);
     },
     async remove(kind: TripKind, ids: string[]) {
-      (data as unknown as Record<TripKind, { id: string }[]>)[kind] = data[kind].filter((x) => !ids.includes(x.id));
+      const keep = <T extends { id: string }>(list: T[]) => list.filter((x) => !ids.includes(x.id));
+      if (kind === "trips") data.trips = keep(data.trips);
+      else data.cards = keep(data.cards);
     },
     async share(tripId: string, email: string): Promise<ShareResult> {
       const user = users[email.trim().toLowerCase()];
@@ -165,9 +176,6 @@ export const LOCAL_KEY = "trip-planner-v1";
 export const localKey = (uid?: string) => (uid ? LOCAL_KEY + ":" + uid : LOCAL_KEY);
 
 export function saveLocalCopy(d: TripData, uid?: string) {
-  try {
-    localStorage.setItem(localKey(uid), JSON.stringify({ trips: d.trips, cards: d.cards }));
-  } catch {
-    /* quota or private mode: the cloud copy is the source of truth */
-  }
+  // Quota or private mode leaves no copy: the cloud copy is the source of truth.
+  writeJSON(localKey(uid), { trips: d.trips, cards: d.cards });
 }

@@ -19,15 +19,14 @@ import { PreviewAuthProvider } from "@/lib/auth";
 import { rememberLast, rememberSummary } from "@/lib/home";
 import { seedTrips } from "@/lib/trips/model";
 import { memoryTripStore } from "@/lib/trips/store";
+import { useSearchParam } from "@/lib/hooks/useSearchParam";
 
 const IS_DEV = process.env.NODE_ENV === "development";
 
 export default function PreviewPage() {
-  const [key, setKey] = useState<CollectionKey | "trips" | "home" | null>(null);
-  useEffect(() => {
-    const c = new URLSearchParams(location.search).get("c") || "games";
-    setKey(c === "trips" || c === "home" || isCollectionKey(c) ? c : "games");
-  }, []);
+  // Nothing until the URL is read on the client; then ?c=, games by default.
+  const c = useSearchParam("c");
+  const key: CollectionKey | "trips" | "home" | null = c === undefined ? null : c === "trips" || c === "home" || (c !== null && isCollectionKey(c)) ? c : "games";
   if (!IS_DEV) return <p className="p-8 text-muted">Only available in development.</p>;
   if (key === "trips") return <TripsPreview />;
   if (key === "home") return <HomePreview />;
@@ -68,7 +67,8 @@ function Preview({ collection }: { collection: CollectionKey }) {
   useEffect(() => {
     fetch(withBase(`/seeds/${collection}.json`))
       .then((r) => r.json())
-      .then((items) => setStore(memoryStore(items)));
+      .then((items) => setStore(memoryStore(items)))
+      .catch((e: unknown) => console.error(`Could not load the ${collection} seed`, e)); // fails npm run verify
   }, [collection]);
   return store ? <CollectionBody collection={collection} store={store} goalStore={goalStore} /> : null;
 }

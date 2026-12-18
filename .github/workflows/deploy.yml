@@ -1,5 +1,8 @@
-# Tests, lints and builds the static site on every push to `main` and `next`;
-# only `main` deploys to GitHub Pages (Settings → Pages → Source: GitHub Actions).
+# Typechecks, lints, tests and builds the static site on every push to `main`
+# and `next` and on pull requests into them; only `main` deploys to GitHub Pages
+# (Settings → Pages → Source: GitHub Actions). The `db` job runs the RLS suite
+# against a throwaway local Supabase stack (never production); deploy waits for it,
+# because RLS is the app's only security layer.
 #
 # The Supabase client config comes from repository variables
 # (Settings → Secrets and variables → Actions → Variables):
@@ -8,6 +11,8 @@ name: Build and deploy
 
 on:
   push:
+    branches: [main, next]
+  pull_request:
     branches: [main, next]
   workflow_dispatch:
 
@@ -23,9 +28,46 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+    # The production Supabase config is passed only to the steps that need it,
+    # so tests behave the same here as on a dev machine.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the baseline check compares with the base commit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Lint baseline only shrinks
+        run: npm run lint:baseline
+        env:
+          # A PR compares with its target branch; a push with the commit it replaced.
+          BASELINE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+      - run: npm test
+      - name: Check the Supabase variables are set
+        if: github.ref == 'refs/heads/main'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY as repository variables."
+            exit 1
+          fi
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: out
+
+  db:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,24 +75,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run lint
-      - name: Check the Supabase variables are set
-        if: github.ref == 'refs/heads/main'
-        run: |
-          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$NEXT_PUBLIC_SUPABASE_ANON_KEY" ]; then
-            echo "::error::Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY as repository variables."
-            exit 1
-          fi
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
-        with:
-          path: out
+      # Migrations + seed.sql from the repo. Services the suite doesn't use are
+      # skipped to keep the start fast.
+      - name: Start local Supabase
+        run: npx supabase start -x realtime,storage-api,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor
+      - run: npm run test:db
+      - name: Stop local Supabase
+        if: always()
+        run: npx supabase stop --no-backup
 
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, db]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

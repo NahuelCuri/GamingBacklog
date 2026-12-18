@@ -6,6 +6,7 @@ import { buildStrip, monthCards } from "@/lib/collection";
 import type { CollectionConfig, CollectionKey, Item } from "@/lib/collection/types";
 import type { Trip } from "@/lib/trips/model";
 import { usd, type MoneyFormat } from "@/lib/spending";
+import { readJSON, readSessionString, writeJSON, writeSessionString } from "@/lib/storage";
 
 export interface HomeMetric {
   value: string;
@@ -28,26 +29,19 @@ export interface HomeMemory {
 
 const keyOf = (uid: string) => "bl_home:" + uid;
 const empty = (): HomeMemory => ({ libs: {} });
+const isHomeMemory = (v: unknown): v is HomeMemory =>
+  typeof v === "object" && v !== null && "libs" in v && typeof v.libs === "object" && v.libs !== null;
 
 export function readHome(uid: string | null | undefined): HomeMemory {
   if (!uid) return empty();
-  try {
-    const v = JSON.parse(localStorage.getItem(keyOf(uid)) || "null");
-    return v && typeof v === "object" && v.libs && typeof v.libs === "object" ? v : empty();
-  } catch {
-    return empty();
-  }
+  return readJSON(keyOf(uid), isHomeMemory) ?? empty();
 }
 
 function update(uid: string | null | undefined, fn: (m: HomeMemory) => void) {
   if (!uid) return;
-  try {
-    const m = readHome(uid);
-    fn(m);
-    localStorage.setItem(keyOf(uid), JSON.stringify(m));
-  } catch {
-    /* storage full or blocked: the home page just shows less */
-  }
+  const m = readHome(uid);
+  fn(m);
+  writeJSON(keyOf(uid), m); // full or blocked: the home page just shows less
 }
 
 export const rememberLast = (uid: string | null | undefined, lib: LibraryKey) =>
@@ -95,4 +89,13 @@ export function tripsSummary(trips: Trip[], now: Date = new Date()): Omit<LibSum
     note = `Next: ${next.name} in ${days} ${days === 1 ? "day" : "days"}`;
   }
   return { metrics: [{ value: String(trips.length), label: trips.length === 1 ? "trip" : "trips", accent: true }], note };
+}
+
+const SEEN_KEY = "bl_home_seen";
+
+/** Whether home was already shown in this tab (then it animates in faster); marks it shown. */
+export function homeSeenThisTab(): boolean {
+  const seen = readSessionString(SEEN_KEY) === "1";
+  writeSessionString(SEEN_KEY, "1");
+  return seen;
 }

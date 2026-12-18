@@ -8,9 +8,9 @@ import { COLLECTIONS, COLLECTION_KEYS } from "@/config/collections";
 import { useAuth, type AuthMode } from "@/lib/auth";
 import type { CollectionKey } from "@/lib/collection/types";
 import { canTransfer } from "@/lib/data/collection-state";
-import { isShared } from "@/lib/data/store";
 import { parseImport } from "@/lib/data/transfer";
 import { useCollection } from "@/lib/data/useCollection";
+import { writeString } from "@/lib/storage";
 import { useStore } from "@/lib/data/useStore";
 
 const IS_DEV = process.env.NODE_ENV === "development";
@@ -99,8 +99,7 @@ function CollectionPanel() {
     if (!file || !actions) return;
     const parsed = parseImport(await file.text(), cfg);
     if (!parsed.ok) return setImportMsg(parsed.error);
-    const warn = isShared(key) ? " This collection is shared: it replaces everyone's data." : "";
-    if (!confirm(`Replace ${state.items.length} ${cfg.nounPlural} with ${parsed.items.length}? A backup downloads first.${warn}`)) return;
+    if (!confirm(`Replace ${state.items.length} ${cfg.nounPlural} with ${parsed.items.length}? A backup downloads first.`)) return;
     await actions.importReplace(parsed.items);
     setImportMsg(`Imported ${parsed.items.length}.`);
   };
@@ -113,7 +112,6 @@ function CollectionPanel() {
           {COLLECTION_KEYS.map((k) => (
             <option key={k} value={k}>
               {k}
-              {isShared(k) ? " (shared)" : ""}
             </option>
           ))}
         </select>
@@ -164,13 +162,14 @@ function StorageImportPanel() {
     }
     if (!dump || typeof dump !== "object" || Array.isArray(dump)) return setMsg("Expected an object of key → value.");
     const written: string[] = [];
+    const failed: string[] = [];
     for (const [k, v] of Object.entries(dump as Record<string, unknown>)) {
       if (typeof v !== "string") continue;
       if (skipAuth && /^sb-.*-auth-token$/.test(k)) continue;
-      localStorage.setItem(k, v);
-      written.push(k);
+      (writeString(k, v) ? written : failed).push(k);
     }
-    setMsg(written.length ? `Wrote ${written.length} keys: ${written.join(", ")}` : "Nothing to write.");
+    const fail = failed.length ? ` Could not write ${failed.length} (storage full or blocked): ${failed.join(", ")}` : "";
+    setMsg((written.length ? `Wrote ${written.length} keys: ${written.join(", ")}.` : "Nothing written.") + fail);
   };
 
   return (

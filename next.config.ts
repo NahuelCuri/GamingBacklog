@@ -12,6 +12,12 @@ const nextConfig: NextConfig = {
   basePath: BASE_PATH,
   trailingSlash: true,
   images: { unoptimized: true },
+  // Dev only: Next 16 refuses its dev resources (HMR, chunks) to any origin but localhost,
+  // and `npm run verify` loads the app from 127.0.0.1.
+  allowedDevOrigins: ["127.0.0.1"],
+  // Next 16 `next dev` writes an AGENTS.md into the repo; CLAUDE.md already covers agents.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // `page.dev.tsx` routes (/dev, /dev/preview) exist only under `next dev`;
   // production builds never see them.
   pageExtensions: isDev ? ["dev.tsx", "tsx", "ts"] : ["tsx", "ts"],

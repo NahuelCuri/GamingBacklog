@@ -4,13 +4,13 @@
 // visible libraries, theme mode, the Settings modal, and page switching with
 // the legacy colour-wipe transition.
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { COLLECTIONS, isCollectionKey } from "@/config/collections";
 import { LIBRARIES, LIBRARY_KEYS, type LibraryKey } from "@/config/libraries";
 import { useAuth } from "@/lib/auth";
 import { loadVisibleLibs, saveVisibleLibs, toggleLib as toggleLibPure } from "@/lib/prefs";
 import { rememberLast } from "@/lib/home";
-import { applyTheme, readTheme, type ThemeMode } from "@/lib/theme";
+import { applyTheme, readTheme, subscribeTheme, type ThemeMode } from "@/lib/theme";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 
 const WIPE_MS = 430;
@@ -59,28 +59,34 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const uid = user?.id ?? null;
 
-  const [libs, setLibs] = useState<LibraryKey[]>(LIBRARY_KEYS);
-  const [themeMode, setThemeModeState] = useState<ThemeMode>("dark");
+  // Libraries are stored with the user they were loaded for; a different user means load again.
+  // uid is null until auth settles on the client, so the prerender never reads storage.
+  const [userLibs, setUserLibs] = useState<{ uid: string | null; libs: LibraryKey[] }>({ uid: null, libs: LIBRARY_KEYS });
+  let libs = userLibs.libs;
+  if (userLibs.uid !== uid) {
+    libs = uid ? loadVisibleLibs(uid) : LIBRARY_KEYS;
+    setUserLibs({ uid, libs });
+  }
+  const themeMode = useSyncExternalStore(subscribeTheme, readTheme, () => "dark" as const);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [wipe, setWipe] = useState<{ phase: WipePhase; target: LibraryKey | null; from?: WipeOrigin; into?: LibraryKey; pushed?: boolean }>({
+  const [wipeState, setWipe] = useState<{ phase: WipePhase; target: LibraryKey | null; from?: WipeOrigin; into?: LibraryKey; pushed?: boolean }>({
     phase: null,
     target: null,
   });
+  // Reveal once the new route is on screen rather than on a timer: a page slower
+  // than the wipe would otherwise show the old one again under the fading cover.
+  const wipe = wipeState.phase === "cover" && wipeState.pushed && current === wipeState.target ? { ...wipeState, phase: "reveal" as const } : wipeState;
   const timers = useRef<number[]>([]);
 
-  useEffect(() => setThemeModeState(readTheme()), []);
-
-  // Load the user's library visibility; open the only library right after sign-in.
+  // Open the only visible library right after sign-in.
   const autoOpened = useRef<string | null>(null);
   useEffect(() => {
-    if (!uid) return;
-    const next = loadVisibleLibs(localStorage, uid);
-    setLibs(next);
+    if (!uid || userLibs.uid !== uid) return;
     if (autoOpened.current !== uid) {
       autoOpened.current = uid;
-      if (next.length === 1 && !current) router.replace(hrefOf(next[0]));
+      if (userLibs.libs.length === 1 && !current) router.replace(hrefOf(userLibs.libs[0]));
     }
-  }, [uid, current, router]);
+  }, [uid, userLibs, current, router]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -115,12 +121,6 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     [wipe.phase, current, router],
   );
 
-  // Reveal once the new route is on screen rather than on a timer: a page slower
-  // than the wipe would otherwise show the old one again under the fading cover.
-  useEffect(() => {
-    if (wipe.phase === "cover" && wipe.pushed && current === wipe.target) setWipe((w) => ({ ...w, phase: "reveal" }));
-  }, [wipe.phase, wipe.pushed, wipe.target, current]);
-
   useEffect(() => {
     if (wipe.phase !== "reveal") return;
     // The close into a tile waits a few frames for the home tiles, hence the slack.
@@ -135,14 +135,11 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       toggleLib(key) {
         const next = toggleLibPure(libs, key);
         if (!next) return;
-        setLibs(next);
-        saveVisibleLibs(localStorage, uid, next);
+        setUserLibs({ uid, libs: next });
+        saveVisibleLibs(uid, next);
       },
       themeMode,
-      setThemeMode(m) {
-        applyTheme(m);
-        setThemeModeState(m);
-      },
+      setThemeMode: applyTheme,
       settingsOpen,
       openSettings: () => setSettingsOpen(true),
       closeSettings: () => setSettingsOpen(false),

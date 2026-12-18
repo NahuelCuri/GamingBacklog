@@ -2,7 +2,7 @@
 // who may see the private ones. Access to data is enforced server-side by RLS;
 // these lists only decide what the UI shows.
 
-export type LibraryKey = "games" | "books" | "wines" | "movies" | "expenses" | "trips";
+export type LibraryKey = "games" | "books" | "movies" | "expenses" | "trips";
 
 export interface LibraryDef {
   key: LibraryKey;
@@ -14,7 +14,6 @@ export interface LibraryDef {
 export const LIBRARIES: LibraryDef[] = [
   { key: "games", label: "Games", desc: "Backlog, stats & roulette", color: "#9ce6b0" },
   { key: "books", label: "Books", desc: "Reading list, stats & roulette", color: "#d8b98f" },
-  { key: "wines", label: "Wines", desc: "Cellar & tasting notes", color: "#c6a9d6" },
   { key: "movies", label: "Movies", desc: "Watchlist, stats & roulette", color: "#a9aee0" },
   { key: "expenses", label: "Expenses", desc: "Transactions, months & stats", color: "#8ecfd6" },
   { key: "trips", label: "Trips", desc: "Research & itinerary planning", color: "#5fb8b0" },

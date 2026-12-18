@@ -26,20 +26,21 @@ export interface GoalsApi {
 
 /** One library's goals. Off (null) when the library has none or there's no store. */
 export function useGoals(collection: CollectionKey, store: GoalStore | null, enabled: boolean): GoalsApi | null {
-  const [goals, setGoals] = useState<Goals | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The goals carry the library and store they were loaded for; for any other they read as not loaded yet.
+  const [entry, setEntry] = useState<{ store: GoalStore; collection: CollectionKey; goals: Goals; error: string | null } | null>(null);
+  const current = entry && entry.store === store && entry.collection === collection ? entry : null;
+  const goals = current?.goals ?? null;
+  const error = current?.error ?? null;
 
   useEffect(() => {
     if (!store || !enabled) return;
     let live = true;
-    setGoals(null);
     store.load(collection).then(
-      (g) => live && setGoals(g),
+      (g) => live && setEntry({ store, collection, goals: g, error: null }),
       (e) => {
         if (!live) return;
-        // A missing table (goals.sql not run yet) reads as "no goals", with the reason kept.
-        setGoals({});
-        setError(errorMessage(e));
+        // A missing table (an old local DB without the migration) reads as "no goals", with the reason kept.
+        setEntry({ store, collection, goals: {}, error: errorMessage(e) });
       },
     );
     return () => {
@@ -50,23 +51,25 @@ export function useGoals(collection: CollectionKey, store: GoalStore | null, ena
   const setGoal = useCallback(
     async (year: number, target: number | null) => {
       if (!store) return;
-      let before: Goals | null = null;
-      setGoals((g) => {
-        before = g;
-        const next = { ...g };
-        if (target == null) delete next[year];
-        else next[year] = target;
-        return next;
-      });
-      setError(null);
+      // Writes one year into this library's goals (undefined clears it); other entries are left alone.
+      const put = (value: number | undefined, err: string | null) =>
+        setEntry((e) => {
+          if (!e || e.store !== store || e.collection !== collection) return e;
+          const next = { ...e.goals };
+          if (value === undefined) delete next[year];
+          else next[year] = value;
+          return { ...e, goals: next, error: err };
+        });
+      // On failure only this year goes back, to what it was when the change was made.
+      const before = goals?.[year];
+      put(target ?? undefined, null);
       try {
         await (target == null ? store.remove(collection, year) : store.set(collection, year, target));
       } catch (e) {
-        setGoals(before);
-        setError(errorMessage(e, "The goal was not saved."));
+        put(before, errorMessage(e, "The goal was not saved."));
       }
     },
-    [store, collection],
+    [store, collection, goals],
   );
 
   return useMemo(() => (store && enabled ? { goals, error, setGoal } : null), [store, enabled, goals, error, setGoal]);

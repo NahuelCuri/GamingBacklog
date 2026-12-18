@@ -203,7 +203,9 @@ describe("item modal", () => {
   it("closes on Escape", async () => {
     vi.useFakeTimers();
     const { onClose } = renderModal("games", { mode: "add", draft: blankDraft(COLLECTIONS.games) });
-    act(() => vi.advanceTimersByTime(50));
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
     vi.useRealTimers();
@@ -265,7 +267,6 @@ describe("tabs a collection lacks", () => {
   it("fall back to the library", () => {
     expect(hasView(COLLECTIONS.games, "months")).toBe(false);
     expect(hasView(COLLECTIONS.expenses, "months")).toBe(true);
-    expect(hasView(COLLECTIONS.wines, "map")).toBe(true);
     expect(hasView(COLLECTIONS.expenses, "roulette")).toBe(false);
     expect(hasView(COLLECTIONS.games, "stats")).toBe(true);
   });
