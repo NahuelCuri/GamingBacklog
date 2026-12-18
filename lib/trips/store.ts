@@ -144,7 +144,9 @@ export function memoryTripStore(
       put(data[kind] as { id: string }[], structuredClone(rows) as { id: string }[]);
     },
     async remove(kind: TripKind, ids: string[]) {
-      (data as unknown as Record<TripKind, { id: string }[]>)[kind] = data[kind].filter((x) => !ids.includes(x.id));
+      const keep = <T extends { id: string }>(list: T[]) => list.filter((x) => !ids.includes(x.id));
+      if (kind === "trips") data.trips = keep(data.trips);
+      else data.cards = keep(data.cards);
     },
     async share(tripId: string, email: string): Promise<ShareResult> {
       const user = users[email.trim().toLowerCase()];
