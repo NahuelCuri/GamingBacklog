@@ -5,7 +5,7 @@
 import { asInsert, type DB } from "@/lib/supabase";
 import { monthKey } from "@/lib/collection/format";
 import type { CollectionKey, Item } from "@/lib/collection/types";
-import { fromObj, loadPlatforms, selectList, toObj, type Row, type RowCtx } from "@/supabase/functions/_shared/rows";
+import { fromObj, loadPlatforms, selectList, splitByVisibility, toObj, type Row, type RowCtx } from "@/supabase/functions/_shared/rows";
 
 export interface CollectionStore {
   load(): Promise<Item[]>;
@@ -46,7 +46,10 @@ export function supabaseStore(sb: DB, key: CollectionKey, uid: string): Collecti
     if (!list.length) return;
     const c = await ctx();
     const rows = list.map((g) => ({ ...fromObj(table, g, c), user_id: uid }));
-    await check(sb.from(table).upsert(asInsert(table, rows), { onConflict: "user_id,id" }));
+    // Rows that set `visibility` and rows that don't go in separate requests (see splitByVisibility).
+    for (const group of splitByVisibility(rows)) {
+      await check(sb.from(table).upsert(asInsert(table, group), { onConflict: "user_id,id" }));
+    }
   };
 
   return {

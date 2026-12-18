@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 expanded, not started.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released).
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -282,7 +282,12 @@ Local: `20261214020046_shared_views.sql` (main session) applied. `tests/db/share
    - `anon`'s privileges on them are `SELECT` only;
    - the views return 0 rows, since nothing is shared yet.
 
-### S3: client data layer
+### S3: client data layer ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 403 tests, `test:db` 102 (5 new in `tests/db/sharing-store.db.test.ts`). Done differently or added:
+- `memorySharingStore.requestFriend` to someone who already asked you accepts, as the database does (main session, with a test).
+- A shared item's list field the view returns as null (a hidden `tags`) reads as `[]`, like any empty list.
+- The MCP's `put` changed, so the next MCP deploy carries it. Until then the deployed MCP neither reads nor sends `visibility`, which is safe.
 
 **Goal:** everything S4–S6 read or write in the database goes through one tested module, with no UI yet:
 - Items carry `visibility`.

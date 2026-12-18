@@ -216,6 +216,15 @@ const oneOf = (f: string, c: string, values: string[], fallback?: string): Col =
 
 const custom = (f: string, cols: string[], write: Col["write"], read: Col["read"]): Col => ({ f, cols, write, read });
 
+const VISIBILITY = ["private", "friends", "public"];
+const visibility = (): Col => custom(
+  "visibility", ["visibility"],
+  // Only a valid value is sent. Anything else leaves the key out, so the stored
+  // value is kept (upsert) or the library default applies (insert).
+  (v, out) => { if (typeof v === "string" && VISIBILITY.includes(v)) out.visibility = v; },
+  (r) => r.visibility ?? undefined,
+);
+
 const platforms = (ctx: RowCtx) => {
   if (!ctx.platforms) throw new Error("Platforms aren't loaded yet.");
   return ctx.platforms;
@@ -281,6 +290,7 @@ export const SPECS: Record<Table, Spec> = {
       num("yearCompleted", "year_completed", 1970, YEAR_MAX, true),
       text("review"),
       list("tags"),
+      visibility(),
     ],
   },
 
@@ -330,6 +340,7 @@ export const SPECS: Record<Table, Spec> = {
       date("dateAdded", "date_added"),
       text("synopsis"),
       text("review"),
+      visibility(),
     ],
   },
 
@@ -356,6 +367,7 @@ export const SPECS: Record<Table, Spec> = {
       date("finished"),
       text("awards"),
       text("notes"),
+      visibility(),
     ],
   },
 
@@ -503,6 +515,17 @@ export function fromObj(table: Table, obj: Obj, ctx: RowCtx = {}): Row {
   }
   out.extra = extra;
   return out;
+}
+
+/**
+ * Rows grouped so each upsert sends the same columns: rows that set `visibility`
+ * and rows that don't. Sending null instead would let the insert trigger replace
+ * a stored visibility with the library default (docs/SHARING_PLAN.md, S3).
+ */
+export function splitByVisibility<T extends Row>(rows: T[]): T[][] {
+  const withIt = rows.filter((r) => "visibility" in r);
+  const without = rows.filter((r) => !("visibility" in r));
+  return [withIt, without].filter((g) => g.length > 0);
 }
 
 /** The column a field is stored in, for filters (`releaseDate` → `release_date`). */

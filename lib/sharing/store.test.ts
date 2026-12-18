@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { memoryProfileReader, memorySharingStore, normalizeHandle, type Profile } from "./store";
+
+const person = (handle: string, userId = handle): Profile => ({ userId, handle, displayName: null, isPublic: false });
+
+describe("normalizeHandle", () => {
+  it("lowercases and trims", () => expect(normalizeHandle(" Nahu_1 ")).toBe("nahu_1"));
+  it("rejects what the database would", () => {
+    expect(normalizeHandle("ab")).toBeNull();
+    expect(normalizeHandle("a-b")).toBeNull();
+    expect(normalizeHandle("a".repeat(21))).toBeNull();
+  });
+});
+
+describe("memorySharingStore", () => {
+  it("requestFriend finds, rejects self and unknown handles", async () => {
+    const s = memorySharingStore({ people: [person("friend_1")] });
+    expect(await s.requestFriend("nobody_here")).toBe("not_found");
+    expect(await s.requestFriend(s.state.profile.handle)).toBe("self");
+    expect(await s.requestFriend("Friend_1")).toBe("pending");
+    expect(await s.friends()).toMatchObject([{ userId: "friend_1", status: "pending", incoming: false }]);
+    await s.respondFriend("friend_1", true);
+    expect((await s.friends())[0].status).toBe("accepted");
+    await s.removeFriend("friend_1");
+    expect(await s.friends()).toEqual([]);
+  });
+
+  it("requestFriend to someone who already asked accepts, like the database", async () => {
+    const them = person("asker_1");
+    const s = memorySharingStore({ people: [them], friends: [{ ...them, status: "pending", incoming: true }] });
+    expect(await s.requestFriend("asker_1")).toBe("accepted");
+    expect(await s.friends()).toMatchObject([{ userId: "asker_1", status: "accepted", incoming: false }]);
+  });
+
+  it("updateProfile rejects a bad handle and keeps the profile", async () => {
+    const s = memorySharingStore({ people: [person("taken_one")] });
+    expect(await s.updateProfile({ handle: "taken one" })).toBe("invalid");
+    expect(await s.updateProfile({ handle: "taken_one" })).toBe("taken");
+    expect(await s.updateProfile({ handle: "fresh_one", isPublic: true })).toBe("ok");
+    expect(await s.myProfile()).toMatchObject({ handle: "fresh_one", isPublic: true });
+  });
+
+  it("library settings default to private with no rules", async () => {
+    const s = memorySharingStore();
+    expect(await s.librarySharing("games")).toEqual({ defaultVisibility: "private", rules: { friends: [], public: [] } });
+  });
+});
+
+describe("memoryProfileReader", () => {
+  it("finds profiles and items by owner", async () => {
+    const r = memoryProfileReader({
+      profiles: [person("owner_1", "u1")],
+      items: { games: [{ ownerId: "u1", collection: "games", audience: "public", item: { id: "g" } }] },
+    });
+    expect(await r.profileByHandle("OWNER_1")).toMatchObject({ userId: "u1" });
+    expect(await r.profileByHandle("x")).toBeNull();
+    expect(await r.sharedItems("games", "u1")).toEqual([{ audience: "public", item: { id: "g" } }]);
+    expect(await r.sharedItems("books", "u1")).toEqual([]);
+  });
+});

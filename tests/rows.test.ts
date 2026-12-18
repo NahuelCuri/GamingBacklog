@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seedTrips } from "@/lib/trips/model";
-import { fromObj, languageCode, languageName, platformName, SEEDED_PLATFORMS, selectList, toObj, type Obj, type Table } from "@/supabase/functions/_shared/rows";
+import { fromObj, languageCode, languageName, platformName, SEEDED_PLATFORMS, selectList, splitByVisibility, toObj, type Obj, type Table } from "@/supabase/functions/_shared/rows";
 import { KEYS, seed } from "./seeds";
 
 const ctx = { platforms: SEEDED_PLATFORMS };
@@ -72,6 +72,34 @@ describe("row mapping", () => {
 
   it("select lists quote reserved names", () => {
     expect(selectList("movies")).toContain('"cast"');
-    expect(selectList("games")).toBe("id,title,status,score,hours,hltb,platform_id,source,owned,price,purchase_date,release_date,year_completed,review,tags,extra");
+    expect(selectList("games")).toBe("id,title,status,score,hours,hltb,platform_id,source,owned,price,purchase_date,release_date,year_completed,review,tags,visibility,extra");
+  });
+  describe("visibility", () => {
+    it.each(["games", "books", "movies"] as const)("%s: a valid value is written and read back", (t) => {
+      const row = fromObj(t, { id: "x", title: "X", visibility: "friends" }, ctx);
+      expect(row.visibility).toBe("friends");
+      expect(toObj(t, row, ctx)).toHaveProperty("visibility", "friends");
+      expect(selectList(t)).toContain("visibility");
+    });
+
+    it.each(["games", "books", "movies"] as const)("%s: missing or invalid is left out, never null and never in extra", (t) => {
+      for (const o of [{ id: "x", title: "X" }, { id: "x", title: "X", visibility: "secret" }, { id: "x", title: "X", visibility: null }]) {
+        const row = fromObj(t, o, ctx);
+        expect(row).not.toHaveProperty("visibility");
+        expect(row.extra).not.toHaveProperty("visibility");
+      }
+    });
+
+    it("expenses and trips never have it", () => {
+      expect(fromObj("expenses", { id: "x", title: "X", visibility: "public" })).not.toHaveProperty("visibility");
+      expect(fromObj("trips", { id: "x", name: "X", visibility: "public" })).not.toHaveProperty("visibility");
+    });
+
+    it("splitByVisibility groups rows with and without it, in order", () => {
+      const a = { id: "a", visibility: "public" }, b = { id: "b" }, c = { id: "c", visibility: "private" };
+      expect(splitByVisibility([a, b, c])).toEqual([[a, c], [b]]);
+      expect(splitByVisibility([b])).toEqual([[b]]);
+      expect(splitByVisibility([])).toEqual([]);
+    });
   });
 });
