@@ -8,10 +8,5 @@
     "react-hooks/preserve-manual-memoization": {
       "count": 1
     }
-  },
-  "lib/trips/store.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
   }
 }

@@ -99,6 +99,24 @@ describe("supabaseTripStore", () => {
   });
 });
 
+describe("memoryTripStore", () => {
+  const seed = () => memoryTripStore({ trips: [{ id: "t1", name: "Lima" }, { id: "t2", name: "Rome" }], cards: [card("c1"), card("c2")] });
+
+  it("removes cards by id and keeps the other cards and every trip", async () => {
+    const s = seed();
+    await s.remove("cards", ["c1"]);
+    expect(s.data.cards.map((c) => c.id)).toEqual(["c2"]);
+    expect(s.data.trips.map((t) => t.id)).toEqual(["t1", "t2"]);
+  });
+
+  it("removes trips by id and keeps the cards", async () => {
+    const s = seed();
+    await s.remove("trips", ["t1"]);
+    expect(s.data.trips.map((t) => t.id)).toEqual(["t2"]);
+    expect(s.data.cards.map((c) => c.id)).toEqual(["c1", "c2"]);
+  });
+});
+
 describe("useTrips", () => {
   it("gives an account with no trips the example one, under ids of its own", async () => {
     const store = memoryTripStore();
