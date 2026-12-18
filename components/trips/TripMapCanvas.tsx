@@ -666,10 +666,13 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   }, [districts, scene, ready]);
 
   // The picked district's outline flares twice, just as the camera arrives.
+  const glowTick = glow?.tick;
+  const glowNow = useEffectEvent(() => glow);
   useEffect(() => {
     const m = map.current;
-    if (!m || !ready || !glow) return;
-    const z = glow.zone;
+    const g = glowNow();
+    if (!m || !ready || glowTick == null || !g) return;
+    const z = g.zone;
     (m.getSource("district-glow") as GeoJSONSource | undefined)?.setData({ type: "Feature", properties: {}, geometry: { type: "MultiPolygon", coordinates: z.rings.map((r) => [r]) } });
     const set = (v: number) => {
       // Leaving the tab removes the map before this effect's cleanup runs: nothing left to paint.
@@ -693,9 +696,8 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
     };
     raf = requestAnimationFrame(tick);
     return () => (cancelAnimationFrame(raf), set(0));
-    // glow is read through its tick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [glow?.tick, ready]);
+    // Re-runs on a new tick; the zone is read when it does.
+  }, [glowTick, ready]);
 
   useEffect(() => {
     const m = map.current;
@@ -708,12 +710,12 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
   const overviewKey = overview.map((p) => p.join(",")).join(";");
   useEffect(() => {
     const m = map.current;
-    if (!m || !overview.length) return;
+    const { overview: o, pad: p } = latest();
+    if (!m || !o.length) return;
     const c = m.getContainer();
-    m.setMinZoom(minZoom(overview, c.clientWidth || innerWidth, c.clientHeight || innerHeight, pad.edge));
-    // overview is read through overviewKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overviewKey, pad.edge]);
+    m.setMinZoom(minZoom(o, c.clientWidth || innerWidth, c.clientHeight || innerHeight, p.edge));
+    // Re-runs when the overview's points or the layout change.
+  }, [overviewKey, pad]);
 
   // Re-frame on a new day, reset, or stops being added/moved (the first frame is the initial bounds).
   const firstFrame = useRef(true);
@@ -724,12 +726,12 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
       firstFrame.current = false;
       return;
     }
-    if (!frame.length) return;
+    const { frame: f, pad: p } = latest();
+    if (!f.length) return;
     touched.current = false;
-    m.fitBounds(boundsOf(frame), { padding: pad.fit, maxZoom: MAX_ZOOM, duration: reducedMotion() ? 0 : 700 });
-    // frame is read through frameKey, which changes exactly when it should re-frame.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameKey, pad.edge]);
+    m.fitBounds(boundsOf(f), { padding: p.fit, maxZoom: MAX_ZOOM, duration: reducedMotion() ? 0 : 700 });
+    // Re-runs when frameKey or the layout changes; the frame is read then.
+  }, [frameKey, pad]);
 
   // The open pin: the camera flies to it at OPEN_ZOOM, leaving room above for
   // the bubble, which grows out of the pin's title and then follows the pin.

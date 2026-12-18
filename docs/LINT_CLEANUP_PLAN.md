@@ -110,7 +110,7 @@ Change site 3/4 yet (they keep `padding` until E2: there, use `pad.edge` only wh
 The new test uses a 40°-wide overview, since a small one clamps both paddings to the same floor zoom;
 it failed on the old code with the wide layout's min zoom (1.958 instead of 2.053).
 
-### E2. Glow, min zoom and re-frame trigger on a key (sites 2–4)
+### E2. ✅ 2026-12-18 Glow, min zoom and re-frame trigger on a key (sites 2–4)
 
 **Goal.** Each effect lists its trigger, and reads the object behind it through an effect event.
 
