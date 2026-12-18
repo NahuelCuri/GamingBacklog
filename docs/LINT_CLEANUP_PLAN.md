@@ -2,7 +2,112 @@
 
 The groups recorded in `eslint-suppressions.json`, worked down one at a time (one rule × one
 module per commit, each commit shrinking its own baseline with `npm run lint:prune`).
-Done so far: storage (PR #4), floating promises (#5), exhaustive-deps 5 of 11 (#6), refs 50 → 0 (#7), set-state-in-effect 13 → 0 (#8).
+Done so far: storage (PR #4), floating promises (#5), exhaustive-deps 5 of 11 (#6), refs 50 → 0 (#7), set-state-in-effect 13 → 0 (#8), exhaustive-deps disables 6 → 0 (#9).
+
+## Group: the last three (3)
+
+Three different rules, one hit each, in three modules. Each gets its own commit, and the baseline
+file is empty after L3.
+
+| # | File | Rule | What it hides | Tests today |
+|---|---|---|---|---|
+| L1 | `lib/trips/store.ts:147` | `no-restricted-syntax` (`as unknown as`) | `memoryTripStore.remove` writes to `data[kind]` through a cast | `store.test.tsx` uses the memory store, but not `remove` on it |
+| L2 | `components/collection/goal/Goal.tsx:205` | `react-hooks/preserve-manual-memoization` | `useMemo` deps spelled `goals?.goals`: the compiler infers `goals` | `lib/goals.test.ts` covers `goalHistory`; nothing renders `GoalWidget` |
+| L3 | `components/collection/CollectionHeader.tsx:79` | `@typescript-eslint/no-misused-promises` | `onSelect: signOut` hands a Promise-returning function to a `() => void` slot | `header.test.tsx` clicks "Sign out" |
+
+### L1. ✅ 2026-12-18 Memory trip store removes without a cast
+
+**Why.** `as unknown as` turns off type checking for the whole expression. Here it lets
+`remove` assign any array to `data.trips` or `data.cards`. It's dev-preview and test code, but
+agents copy it into real stores.
+
+**Files.** `lib/trips/store.ts`, `lib/trips/store.test.tsx`.
+
+**Changes.**
+- First a test in `store.test.tsx` (a new `describe("memoryTripStore")` or the existing one):
+  `remove("cards", ["c1"])` drops that card and keeps the others and every trip;
+  `remove("trips", ["t1"])` drops that trip and keeps the cards. Run it against the current code
+  (it should pass).
+- In `remove`:
+  ```ts
+  async remove(kind: TripKind, ids: string[]) {
+    const keep = <T extends { id: string }>(list: T[]) => list.filter((x) => !ids.includes(x.id));
+    if (kind === "trips") data.trips = keep(data.trips);
+    else data.cards = keep(data.cards);
+  },
+  ```
+
+**Don't.** Touch `upsert`'s plain `as { id: string }[]` widenings (not flagged, and out of scope).
+Change `TripStore`.
+
+**Verify.** `npx vitest run lib/trips/store.test.tsx`, `npm run lint:prune`, `npm run check`.
+
+### L2. ✅ 2026-12-18 GoalWidget's history memo lists what it reads
+
+**Why.** The compiler rule checks that hand-written deps match what the callback reads. Here
+`goals?.goals` (optional chain) and the inferred `goals` differ in spelling only, so the fix is a
+local variable, not a behaviour change.
+
+**Files.** `components/collection/goal/Goal.tsx`, new `components/collection/goal/Goal.test.tsx`.
+
+**Changes.**
+- First a characterization test: render `<GoalWidget />` inside `CollectionContext.Provider`.
+  Build the value like `makeCtx` in `components/collection/collection.test.tsx` (copy it; its
+  `actions: actions as never` may stay, since GoalWidget doesn't use actions).
+  Use `cfg: COLLECTIONS.books` (the only collection with a `goal`, `config/collections/books.ts:452`),
+  items with `status: "finished"` and a `finished` date in last year (the goal counts those), and `goals: { goals: { [lastYear]: 2 }, error: null, setGoal: vi.fn() }`.
+  Assert last year's row in the history shows its result. Rerender with a goals object whose
+  `goals` changed (`[lastYear]: 5`) and assert the row updates. Rerender with `goals: null`: renders nothing.
+  Read `GoalWidgetBody` and `goalHistory` (`lib/goals.ts:115`) to pick the text to assert.
+- Then in `GoalWidget`: `const saved = goals?.goals;` and
+  `const history = useMemo(() => (goal && saved ? goalHistory(goal, items, saved) : []), [goal, items, saved]);`
+  and `if (!goal || !saved) return null;` below it.
+
+**Don't.** Remove the `useMemo` (the React Compiler isn't on in `next.config`, so nothing would
+memoize it). Change `goalHistory`.
+
+**Verify.** The new test file, `npm run lint:prune`, `npm run check`, `npm run verify -- books`.
+
+### L3. ✅ 2026-12-18 [opus] `signOut` returns nothing
+
+**Why.** `signOut` already swallows its own errors (`lib/auth.tsx:92`), so its promise can never
+reject, and no caller awaits it (`grep -rn "await signOut"` finds nothing). Typing it
+`Promise<void>` invites every caller to handle a promise that carries nothing. The fix is the type
+at the source, not a `() => void signOut()` wrapper in each menu.
+
+**Files.** `lib/auth.tsx`, `components/collection/CollectionHeader.tsx` (no edit expected: the
+hit goes away with the type), any test or fake that implements `signOut`.
+
+**Changes.**
+- `AuthApi.signOut(): void`. The implementation:
+  ```ts
+  signOut() {
+    const done = () => {
+      setUser(null);
+      setStatus(sb ? "signedOut" : "unconfigured");
+    };
+    if (!sb) return done();
+    sb.auth.signOut().then(done, done);
+  },
+  ```
+  Same outcome as today: a failed sign-out still clears the user here.
+- The preview/dev auth provider (`lib/auth.tsx:115`): `signOut: () => {}`.
+- Fakes in tests that return a promise (`vi.fn()` is fine) need no change; fix any typed as `async`.
+- Main-session check: Supabase's `auth.signOut()` resolves with `{ error }` rather than rejecting
+  on most failures. Today that error is ignored too. Keep it ignored (sign-out must always leave
+  the user signed out here), but say so in a comment.
+
+**Don't.** Wrap the call site in `void`. Turn off `checksVoidReturn` for properties.
+
+**Verify.** `npm run check`, `npm run test:db` not needed (no schema). `npm run verify -- --db games`
+covers a signed-in page; and in the browser pane against local Supabase: sign out from the
+collection menu and from the home page, and land on the sign-in screen.
+
+**Done differently.** L1 and L2 ran in parallel worktrees and L3 here; the branches were merged
+and `eslint-suppressions.json` settled at `{}` with one prune. L3 also got `lib/auth.test.tsx` (sign-out
+with Supabase succeeding, reporting an error, throwing, and absent): nothing tested `signOut` before.
+
+**Group done 2026-12-18. The lint baseline is empty.**
 
 ## Group: `local/no-exhaustive-deps-disable` in `TripMapCanvas.tsx` (6)
 

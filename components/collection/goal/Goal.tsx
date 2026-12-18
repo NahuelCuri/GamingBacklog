@@ -202,8 +202,9 @@ export function GoalWidget() {
   const [year, setYear] = useState(now);
   const [editing, setEditing] = useState(false);
   const goal = cfg.goal;
-  const history = useMemo(() => (goal && goals?.goals ? goalHistory(goal, items, goals.goals) : []), [goal, items, goals?.goals]);
-  if (!goal || !goals?.goals) return null;
+  const saved = goals?.goals;
+  const history = useMemo(() => (goal && saved ? goalHistory(goal, items, saved) : []), [goal, items, saved]);
+  if (!goal || !saved) return null;
   return (
     <>
       <GoalWidgetBody goal={goal} goals={goals} year={year} now={now} history={history} onYear={setYear} onEdit={() => setEditing(true)} />
