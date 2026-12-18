@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released).
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 expanded, not started.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -476,7 +476,138 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 403 tes
 5. `npm run test:db`: the 95 existing tests and the new ones pass.
 6. No UI changed, so no `verify` run.
 
-### S4–S7
+### S4: Settings → Profile and friends
+
+**Goal:** from Settings, a signed-in user can:
+- set their handle and display name;
+- make their profile public or private;
+- send friend requests by handle;
+- accept or decline incoming requests;
+- cancel outgoing requests;
+- remove friends.
+
+Nothing about items or libraries changes here (S5).
+
+**Survey (2026-12-18)**
+- **Settings** is one modal, `components/settings/SettingsModal.tsx`, opened from `ShellProvider` (`settingsOpen`).
+  - It has an Appearance section (a `row` card) and a Libraries section (switch rows), then the admin panel and Done.
+  - Building blocks: `Eyebrow`, `Switch` (`components/ui/Modal.tsx`), and `accentButton` / `secondaryButton` / `dangerButton(confirming)` (`components/ui/Pills.tsx`).
+  - Text inputs use `w-full rounded-[9px] border border-wh bg-inset px-3 py-2.5 text-sm text-text` (local to `ItemModal.tsx`; `components/trips/ui.tsx` has its own `inputCls`).
+- **S3 gives** `useSharingStore()` (null when signed out or unconfigured) and `memorySharingStore()` for tests.
+- **Hook shape to copy:** `lib/hooks/useGoals.ts`. The loaded result is tagged with the store it belongs to, state is set only in `.then`, and a `live` flag guards unmount. (`react-hooks/set-state-in-effect` forbids setting state in the effect body.)
+- **Unaffected:** `/dev/preview` has no Supabase, so `useSharingStore()` is null there and the new sections are hidden. `components/shell/shell.test.tsx` opens Settings with no Supabase either.
+- **`npm run verify` only screenshots pages; it can't open the modal.** The browser check is done by the main session against local Supabase.
+
+**Files**
+- `lib/sharing/useSharing.ts`: add `useProfile` and `useFriends`.
+- `components/ui/Pills.tsx`: add `export const textInput = "w-full rounded-[9px] border border-wh bg-inset px-3 py-2.5 text-sm text-text outline-none transition-colors placeholder:text-dim hover:border-wl";`. Don't change `ItemModal` or trips.
+- `components/settings/ProfileSection.tsx`: new.
+- `components/settings/FriendsSection.tsx`: new.
+- `components/settings/SettingsModal.tsx`: render both.
+- `components/settings/ProfileSection.test.tsx`, `components/settings/FriendsSection.test.tsx`: new.
+
+**Changes**
+
+1. **Hooks** in `lib/sharing/useSharing.ts`:
+   ```ts
+   export interface ProfileApi {
+     /** Null until loaded (or when there's no store). */
+     profile: Profile | null;
+     error: string | null;
+     /** Saves, and on "ok" updates `profile`. A thrown error sets `error` and returns null. */
+     save(p: Partial<Pick<Profile, "handle" | "displayName" | "isPublic">>): Promise<ProfileUpdateResult | null>;
+   }
+   export function useProfile(store: SharingStore | null): ProfileApi
+
+   export interface FriendsApi {
+     /** Null until loaded. Order: incoming pending, accepted, outgoing pending; then handle. */
+     friends: Friend[] | null;
+     error: string | null;
+     /** On "pending" / "accepted" the list is reloaded. A thrown error sets `error` and returns null. */
+     request(handle: string): Promise<FriendRequestResult | null>;
+     /** Each runs the call, then reloads the list. Errors set `error`. */
+     respond(userId: string, accept: boolean): Promise<void>;
+     remove(userId: string): Promise<void>;
+   }
+   export function useFriends(store: SharingStore | null): FriendsApi
+   ```
+   - **Loading:** each hook loads once per store, as `useGoals` does: an entry tagged `{ store, … }`, so a result for another store reads as not loaded.
+   - **Reload after a change:** call `store.friends()` again and set it in `.then`. The list comes from the database, never patched by hand, so the `incoming` / `status` flags stay right.
+   - **Error text:** `errorMessage(e)` from `@/lib/supabase`.
+
+2. **`ProfileSection({ store }: { store: SharingStore })`**, under an `Eyebrow` "Profile". While `profile` is null, show one `row` with "Loading profile…" (`text-dim`).
+   - **Handle:**
+     - An input with `aria-label="Handle"`, an `@` prefix shown before it, and the current handle as its value.
+     - Saved on blur or Enter, only if the normalized value differs.
+     - Helper line below: "3–20 lowercase letters, numbers or _".
+     - On `"invalid"`, show "Use 3–20 lowercase letters, numbers or _." in `text-neg`; on `"taken"`, show "That handle is taken." The input keeps what was typed.
+     - On `"ok"`, the input shows the normalized handle.
+   - **Display name:**
+     - An input with `aria-label="Display name"`, placeholder "Optional", and `maxLength={50}`.
+     - Saved on blur or Enter if changed. An empty value saves `null`.
+   - **Public profile:**
+     - A `row` with `role="switch"` and `aria-checked`, the title "Public profile", and the `Switch`.
+     - Description: "Anyone can see your profile and the items you mark public. Friends always see what you share with friends."
+     - Clicking saves `isPublic` at once.
+     - No profile link yet: `/u/` comes in S6.
+   - **Errors:** `error` shows in the same red box as `AdminUsagePanel` (`rounded-[9px] border border-neg/25 bg-neg/8 px-3 py-2.5 text-xs text-neg`).
+
+3. **`FriendsSection({ store }: { store: SharingStore })`**, under an `Eyebrow` "Friends".
+   - **Add form:**
+     - A `<form>` with an input (`aria-label="Friend's handle"`, placeholder "Their handle, e.g. maria_g") and an "Add" button (`accentButton`, disabled while the input is blank or a request is in flight).
+     - Submit calls `request`. The message under the form (`role="status"`) depends on the result:
+
+       | Result | Message | Input |
+       |---|---|---|
+       | `pending` | "Request sent to @<handle>." | cleared |
+       | `accepted` | "You and @<handle> are now friends." | cleared |
+       | `not_found` | "No one has that handle." | kept |
+       | `self` | "That's your own handle." | kept |
+   - **List:** one row per friend, with the display name (if any) in `font-semibold` and `@handle` in `font-mono text-dim`. The actions depend on the kind of row:
+
+     | Row | Label | Actions |
+     |---|---|---|
+     | Incoming pending | "Wants to be friends" | "Accept" (`accentButton`), "Decline" (`secondaryButton`) |
+     | Accepted | none | "Remove" (`dangerButton`, two-step: the first click arms it as "Remove?", the second removes; it disarms on blur) |
+     | Outgoing pending | "Request sent" | "Cancel" (`secondaryButton`) |
+
+     Accessible names include the handle (`aria-label="Accept @maria_g"` etc.), so tests and screen readers can tell the rows apart.
+   - **Empty list:** "No friends yet. Add someone by their handle." in `text-dim`.
+   - **Errors:** shown in the red box.
+
+4. **`SettingsModal`**: `const sharing = useSharingStore();`. After the Appearance block and before `<Eyebrow>Libraries</Eyebrow>`, render `{sharing && <><ProfileSection store={sharing} /><FriendsSection store={sharing} /></>}`, with the same bottom spacing as the Appearance row (`mb-5`) after each section.
+
+**Don't**
+- Touch `lib/sharing/store.ts` beyond what a hook needs. If the store's API is missing something, stop and say so.
+- Show emails of other people anywhere. The modal's own `// email` line is the user's own and stays.
+- Add a profile link, `/u/` route, item visibility or library sharing UI (S5, S6).
+- Patch the friends list locally after a change instead of reloading it.
+- Set state in an effect body, or add `eslint-disable`, casts or `any`.
+
+**Verify**
+1. `npm run check` passes, and the lint baseline stays `{}`.
+2. **`ProfileSection.test.tsx`** (`memorySharingStore` with `people: [taken_one]`):
+   - It renders the handle.
+   - Typing "Bad Handle!" and blurring shows the invalid message, and the store's profile is unchanged.
+   - Typing "taken_one" shows "That handle is taken."
+   - Typing " New_One " and pressing Enter saves `new_one`, and the input shows `new_one`.
+   - Clearing the display name saves `null`.
+   - Clicking the public switch sets `state.profile.isPublic` and `aria-checked="true"`.
+   - A store whose `updateProfile` rejects shows the red error box.
+3. **`FriendsSection.test.tsx`** (`memorySharingStore` with `people` and `friends` seeded with one incoming pending, one accepted and one outgoing):
+   - The rows are in the order incoming, accepted, outgoing, with the right buttons.
+   - Accept moves the incoming row to accepted.
+   - Decline removes it.
+   - Cancel removes the outgoing row.
+   - Remove needs two clicks; one click and a blur leaves the friend.
+   - Adding: an unknown handle gives "No one has that handle." and keeps the input; the own handle gives "That's your own handle."; a known handle gives "Request sent to @…", clears the input and adds an outgoing row; a handle with an incoming request gives "…are now friends".
+   - The empty list shows the empty text.
+4. **Main session, browser pane:**
+   - Run `npm run dev:local` with two local users, then open Settings and check the sections in dark and light, desktop and mobile.
+   - Run a request → accept → remove round trip between the two users, and confirm there are no console errors.
+   - Run `npm run verify -- --db` (home) to check nothing else broke.
+
+### S5–S7
 
 Expanded when their turn comes. Notes for them:
 - **S5:**
