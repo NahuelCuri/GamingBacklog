@@ -32,7 +32,7 @@ Order: tests (E0), then the create-once effect with the padding fix (E1), the th
 through a key" effects (E2), and the open-pin pair (E3). Each fix step removes its own
 comments and runs `npm run lint:prune`, so the baseline count drops 6 → 5 → 2 → 0.
 
-### E0. Characterization tests with a fake MapLibre
+### E0. ✅ 2026-12-18 Characterization tests with a fake MapLibre
 
 **Goal.** Pin down today's behaviour of the six effects, so E1–E3 can't change it by accident.
 
@@ -74,6 +74,10 @@ comments and runs `npm run lint:prune`, so the baseline count drops 6 → 5 → 
 types: type the fake with only the members used, and `vi.mock` the module factory.
 
 **Verify.** `npx vitest run components/trips/TripMapCanvas.test.tsx` (all green), `npm run check`.
+
+**Done differently.** The fake also needed `LngLatBounds`, `addImage`, `setLayerZoomRange`, a
+mocked `maplibre-gl/dist/maplibre-gl.css`, and a stubbed canvas `getContext` (the label plates draw
+on `style.load`); `getStyle` wasn't needed. Real timers: no test waits on one. 8 tests.
 
 ### E1. Create-once effect reads its inputs through effect events (site 1)
 
