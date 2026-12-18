@@ -607,11 +607,154 @@ Nothing about items or libraries changes here (S5).
    - Run a request → accept → remove round trip between the two users, and confirm there are no console errors.
    - Run `npm run verify -- --db` (home) to check nothing else broke.
 
-### S5–S7
+### S5: library sharing and item visibility
+
+**Goal:** in games, books and movies the owner can:
+- choose which fields friends and visitors see;
+- choose the visibility of new items;
+- set one item's visibility in its form;
+- change the visibility of every item in the library at once.
+
+The first share never looks empty.
+
+**Survey (2026-12-18)**
+- **No multi-select exists** in the library (table, months and roulette). So "bulk" here means *every item in this library*, from the sharing dialog. Selecting rows is a separate feature, not this step.
+- **The item form:**
+  - `ItemModal` is generated from `cfg.modal.groups` (`collections.json`). Adding `visibility` there would also make it an MCP field (S3's Don't), so the form gets a hand-written control instead.
+  - It saves `itemFromDraft(cfg, draft)`, which **keeps only form fields**. So today an edit drops `visibility` from the item in memory. The database keeps the stored value, because S3 leaves a missing key out, but the UI would show it wrong until a reload.
+  - `draftFromItem` spreads the whole item, so the draft does carry `visibility`.
+- **Collection state:**
+  - `collectionActions` (`lib/data/collection-actions.ts`) writes optimistically: dispatch, then `write(op)`. On failure, `write` shows a sync error and refreshes.
+  - `collection-state` has `replace` and `upsert`.
+- **The ⋯ menu:**
+  - `CollectionHeader` builds the ⋯ menu from `MenuEntry[]` (Export, Import, Settings on mobile, Sign out).
+  - Its dialogs render beside the header, because of the header's backdrop filter.
+- **Field names:** `shareable_fields.field` holds column names (`release_date`, `platform_id`). The form's labels are on `ModalField.key` (`releaseDate`, `platform`). `SPECS[c].cols` maps one to the other, but `SPECS` is the stores' business (lint), so the store does the mapping.
+- **Rules:** a library with no saved rules shows only locked fields (S3 survey), and an empty list can't be told apart from "never saved".
+- **Preview:** `/dev/preview` has no Supabase, so `useSharingStore()` is null there and the sharing dialog's menu entry is hidden. The item form's control doesn't need the store, so it shows in the preview too.
+
+**Files**
+- `lib/sharing/store.ts`: `ShareableField` gains `key`.
+- `lib/sharing/useSharing.ts`: `useLibrarySharing`.
+- `lib/collection/draft.ts`: `itemFromDraft` keeps `visibility`.
+- `lib/data/collection-actions.ts`: `setVisibility`.
+- `components/collection/sharing/VisibilityPicker.tsx`: new.
+- `components/collection/sharing/LibrarySharingDialog.tsx`: new.
+- `components/collection/ItemModal.tsx`: render the picker.
+- `components/collection/CollectionHeader.tsx`: a "Sharing" menu entry and the dialog.
+- Tests:
+  - `lib/collection/draft.test.ts`;
+  - `lib/data/data.test.ts` (or the file that tests `collectionActions`);
+  - `lib/sharing/store.test.ts`;
+  - `components/collection/sharing/LibrarySharingDialog.test.tsx` (new);
+  - `components/collection/sharing/VisibilityPicker.test.tsx` (new);
+  - `tests/db/sharing-store.db.test.ts` (the `key` mapping).
+
+**Changes**
+
+1. **`ShareableField.key`** (`lib/sharing/store.ts`):
+   - Add `key: string`, the item field name: the `f` of the `SPECS[c].cols` entry whose `cols` includes `field`. If none matches, it falls back to `field` itself.
+   - `supabaseSharingStore.shareableFields` fills it in. `memorySharingStore` takes the fields as given (tests set `key`).
+   - Export `SHARING_VISIBILITY_LABELS: Record<Visibility, string> = { private: "Only me", friends: "Friends", public: "Public" }` for the UI.
+
+2. **`itemFromDraft` keeps visibility** (`lib/collection/draft.ts`): after the field loop, `if (d.visibility === "private" || d.visibility === "friends" || d.visibility === "public") out.visibility = d.visibility;`.
+   - Nothing else changes. A new item's draft has no `visibility` unless the picker set one.
+
+3. **`collectionActions.setVisibility`** (`lib/data/collection-actions.ts`):
+   ```ts
+   /** Optimistic: sets `visibility` on those items in memory, then runs `save` (the sharing store's bulk update). */
+   setVisibility(ids: string[], visibility: string, save: () => Promise<void>): Promise<void>
+   ```
+   - It dispatches `replace`, with the matching items copied with the new `visibility`, then calls `write(save)`.
+   - It takes the save as a function, so `collection-actions.ts` doesn't import the sharing store.
+
+4. **`useLibrarySharing(store: SharingStore | null, c: SharedCollection | null)`** (`lib/sharing/useSharing.ts`). It loads `shareableFields(c)`, `librarySharing(c)` and `myProfile()` together, in the same pattern as S4's hooks: tagged with `{ store, c }`, state set only in `.then`.
+   ```ts
+   export interface LibrarySharingApi {
+     /** Null until loaded. */
+     fields: ShareableField[] | null;
+     sharing: LibrarySharing | null;
+     profile: Profile | null;
+     /** True when neither audience has any rule saved: the dialog shows the suggested fields. */
+     unsaved: boolean;
+     error: string | null;
+     setDefaultVisibility(v: Visibility): Promise<void>;
+     /** Saves both audiences' lists (two setShareRules calls), then reloads `sharing`. */
+     saveRules(rules: Record<Audience, string[]>): Promise<void>;
+   }
+   ```
+   Errors from the calls go to `error` (`errorMessage`) and aren't rethrown.
+
+5. **`VisibilityPicker({ value, onChange, disabled? })`**:
+   - Three buttons in a `role="radiogroup"` with `aria-label="Who can see this"`, labelled from `SHARING_VISIBILITY_LABELS`, with `aria-checked` on each. Same look as the Settings theme toggle (`aria-pressed` styles become `aria-checked`).
+   - `value: Visibility | undefined`. When it's undefined, nothing is checked and the line under it reads "Uses the library default."
+   - Under the picker, in `text-dim text-[11.5px]`: "What friends and visitors see is set in ⋯ → Sharing."
+
+6. **`ItemModal`**:
+   - For `cfg.key` in `SHARED_COLLECTIONS` only, render a labelled block "Visible to" with the `VisibilityPicker` after the last form group, before the footer, in both docked and dialog layouts.
+   - `value` is `draft.visibility` when it is valid, else undefined. `onChange` sets `draft.visibility`, through the form's existing setter, so the unsaved-changes check sees it.
+   - Expenses never show it.
+
+7. **`LibrarySharingDialog({ store, onClose })`**, a `Modal` with the label "Sharing". It reads `cfg`, `collection`, `items` and `actions` from `useCollectionCtx()`. Sections, top to bottom:
+   - **Profile notice:**
+     - If `profile.isPublic` is false: "Your profile is private: only friends see your shared items, even ones marked Public." with a button "Open Settings" that calls `useShell().openSettings`. (Settings opens over the dialog; closing the dialog first is fine.)
+     - If public: "Your profile is public." in `text-dim`.
+   - **"New items":** a `VisibilityPicker` bound to `sharing.defaultVisibility`, saved on change with `setDefaultVisibility`. The helper line is replaced by "Applies to items you add from now on, here and from the MCP."
+   - **"What they see":**
+     - A two-column checkbox grid, Friends and Public, one row per non-locked field.
+     - Each label is the form's label for `field.key` (`cfg.modal.groups` → `ModalField.label`), falling back to `key`.
+     - Above it: "Always shown: Title, Cover…", from the locked fields' labels.
+     - **Initial checks:** if `unsaved`, use `defaultFriends` / `defaultPublic`, with the note "Suggested. Not saved yet: friends and visitors see only the title until you save." Otherwise use `sharing.rules`.
+     - A "Save" button (`accentButton`) is enabled when the checks differ from what's saved, or always while `unsaved`. It calls `saveRules` and shows "Saved." (`role="status"`).
+     - Ticking Public doesn't tick Friends (the database already shows a friend the friends list).
+   - **"All items":**
+     - Counts by visibility over `items`, e.g. "283 items: 270 only me · 10 friends · 3 public".
+     - Three buttons, one per visibility, each opening an inline confirm: "Make all 283 items visible to Friends?" with Confirm / Cancel.
+     - Confirm calls `actions.setVisibility(allIds, v, () => store.setVisibility(c, allIds, v))`.
+     - Items with no `visibility` in memory (not yet reloaded) count as "only me".
+   - **First share is never empty:** before `setDefaultVisibility(v)` or a bulk change to `friends` / `public`, if `unsaved`, it first calls `saveRules` with the checks shown. The "What they see" note then says "Saved."
+   - **Loading and errors:** while `fields`, `sharing` or `profile` is null, show "Loading sharing…". Errors go in the red box (S4's style).
+
+8. **`CollectionHeader`**:
+   - `const sharing = useSharingStore();`.
+   - When `sharing` and `SHARED_COLLECTIONS.includes(collection)`, add `{ label: "Sharing", title: "Who sees this library", disabled: !ready, onSelect: () => setSharingOpen(true) }` to the menu before Export.
+   - Render `{sharingOpen && <LibrarySharingDialog store={sharing} onClose={() => setSharingOpen(false)} />}` beside the import dialog.
+
+**Don't**
+- Add `visibility` to `collections.json`, `cfg.modal.groups` or the MCP tools.
+- Add multi-select to the table or any view.
+- Change migrations, RLS or `lib/db/types.ts`. If the store's API can't do something, stop and say so.
+- Show a sharing UI for expenses or trips.
+- Rewrite items to change visibility (no `putAll` for it): bulk changes go through `store.setVisibility`.
+- Set state in an effect body, or add `eslint-disable`, casts or `any`.
+
+**Verify**
+1. `npm run check` passes, and the lint baseline stays `{}`. `npm run test:db` passes.
+2. **Unit tests:**
+   - `itemFromDraft` keeps a valid `visibility`, drops an invalid one, and adds none to a fresh draft.
+   - `collectionActions.setVisibility` patches only the given ids in state and calls `save`. A rejecting `save` sets `syncError` and refreshes.
+   - The memory store returns `key`.
+3. **`tests/db/sharing-store.db.test.ts`:** `shareableFields("games")` maps `release_date` to `releaseDate` and `platform_id` to `platform`, and `title` to `title`.
+4. **`VisibilityPicker.test.tsx`:**
+   - With no value nothing is checked and the default line shows.
+   - Clicking Friends calls `onChange("friends")`.
+5. **`LibrarySharingDialog.test.tsx`** (a `memorySharingStore` with games fields: locked `title`; `score` with both defaults; `hours` with friends only; a collection context with 3 items and a spy `actions.setVisibility`):
+   - Unsaved: `score` is checked in both columns and `hours` only under Friends, and the "Not saved yet" note shows.
+   - Saving stores `{ friends: ["hours", "score"], public: ["score"] }` (any order) in the memory state.
+   - Setting "New items" to Friends while unsaved saves the suggested rules first, then the default.
+   - A private profile shows the notice; a public one doesn't.
+   - Bulk to Public asks to confirm and then calls `actions.setVisibility` with all 3 ids. Cancel calls nothing.
+6. **`ItemModal`** (in the existing collection tests, or a new file):
+   - Editing a games item shows "Visible to", and picking Friends then saving puts `visibility: "friends"` in the saved item.
+   - Expenses show no picker.
+7. **Main session, browser:**
+   - Preview: the picker in the item form, in dark and light, desktop and mobile.
+   - `npm run dev:local` with two local users: the owner opens ⋯ → Sharing, saves rules, makes an item Friends, and the friend sees it through the store (until S6's page exists, check it with the reader in a db test or the console).
+   - `npm run verify -- --db games books movies`.
+
+### S6–S7
 
 Expanded when their turn comes. Notes for them:
-- **S5:**
-  - A library with no saved rules shares only locked fields, even with items set to `friends` / `public`. The settings screen should show the `default_*` flags from `shareable_fields` as the starting selection and save them (`setShareRules`) the first time sharing is turned on. Otherwise the first share looks empty.
 - **S6:**
   - Static export: one route `/u/`, which reads `?h=` in the browser.
   - No FAB, no editing, no import.
