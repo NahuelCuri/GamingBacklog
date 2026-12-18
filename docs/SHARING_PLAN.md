@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: planning. Nothing implemented.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 expanded, not started.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -282,11 +282,200 @@ Local: `20261214020046_shared_views.sql` (main session) applied. `tests/db/share
    - `anon`'s privileges on them are `SELECT` only;
    - the views return 0 rows, since nothing is shared yet.
 
-### S3–S7
+### S3: client data layer
+
+**Goal:** everything S4–S6 read or write in the database goes through one tested module, with no UI yet:
+- Items carry `visibility`.
+- Saving an item never changes its visibility unless the item says so.
+
+**Survey (2026-12-18)**
+- The app (`lib/data/store.ts`) and the MCP (`backlog-tools.ts`, `put`) both write items with `fromObj` + `upsert`. `rows.ts` doesn't map `visibility` yet.
+- **The trap (this corrects the earlier note here):**
+  - `apply_default_visibility` is a `BEFORE INSERT` trigger. Postgres runs it for `insert … on conflict do update` *before* the conflict check, so `excluded.visibility` is whatever the trigger set.
+  - So an upsert row that sends `visibility: null` replaces an existing item's visibility with the library default. Only a row that leaves the key out keeps the stored value, because PostgREST's `on conflict` updates only the columns it was sent.
+  - supabase-js, given an array, sends the union of all rows' keys and fills missing ones with null. So a single batch that mixes items with and without `visibility` hits the same trap. Old export files and new items have no `visibility`.
+- **MCP:**
+  - `checkKeys` limits add and update fields to `collections.json`, so the MCP can't set `visibility`.
+  - `update_*` merges the stored item, so after this step it re-sends the stored value.
+  - Adds send none, so the trigger applies the library default, as intended.
+- **`Item`** is `{ id } & Record<string, unknown>`: no type change is needed.
+- **Generated types:** `friend_list` types `display_name` as `string`, but it is nullable. `request_friend` returns `string`.
+- **Lint:** only the `DATA_LAYER` files in `eslint.config.mjs` may import `getSupabase`. A store factory is kept out of UI with `no-restricted-imports` `importNames`.
+- **Share rules:** a library with no rules saved shows only locked fields; the `default_*` flags in `shareable_fields` are not applied by the database. That's S5's to handle (see its note), not this step's.
+
+**Files**
+- `supabase/functions/_shared/rows.ts`: the `visibility` column, plus `splitByVisibility`.
+- `lib/data/store.ts`: upsert in groups.
+- `supabase/functions/_shared/backlog-tools.ts`: `put` upserts in groups (only that function changes).
+- `lib/sharing/store.ts`: new.
+- `lib/sharing/useSharing.ts`: new, the hooks.
+- `eslint.config.mjs`:
+  - add `"lib/sharing/**"` to `DATA_LAYER`;
+  - add `{ name: "@/lib/sharing/store", importNames: ["supabaseSharingStore", "supabaseProfileReader"], message: STORE_MSG }` to the UI boundary paths;
+  - add `useSharingStore` / `useProfileReader` to `STORE_MSG`'s list of hooks.
+- `tests/rows.test.ts`: new cases.
+- `lib/sharing/store.test.ts`: new, the memory store.
+- `tests/db/sharing-store.db.test.ts`: new, against local Supabase.
+- `tests/db/helpers.ts`: only if `createUser`'s client isn't assignable to `DB` (type it as `DB` there rather than casting in the test).
+
+**Changes**
+
+1. **`rows.ts`**
+   - In `SPECS.games`, `SPECS.books` and `SPECS.movies`, append this column (not trips: S7; not expenses: never shared):
+     ```ts
+     const VISIBILITY = ["private", "friends", "public"];
+     const visibility = (): Col => custom(
+       "visibility", ["visibility"],
+       // Only a valid value is sent. Anything else leaves the key out, so the stored
+       // value is kept (upsert) or the library default applies (insert).
+       (v, out) => { if (typeof v === "string" && VISIBILITY.includes(v)) out.visibility = v; },
+       (r) => r.visibility ?? undefined,
+     );
+     ```
+     It never returns `BAD`, so an invalid value is dropped, not kept in `extra`. It is in `known` through `cols`, so it never lands in `extra` either.
+   - Export:
+     ```ts
+     /**
+      * Rows grouped so each upsert sends the same columns: rows that set `visibility`
+      * and rows that don't. Sending null instead would let the insert trigger replace
+      * a stored visibility with the library default (docs/SHARING_PLAN.md, S3).
+      */
+     export function splitByVisibility<T extends Row>(rows: T[]): T[][]
+     ```
+     It returns the non-empty groups, rows with `visibility` first, keeping order within each group.
+   - Add `splitByVisibility` to the rows.ts `importNames` list in `eslint.config.mjs`: it is the stores' job.
+
+2. **`lib/data/store.ts`** `upsert`: for each group of `splitByVisibility(rows)`, `await check(sb.from(table).upsert(asInsert(table, group), { onConflict: "user_id,id" }))`, one after the other. `memoryStore` is unchanged.
+
+3. **`backlog-tools.ts`** `put`: the same loop over `splitByVisibility(rows)`. `memoryRows` is unchanged.
+
+4. **`lib/sharing/store.ts`**
+   ```ts
+   export type Visibility = "private" | "friends" | "public";
+   export type Audience = "friends" | "public";
+   export type SharedCollection = "games" | "books" | "movies";
+   export const SHARED_COLLECTIONS: readonly SharedCollection[] = ["games", "books", "movies"];
+
+   export interface Profile { userId: string; handle: string; displayName: string | null; isPublic: boolean }
+   export interface Friend { userId: string; handle: string; displayName: string | null; status: "pending" | "accepted"; incoming: boolean }
+   export type FriendRequestResult = "pending" | "accepted" | "not_found" | "self";
+   export type ProfileUpdateResult = "ok" | "taken" | "invalid";
+   export interface ShareableField { field: string; locked: boolean; defaultFriends: boolean; defaultPublic: boolean }
+   export interface LibrarySharing { defaultVisibility: Visibility; rules: Record<Audience, string[]> }
+   export interface SharedItem { audience: Audience; item: Item }
+
+   /** Lowercased, trimmed handle if it fits the database's CHECK, else null. */
+   export function normalizeHandle(s: string): string | null   // /^[a-z0-9_]{3,20}$/
+
+   /** The signed-in user's own sharing data. */
+   export interface SharingStore {
+     myProfile(): Promise<Profile>;
+     /** Only the fields given change. Unique violation → "taken"; check violation or a bad handle → "invalid". */
+     updateProfile(p: Partial<Pick<Profile, "handle" | "displayName" | "isPublic">>): Promise<ProfileUpdateResult>;
+     friends(): Promise<Friend[]>;
+     /** P0002 → "not_found", 22023 → "self"; other errors throw. */
+     requestFriend(handle: string): Promise<FriendRequestResult>;
+     respondFriend(userId: string, accept: boolean): Promise<void>;
+     /** Unfriend, cancel or decline. */
+     removeFriend(userId: string): Promise<void>;
+     /** Ordered by locked first, then field name. */
+     shareableFields(c: SharedCollection): Promise<ShareableField[]>;
+     /** `defaultVisibility` is "private" when no library_settings row exists; rules are [] when none are saved. */
+     librarySharing(c: SharedCollection): Promise<LibrarySharing>;
+     setDefaultVisibility(c: SharedCollection, v: Visibility): Promise<void>;
+     /** Replaces that audience's list (rpc set_share_rules; locked fields are skipped by the database). */
+     setShareRules(c: SharedCollection, audience: Audience, fields: string[]): Promise<void>;
+     /** Bulk change, without rewriting the items. No-op for []. */
+     setVisibility(c: SharedCollection, ids: string[], v: Visibility): Promise<void>;
+   }
+
+   /** What anyone (signed in or not) can read about other people. */
+   export interface ProfileReader {
+     /** Null when there's no such handle or the caller may not see it (RLS). */
+     profileByHandle(handle: string): Promise<Profile | null>;
+     /** Items the owner shares with the caller, through `<c>_shared`. */
+     sharedItems(c: SharedCollection, ownerId: string): Promise<SharedItem[]>;
+   }
+
+   export function supabaseSharingStore(sb: DB, uid: string): SharingStore
+   export function supabaseProfileReader(sb: DB): ProfileReader
+   export function memorySharingStore(init?: Partial<MemorySharingState>): SharingStore & { state: MemorySharingState }
+   export function memoryProfileReader(init?: { profiles?: Profile[]; items?: Record<string, (SharedItem & { ownerId: string; collection: SharedCollection })[]> }): ProfileReader
+   ```
+   - **Queries:**
+     - `myProfile`: `profiles` `.eq("user_id", uid).single()`.
+     - `updateProfile`: map to `handle` / `display_name` / `is_public`, then `.update(...).eq("user_id", uid)`. Return `"invalid"` without calling when `handle` is given and `normalizeHandle` returns null.
+     - `friends`: `rpc("friend_list")`, with `status` narrowed by a guard (an unknown value is `"pending"`).
+     - `librarySharing`: one select on `library_settings` (`maybeSingle`) and one on `library_share_rules`, both `.eq("user_id", uid).eq("collection", c)`.
+     - `setDefaultVisibility`: upsert `library_settings` `{ user_id, collection, default_visibility }` on `user_id,collection`.
+     - `setVisibility`: `.from(c).update({ visibility }).eq("user_id", uid).in("id", ids)`.
+   - **`sharedItems`:**
+     - `.from(\`${c}_shared\`).select("*").eq("user_id", ownerId)`. `*` is fine here: the view is the allow-list.
+     - Map each row with `toObj(c, row, ctx)`, where for games `ctx = { platforms: await loadPlatforms(sb) }`.
+     - Then delete from the object every field whose `SPECS[c]` columns aren't all present in the row. Otherwise `bool`/`list` readers invent `owned: false` and the like for columns the view doesn't have. The view has no `extra` column, which `toObj` already handles.
+     - `audience` comes from the row; it is not put on the item.
+   - **`profileByHandle`:** `normalizeHandle`, then `profiles` `.eq("handle", h).maybeSingle()`. An invalid handle returns null without a call.
+   - **Errors:** every Postgrest error not mapped above is thrown as is, like `check` in `lib/data/store.ts`.
+   - **Memory store:** state is `{ profile, friends, people: Profile[], fields: Record<SharedCollection, ShareableField[]>, settings, rules, visibility: Record<string, Visibility> }`.
+     - `requestFriend` finds a handle in `people` (`"not_found"` otherwise, `"self"` for the own handle) and adds a pending outgoing `Friend`. It is enough for S4/S5 component tests, not a model of the database.
+
+5. **`lib/sharing/useSharing.ts`** (`"use client"`), shaped like `useStore`:
+   - `useSharingStore(): SharingStore | null`, which is null when signed out or unconfigured.
+   - `useProfileReader(): ProfileReader | null`, which is null only when Supabase is unconfigured; it works signed out (the anon role reads public profiles and views).
+
+**Don't**
+- Touch migrations, RLS or `lib/db/types.ts`. If a query needs a database change, stop and say so.
+- Add UI, routes or Settings entries (S4–S6), or put `visibility` into `collections.json` (it would become an MCP and form field).
+- Map `visibility` for trips or trip cards, or touch `trip_shares` / `share_trip`.
+- Send `visibility: null` anywhere, or upsert a batch without `splitByVisibility`.
+- Add `as` casts on query results beyond the existing `asInsert`; narrow with guards (as `toRole` does in `lib/trips/store.ts`).
+- Change `memoryStore`'s or `memoryRows`' behaviour.
+
+**Verify**
+1. `npm run check`, and `npm run lint:baseline` stays `{}`.
+2. **`tests/rows.test.ts`:**
+   - `fromObj("games", { id, title, visibility: "friends" })` has `visibility: "friends"`.
+   - Without it, or with `"secret"`, `fromObj` output has no `visibility` key, and `extra` has none either.
+   - `toObj` reads it back, and `selectList("games")` includes `visibility`. Same for books and movies.
+   - `fromObj("expenses", …)` and `fromObj("trips", …)` never have it.
+   - `splitByVisibility` on `[a(v), b(), c(v)]` gives `[[a, c], [b]]`; on `[]` it gives `[]`.
+3. **`lib/sharing/store.test.ts`** (memory store):
+   - `normalizeHandle`: `" Nahu_1 "` gives `"nahu_1"`; `"ab"`, `"a-b"` and 21 characters give null.
+   - `requestFriend` results; `updateProfile` with a bad handle gives `"invalid"`.
+4. **`npm run db:start`, then `tests/db/sharing-store.db.test.ts`**, with users `A` (owner), `F` (friend) and `anon()`, all through the stores, not raw queries:
+   - **Visibility survives saves:**
+     - `A` saves game `g1` through `supabaseStore` with no `visibility`, and it reads back `private`.
+     - `setVisibility("games", [g1], "friends")`.
+     - `putOne(g1 without visibility)`: still `friends`.
+     - With `setDefaultVisibility("games", "public")`, `putAll([g1 without visibility, new g2 without, g3 with "private"])` gives g1 still `friends`, g2 `public`, g3 `private`.
+     - `load()` returns items with `visibility`.
+   - **Profile:**
+     - `updateProfile({ handle: "taken one" })` gives `"invalid"`.
+     - `F`'s handle gives `"taken"`.
+     - A fresh valid handle gives `"ok"`, and `myProfile` shows it.
+   - **Friends:**
+     - `F.requestFriend(A's handle)` returns `"pending"`, and `A.friends()` shows `F` with `incoming: true`.
+     - `respondFriend(F, true)`, then both see `accepted`.
+     - `requestFriend("nobody_here")` gives `"not_found"`, and the own handle gives `"self"`.
+     - `removeFriend` empties both lists.
+   - **Library sharing:**
+     - With no settings, `librarySharing("games")` gives `{ defaultVisibility: "private", rules: { friends: [], public: [] } }`.
+     - After `setShareRules("games", "friends", ["score", "title"])` and `setDefaultVisibility("games", "friends")`, it gives `friends` / `["score"]`.
+     - `shareableFields("games")` lists `title` as locked and doesn't list `price`.
+   - **Reader:**
+     - With `A` public, `g2` public, and public rules `["score"]`, `supabaseProfileReader(anon())` finds A by handle.
+     - `sharedItems("games", A.id)` returns `g2` with `audience: "public"`, its `title` and `score`, and no `owned`, `price`, `hours`, `visibility` or `extra` key.
+     - Signed in as `F` (friend), friends rules apply.
+     - An unknown handle gives null.
+   - Clean up the users in `afterAll` (`deleteUsers`).
+5. `npm run test:db`: the 95 existing tests and the new ones pass.
+6. No UI changed, so no `verify` run.
+
+### S4–S7
 
 Expanded when their turn comes. Notes for them:
-- **S3:**
-  - `visibility` needs adding to `rows.ts` and the `Item` mapping. The column has no default after S1, and that's fine: an upsert that doesn't send it keeps the stored value, and an insert gets the library default.
+- **S5:**
+  - A library with no saved rules shares only locked fields, even with items set to `friends` / `public`. The settings screen should show the `default_*` flags from `shareable_fields` as the starting selection and save them (`setShareRules`) the first time sharing is turned on. Otherwise the first share looks empty.
 - **S6:**
   - Static export: one route `/u/`, which reads `?h=` in the browser.
   - No FAB, no editing, no import.
