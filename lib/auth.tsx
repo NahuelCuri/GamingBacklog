@@ -26,7 +26,8 @@ interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
   submit(mode: AuthMode, email: string, password: string): Promise<AuthResult>;
-  signOut(): Promise<void>;
+  /** Always leaves this device signed out; nothing to wait for or handle. */
+  signOut(): void;
 }
 
 /** Client-side checks before calling Supabase (same rules and messages as legacy). */
@@ -89,12 +90,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { error: errorMessage(e) };
         }
       },
-      async signOut() {
-        try {
-          await sb?.auth.signOut();
-        } catch {}
-        setUser(null);
-        setStatus(sb ? "signedOut" : "unconfigured");
+      signOut() {
+        const done = () => {
+          setUser(null);
+          setStatus(sb ? "signedOut" : "unconfigured");
+        };
+        if (!sb) return done();
+        // Signed out here whatever Supabase answers: a failed revoke (offline, an
+        // expired token) still clears the local session, and the user shouldn't be stuck.
+        sb.auth.signOut().then(done, done);
       },
     }),
     [sb, status, user],
@@ -112,7 +116,7 @@ export function useAuth(): AuthContextValue {
 /** Dev preview only: a fixed signed-in user, no Supabase. */
 export function PreviewAuthProvider({ user, children }: { user: AuthUser; children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
-    () => ({ status: "signedIn", user, submit: async () => ({}), signOut: async () => {} }),
+    () => ({ status: "signedIn", user, submit: async () => ({}), signOut: () => {} }),
     [user],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
