@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Characterization tests for TripMapCanvas against a fake MapLibre: they pin down what the
 // map's effects do today (what re-runs them, what they read), so refactors can't change it by accident.
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { District } from "@/lib/trips/districts";
@@ -211,6 +211,18 @@ describe("open pin", () => {
     expect(map.easeTo).toHaveBeenCalledTimes(1);
     expect(map.easeTo.mock.calls[0][0]).toMatchObject({ center: [11, 21], zoom: 15 });
     rerender({ open: "p2", scene: { pins: [pin("p1", 1, [10, 20]), pin("p2", 0, [11, 21], "renamed")], route: [] } });
+    expect(map.easeTo).toHaveBeenCalledTimes(1);
+  });
+  it("the bubble follows the open pin to where an edit moved it", () => {
+    const { map, rerender } = renderCanvas({ bubble: <p>card</p> });
+    ready(map);
+    rerender({ open: "p2", bubble: <p>card</p> });
+    const el = screen.getByText("card").parentElement!.parentElement!;
+    // The fake project() maps [lng, lat] to { x: lng, y: lat }; an unnumbered pin's bubble sits 11px up.
+    expect(el.style.transform).toBe("translate(11px, 10px) translate(-50%, -100%)");
+    rerender({ open: "p2", bubble: <p>card</p>, scene: { pins: [pin("p1", 1, [10, 20]), pin("p2", 0, [50, 60])], route: [] } });
+    act(() => map.fire("move"));
+    expect(el.style.transform).toBe("translate(50px, 49px) translate(-50%, -100%)");
     expect(map.easeTo).toHaveBeenCalledTimes(1);
   });
 });

@@ -130,7 +130,7 @@ and memoizing on a string key would trip `preserve-manual-memoization`.
 **Verify.** The file's tests (sites 2–4 unchanged), `npm run lint:prune`, `npm run check`,
 `npm run verify -- trips`.
 
-### E3. [opus] Open pin and nudge (sites 5–6)
+### E3. ✅ 2026-12-18 [opus] Open pin and nudge (sites 5–6)
 
 **Goal.** The open-pin effect still re-runs only for another pin, but the bubble follows the pin
 where it is now.
@@ -154,6 +154,13 @@ where it is now.
 **Verify.** The file's tests, `npm run lint:prune` (baseline: `TripMapCanvas.tsx` gone),
 `npm run check`, `npm run verify -- trips`, and in the browser pane: open a stop's bubble on the
 map, edit its location, check the bubble moves with the pin.
+
+**Done differently.** In the app, saving a new location from the editor closes the bubble, so the
+stale position only showed for changes arriving while it stays open (another trip member's edit).
+The new test failed on the old code (bubble stayed at the pin's old point). An effect event called
+from the layout effect did see the new props (the test opens and checks in the same render).
+
+**Group done 2026-12-18.** `TripMapCanvas.tsx` is out of the baseline.
 
 ## Group: `react-hooks/set-state-in-effect` (13)
 

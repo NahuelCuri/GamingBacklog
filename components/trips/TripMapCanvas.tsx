@@ -735,9 +735,11 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
 
   // The open pin: the camera flies to it at OPEN_ZOOM, leaving room above for
   // the bubble, which grows out of the pin's title and then follows the pin.
+  // Re-runs for another pin, not for edits to this one: those are read when the bubble is placed.
+  const pinNow = useEffectEvent((id: string) => scene.pins.find((p) => p.id === id));
   useLayoutEffect(() => {
     const m = map.current;
-    const pin = open ? scene.pins.find((p) => p.id === open) : undefined;
+    const pin = open ? pinNow(open) : undefined;
     if (!m || !ready || !pin) return;
     const H = m.getContainer().clientHeight;
     setBubbleMax(Math.max(160, Math.round(H * 0.62)));
@@ -746,9 +748,11 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
     m.easeTo({ center: pin.at, zoom: OPEN_ZOOM, offset: [0, Math.round(H * 0.3)], duration: still ? 0 : ZOOM_IN });
     const place = () => {
       const el = bubbleEl.current;
-      if (!el) return;
-      const { x, y } = m.project(pin.at);
-      el.style.transform = `translate(${x}px, ${y - lift(pin)}px) translate(-50%, -100%)`;
+      // Where the pin is now: its stop may have been moved since it opened.
+      const p = pinNow(pin.id);
+      if (!el || !p) return;
+      const { x, y } = m.project(p.at);
+      el.style.transform = `translate(${x}px, ${y - lift(p)}px) translate(-50%, -100%)`;
     };
     place();
     // The bubble waits out most of the zoom, then grows as the camera settles.
@@ -763,14 +767,13 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
       clearTimeout(hide);
       if (map.current) m.setFilter("pin-label", ["!", ["get", "off"]]);
     };
-    // Re-runs for another pin, not for edits to this one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, ready]);
   // The open pin double-clicked again: back to it if the map has wandered,
   // then the bubble bounces lightly, so the eye finds it.
   useEffect(() => {
     const m = map.current;
-    const pin = open ? sceneNow().pins.find((p) => p.id === open) : undefined;
+    const o = openNow();
+    const pin = o ? sceneNow().pins.find((p) => p.id === o) : undefined;
     if (!nudge || !m || !pin) return;
     const c = m.getContainer();
     const off: [number, number] = [0, Math.round(c.clientHeight * 0.3)];
@@ -791,7 +794,6 @@ export default function TripMapCanvas({ scene, frame, overview, frameKey, hot, c
     );
     return () => a?.cancel();
     // Only a new nudge plays it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nudge]);
 
   // Closing: the bubble shrinks back into the pin, then goes.
