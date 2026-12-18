@@ -79,7 +79,7 @@ types: type the fake with only the members used, and `vi.mock` the module factor
 mocked `maplibre-gl/dist/maplibre-gl.css`, and a stubbed canvas `getContext` (the label plates draw
 on `style.load`); `getStyle` wasn't needed. Real timers: no test waits on one. 8 tests.
 
-### E1. Create-once effect reads its inputs through effect events (site 1)
+### E1. ✅ 2026-12-18 Create-once effect reads its inputs through effect events (site 1)
 
 **Goal.** The map is still created once, but its handlers read the current padding.
 
@@ -105,6 +105,10 @@ Change site 3/4 yet (they keep `padding` until E2: there, use `pad.edge` only wh
 
 **Verify.** The file's tests, `npm run lint:prune`, `npm run check`, `npm run verify -- trips` and
 `npm run verify -- --mobile trips`.
+
+**Done differently.** Sites 3 and 4 list `pad.edge` (the old `padding`) in their deps until E2.
+The new test uses a 40°-wide overview, since a small one clamps both paddings to the same floor zoom;
+it failed on the old code with the wide layout's min zoom (1.958 instead of 2.053).
 
 ### E2. Glow, min zoom and re-frame trigger on a key (sites 2–4)
 

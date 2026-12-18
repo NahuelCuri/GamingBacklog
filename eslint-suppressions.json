@@ -11,7 +11,7 @@
   },
   "components/trips/TripMapCanvas.tsx": {
     "local/no-exhaustive-deps-disable": {
-      "count": 6
+      "count": 5
     }
   },
   "lib/trips/store.ts": {

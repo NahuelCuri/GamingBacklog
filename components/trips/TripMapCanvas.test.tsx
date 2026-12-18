@@ -5,7 +5,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { District } from "@/lib/trips/districts";
-import type { LngLat, MapPin } from "@/lib/trips/map-scene";
+import { minZoomFor, type LngLat, type MapPin } from "@/lib/trips/map-scene";
 import TripMapCanvas from "./TripMapCanvas";
 
 const { maps, FakeMap, FakeLngLatBounds, FakeAttributionControl } = vi.hoisted(() => {
@@ -137,6 +137,25 @@ describe("create the map once", () => {
     expect(maps).toHaveLength(1);
     expect(map.remove).not.toHaveBeenCalled();
     expect(map.options.bounds).toEqual(boundsOf([10, 20], [11, 21]));
+  });
+
+  it("its resize handler reads the current layout's padding, not the first render's", () => {
+    // minZoom isn't exported: recompute it from minZoomFor with the component's constants (max 15, 2 out, floor 10).
+    // The box has no layout in jsdom, so the component measures the window.
+    // The overview is wide enough that the padding changes the result.
+    const overview: LngLat[] = [[0, 0], [40, 5]];
+    const minZoom = (pad: number) => minZoomFor(overview, innerWidth, innerHeight, pad, { maxZoom: 15, outPast: 2, floor: 10 });
+    expect(minZoom(40)).not.toBe(minZoom(70));
+    const { map, rerender } = renderCanvas({ overview });
+    ready(map);
+    rerender({ overview, compact: true });
+    map.setMinZoom.mockClear();
+    map.fitBounds.mockClear();
+    act(() => map.fire("resize"));
+    expect(map.setMinZoom).toHaveBeenLastCalledWith(minZoom(40));
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(map.fitBounds.mock.calls[0][0]).toEqual(boundsOf([10, 20], [11, 21]));
+    expect(map.fitBounds.mock.calls[0][1]).toMatchObject({ padding: { top: 56, bottom: 32, left: 64, right: 64 } });
   });
 });
 
