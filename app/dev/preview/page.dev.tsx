@@ -12,7 +12,10 @@ import { COLLECTIONS, isCollectionKey } from "@/config/collections";
 import type { CollectionKey, Item } from "@/lib/collection/types";
 import { memoryStore, type CollectionStore } from "@/lib/data/store";
 import { memoryGoalStore } from "@/lib/goals";
-import { memoryProfileReader, SHARED_COLLECTIONS, type ProfileReader, type SharedCollection, type SharedItem } from "@/lib/sharing/store";
+import {
+  memoryProfileReader, memorySharingStore, SHARED_COLLECTIONS,
+  type MemorySharingState, type ProfileReader, type SharedCollection, type SharedItem,
+} from "@/lib/sharing/store";
 import { withBase } from "@/lib/paths";
 import { LibraryPicker } from "@/components/home/LibraryPicker";
 import { TripPlanner } from "@/components/trips/TripPlanner";
@@ -24,6 +27,24 @@ import { memoryTripStore } from "@/lib/trips/store";
 import { useSearchParam } from "@/lib/hooks/useSearchParam";
 
 const IS_DEV = process.env.NODE_ENV === "development";
+
+/** The 17 `shareable_fields` rows S7a seeds for trips and their cards (`lat` stands for the location, key `loc`). */
+const tripField = (field: string, kind: "locked" | "friends" | "both" | "none", key = field) => ({
+  field,
+  key,
+  locked: kind === "locked",
+  defaultFriends: kind !== "none",
+  defaultPublic: kind === "locked" || kind === "both",
+});
+const TRIP_FIELDS: MemorySharingState["tripFields"] = {
+  trips: [tripField("name", "locked"), tripField("subtitle", "both"), tripField("cover", "both")],
+  trip_cards: [
+    tripField("title", "locked"), tripField("type", "locked"), tripField("sort_order", "locked", "order"),
+    tripField("status", "friends"), tripField("priority", "friends"), tripField("tags", "both"), tripField("region", "both"),
+    tripField("country", "both"), tripField("lat", "friends", "loc"), tripField("notes", "none"), tripField("source", "friends"),
+    tripField("start_time", "friends", "startTime"), tripField("duration", "both"), tripField("day", "both"),
+  ],
+};
 
 export default function PreviewPage() {
   // Nothing until the URL is read on the client; then ?c=, games by default.
@@ -104,7 +125,8 @@ function ProfilePreview() {
 function TripsPreview() {
   useCollectionTheme("trips");
   const [store] = useState(() => memoryTripStore(seedTrips(), { users: { "friend@example.com": "u-friend" } }));
-  return <TripPlanner store={store} />;
+  const [sharing] = useState(() => memorySharingStore({ tripFields: TRIP_FIELDS }));
+  return <TripPlanner store={store} sharing={sharing} />;
 }
 
 function Preview({ collection }: { collection: CollectionKey }) {

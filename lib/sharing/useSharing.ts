@@ -20,6 +20,8 @@ import {
   type SharedCollection,
   type SharedItem,
   type SharingStore,
+  type TripScope,
+  type TripSharing,
   type Visibility,
   SHARED_COLLECTIONS,
 } from "./store";
@@ -283,6 +285,76 @@ export function useLibrarySharing(store: SharingStore | null, c: SharedCollectio
     () => ({ fields, sharing, profile, unsaved, error, setDefaultVisibility, saveRules }),
     [fields, sharing, profile, unsaved, error, setDefaultVisibility, saveRules],
   );
+}
+
+export interface TripSharingDraft {
+  rules: TripSharing["rules"];
+  settings: TripSharing["settings"];
+}
+
+export interface TripSharingApi {
+  /** Null until loaded. */
+  fields: Record<TripScope, ShareableField[]> | null;
+  sharing: TripSharing | null;
+  profile: Profile | null;
+  error: string | null;
+  /** Four setTripShareRules + two setTripShareSettings, then reloads `sharing`. False when it failed (see `error`). */
+  save(d: TripSharingDraft): Promise<boolean>;
+}
+
+interface TripEntry {
+  store: SharingStore;
+  tripId: string;
+  fields: Record<TripScope, ShareableField[]> | null;
+  sharing: TripSharing | null;
+  profile: Profile | null;
+  error: string | null;
+}
+
+export function useTripSharing(store: SharingStore | null, tripId: string | null): TripSharingApi {
+  const [entry, setEntry] = useState<TripEntry | null>(null);
+  const current = entry && entry.store === store && entry.tripId === tripId ? entry : null;
+  const fields = current?.fields ?? null;
+  const sharing = current?.sharing ?? null;
+  const profile = current?.profile ?? null;
+  const error = current?.error ?? null;
+
+  useEffect(() => {
+    if (!store || !tripId) return;
+    let live = true;
+    Promise.all([store.tripShareableFields("trips"), store.tripShareableFields("trip_cards"), store.tripSharing(tripId), store.myProfile()]).then(
+      ([t, c, s, p]) => live && setEntry({ store, tripId, fields: { trips: t, trip_cards: c }, sharing: s, profile: p, error: null }),
+      (e) => live && setEntry({ store, tripId, fields: null, sharing: null, profile: null, error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, tripId]);
+
+  const save = useCallback(
+    async (d: TripSharingDraft) => {
+      if (!store || !tripId) return false;
+      try {
+        for (const au of ["friends", "public"] as const) {
+          await store.setTripShareRules(tripId, au, "trips", d.rules[au].trips);
+          await store.setTripShareRules(tripId, au, "trip_cards", d.rules[au].trip_cards);
+        }
+        for (const au of ["friends", "public"] as const) await store.setTripShareSettings(tripId, au, d.settings[au]);
+        const s = await store.tripSharing(tripId);
+        setEntry((prev) => (prev && prev.store === store && prev.tripId === tripId ? { ...prev, sharing: s, error: null } : prev));
+        return true;
+      } catch (e) {
+        const message = errorMessage(e);
+        setEntry((prev) =>
+          prev && prev.store === store && prev.tripId === tripId ? { ...prev, error: message } : { store, tripId, fields: null, sharing: null, profile: null, error: message },
+        );
+        return false;
+      }
+    },
+    [store, tripId],
+  );
+
+  return useMemo(() => ({ fields, sharing, profile, error, save }), [fields, sharing, profile, error, save]);
 }
 
 export type SharedProfileState =

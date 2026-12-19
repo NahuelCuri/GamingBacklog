@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b done (client data layer, not released). S7c (Trip Planner UI) and S7d (profile Trips tab) expanded.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b done (client data layer, not released). S7c done (Trip Planner UI, not released). S7d (profile Trips tab) expanded.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -1282,7 +1282,12 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 453 tes
    - **Rules and settings:** `tripShareableFields("trip_cards")` has `lat` with `key: "loc"` and no `price`; `tripSharing` on a fresh trip gives `[]` rules and the defaults; after `setTripShareRules` and `setTripShareSettings` it returns what was saved (locked fields skipped).
    - **Reader:** with `T` `friends`, `F`'s `supabaseProfileReader(...).sharedTrips(A.id)` returns `T` with `audience: "friends"`, the saved `dateMode`, its cards except lodging, no `budget`, `companions` or `currency` keys on the trip and no `price` on cards; `anon()`'s returns `[]`.
 
-#### S7c: Trip Planner, who sees a trip and what they see
+#### S7c: Trip Planner, who sees a trip and what they see ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session; no fixes needed. `npm run check` 462 tests, lint baseline `{}`. `verify trips` passes on desktop and `--mobile` (the preview doesn't open the dialog).
+- **Choices the plan left open:** fields follow an explicit key order (the plan's table); after a save the draft resets to what was saved and "Saved." shows until the next edit; "Only me" never saves; the section uses the planner's own `Button` and error style.
+- **Browser (`dev:local`, owner and editor of one trip):** the owner's dialog shows the section with a private-profile note; choosing Friends saved the suggestions first (friends `exact`, public `month`, lodging hidden for both, the default fields) and then `visibility = friends`, checked in the database. The editor's dialog is narrow and shows only People.
+- **Not checked:** realtime (the local realtime container isn't running, unrelated to this step).
 
 **Goal:** in the Trip Planner's share dialog, the trip's owner chooses who sees the trip (only me / friends / public), which trip and card fields each audience sees, how precise the dates are and which card types stay hidden. Co-editors see none of it.
 

@@ -13,6 +13,8 @@ import {
   blankCard, blankTrip, cleanCard, cleanTrip, moveCardDay, moveCardOrder, setCardDay, tripCards,
   type CardDraft, type Trip, type TripCard, type TripData,
 } from "@/lib/trips/model";
+import type { SharingStore } from "@/lib/sharing/store";
+import { useSharingStore } from "@/lib/sharing/useSharing";
 import type { ShareResult, TripPerson, TripStore } from "@/lib/trips/store";
 import { useTripStore, useTrips, type TripsState } from "@/lib/trips/useTrips";
 import { CompareDrawer, type CompareState, openInCompare } from "./CompareDrawer";
@@ -144,10 +146,12 @@ const refocusCard = (id: string) =>
     document.querySelector<HTMLElement>(`[data-flip="${id.replace(/["\\]/g, "\\$&")}"] > button`)?.focus();
   }, 30);
 
-/** `store` overrides the signed-in member's Supabase store (dev preview, tests). */
-export function TripPlanner({ store: override }: { store?: TripStore | null }) {
+/** `store` and `sharing` override the signed-in member's Supabase stores (dev preview, tests). */
+export function TripPlanner({ store: override, sharing: sharingOverride }: { store?: TripStore | null; sharing?: SharingStore | null }) {
   const userStore = useTripStore();
   const store = override === undefined ? userStore : override;
+  const userSharing = useSharingStore();
+  const sharingStore = sharingOverride === undefined ? userSharing : sharingOverride;
   const { state: data, persist, reload, retry, dismissSyncError } = useTrips(store);
   const { user } = useAuth();
   const me = user?.id ?? null;
@@ -394,6 +398,8 @@ export function TripPlanner({ store: override }: { store?: TripStore | null }) {
             me={me}
             access={access(trip.id)}
             notice={shareNotice}
+            sharing={sharingStore}
+            onVisibility={(v) => void persist({ trips: data.trips.map((x) => (x.id === trip.id ? { ...x, visibility: v } : x)) })}
             onShare={(email) => share(trip.id, email)}
             onRemove={(userId) => unshare(trip.id, userId)}
             onClose={() => setSharing(false)}

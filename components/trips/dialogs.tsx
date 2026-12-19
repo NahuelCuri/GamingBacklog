@@ -10,9 +10,11 @@ import {
   PRIOS, STATUSES, TYPES, addTag, byNearness, dayHint, locQuery, locStatus, locStr, lookalikes, money, parseLoc, pickPlace, regionFromAddress, regionSuggestions, reverseUrl, tagSuggestions, tripArea, typeMeta, type Place, type Trip, type TripCard,
 } from "@/lib/trips/model";
 import { searchPlaces, tripCountries } from "@/lib/trips/places";
+import type { SharingStore, Visibility } from "@/lib/sharing/store";
 import type { ShareResult } from "@/lib/trips/store";
 import { Fact, StatusPrio, sourceShort } from "./cardBits";
 import { LookalikeNote } from "./LookalikeNote";
+import { TripAudienceSharing } from "./TripAudienceSharing";
 import { useTripCtx, type CardModal, type TripAccess, type TripModal } from "./TripPlanner";
 import { Button, Chip, FieldLabel, IconButton, Kicker, TypeLabel, cx, inputCls, tagCls, tint } from "./ui";
 
@@ -705,8 +707,11 @@ const SHARE_ERRORS: Record<Exclude<ShareResult, "ok">, string> = {
   not_owner: "Only the trip’s owner can invite people.",
 };
 
-export function ShareTripDialog({ trip, me, access, notice, onShare, onRemove, onClose }: {
+export function ShareTripDialog({ trip, me, access, notice, sharing, onVisibility, onShare, onRemove, onClose }: {
   trip: Trip;
+  /** With `onVisibility`, the owner also gets the "Friends and visitors" section. */
+  sharing?: SharingStore | null;
+  onVisibility?(v: Visibility): void;
   /** A first message, e.g. how the invites sent with a new trip went. */
   notice?: { text: string; error?: boolean } | null;
   me: string | null;
@@ -753,9 +758,10 @@ export function ShareTripDialog({ trip, me, access, notice, onShare, onRemove, o
 
   const guests = access.people.filter((p) => p.role !== "owner");
   const owner = access.people.find((p) => p.role === "owner");
+  const audience = access.owner && !!sharing && !!onVisibility;
 
   return (
-    <Dialog label="Share trip" onClose={onClose} narrow>
+    <Dialog label="Share trip" onClose={onClose} narrow={!audience}>
       <Head onClose={onClose}>
         <Kicker>Share · {trip.name || "Untitled trip"}</Kicker>
       </Head>
@@ -814,6 +820,11 @@ export function ShareTripDialog({ trip, me, access, notice, onShare, onRemove, o
           })}
         </ul>
         {!guests.length && <div className="mt-2 text-13 text-muted">Nobody else has this trip yet.</div>}
+        {audience && (
+          <div className="mt-5 border-t border-wf pt-4">
+            <TripAudienceSharing store={sharing} trip={trip} onVisibility={onVisibility} />
+          </div>
+        )}
       </div>
       <Foot className="justify-end">
         <Button variant="ghost" onClick={onClose}>
