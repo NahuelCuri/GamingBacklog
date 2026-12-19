@@ -21,14 +21,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderHeader(status: "ready" | "loading" = "ready") {
+function renderHeader(status: "ready" | "loading" = "ready", peopleAvailable = false) {
   const items = seed("games");
   const actions = { loadAll: vi.fn(async () => {}), exportNow: vi.fn(), importReplace: vi.fn(async () => {}), importMerge: vi.fn(async () => {}) };
   render(
     <CollectionContext.Provider
       value={{
         collection: "games", cfg: COLLECTIONS.games, data: { ...initialCollectionState, status, items, full: status === "ready" }, items,
-        actions: actions as never, goals: null, money: usd, isMobile: false, url: DEFAULT_URL_STATE, setUrl: () => {},
+        actions: actions as never, goals: null, money: usd, isMobile: false, peopleAvailable, url: DEFAULT_URL_STATE, setUrl: () => {},
         month: "2026-01", setMonth: vi.fn(), openAdd: vi.fn(), openEdit: vi.fn(), openShare: vi.fn(), openStatsImage: vi.fn(), removeItem: vi.fn(),
       }}
     >
@@ -42,6 +42,16 @@ const openMenu = () => {
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
   return screen.getByRole("menu");
 };
+
+describe("collection header tabs", () => {
+  it("shows People only when it is available", () => {
+    renderHeader();
+    expect(screen.queryByRole("tab", { name: "People" })).toBeNull();
+    cleanup();
+    renderHeader("ready", true);
+    expect(screen.getByRole("tab", { name: "People" })).toBeTruthy();
+  });
+});
 
 describe("collection header menu", () => {
   it("holds export, import and sign out; Escape closes it and returns focus", () => {

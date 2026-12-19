@@ -20,6 +20,9 @@ import { initialCollectionState } from "@/lib/data/collection-state";
 import { usd } from "@/lib/spending";
 import { KEYS, seed } from "./seeds";
 
+// The item form asks for the sharing store, which needs a signed-in user; none here.
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
+
 let errors: string[] = [];
 beforeEach(() => {
   errors = [];

@@ -61,6 +61,9 @@ export function ProfilePage({ handle, reader, viewerId, sharing, stores, trips =
   const isOwner = !!profile && viewerId === profile.userId;
   const [mode, setMode] = useState<"friend" | "visitor">("friend");
   const own = useOwnPreview(sharing, stores, isOwner, trips);
+  // `&t=<collection>` opens that tab (People cards link here).
+  const t = useSearchParam("t");
+  const initialTab = SHARED_COLLECTIONS.find((c) => c === t) ?? (t === "trips" ? "trips" : null);
 
   const shared = useMemo<{ items: Record<SharedCollection, SharedItem[]>; trips: SharedTrip[] } | null>(() => {
     if (state.status !== "ready") return null;
@@ -96,6 +99,7 @@ export function ProfilePage({ handle, reader, viewerId, sharing, stores, trips =
         profile={state.profile}
         shared={shared.items}
         trips={shared.trips}
+        initialTab={initialTab}
         isOwner={isOwner}
         mode={mode}
         setMode={setMode}
@@ -152,6 +156,8 @@ interface ReadyProps {
   profile: { userId: string; handle: string; displayName: string | null; isPublic: boolean };
   shared: Record<SharedCollection, SharedItem[]>;
   trips: SharedTrip[];
+  /** The tab to open first, when it has something to show. */
+  initialTab: SharedCollection | "trips" | null;
   isOwner: boolean;
   mode: "friend" | "visitor";
   setMode(m: "friend" | "visitor"): void;
@@ -160,9 +166,9 @@ interface ReadyProps {
   onChanged(): void;
 }
 
-function Ready({ profile, shared, trips, isOwner, mode, setMode, viewerId, sharing, onChanged }: ReadyProps) {
+function Ready({ profile, shared, trips, initialTab, isOwner, mode, setMode, viewerId, sharing, onChanged }: ReadyProps) {
   const { openSettings } = useShell();
-  const [picked, setPicked] = useState<SharedCollection | "trips" | null>(null);
+  const [picked, setPicked] = useState<SharedCollection | "trips" | null>(initialTab);
   const withItems: (SharedCollection | "trips")[] = [...SHARED_COLLECTIONS.filter((c) => shared[c].length > 0), ...(trips.length > 0 ? (["trips"] as const) : [])];
   const selected = picked && withItems.includes(picked) ? picked : (withItems[0] ?? null);
   const toFriends = SHARED_COLLECTIONS.some((c) => shared[c].some((x) => x.audience === "friends")) || trips.some((t) => t.audience === "friends");

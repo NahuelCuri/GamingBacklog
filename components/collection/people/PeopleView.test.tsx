@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { COLLECTIONS } from "@/config/collections";
+import type { Item } from "@/lib/collection/types";
+import { DEFAULT_URL_STATE } from "@/lib/collection/url-state";
+import { initialCollectionState } from "@/lib/data/collection-state";
+import { memoryProfileReader, memorySharingStore, type Friend, type MemorySharingState, type Profile } from "@/lib/sharing/store";
+import { usd } from "@/lib/spending";
+import { CollectionContext } from "../CollectionContext";
+
+vi.mock("@/components/shell/ShellProvider", () => ({ useShell: () => ({ libs: ["games"], navigate: vi.fn(), openSettings: vi.fn() }) }));
+
+const { PeopleView } = await import("./PeopleView");
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const fields: MemorySharingState["fields"] = {
+  games: [
+    { field: "title", key: "title", locked: true, defaultFriends: true, defaultPublic: true },
+    { field: "status", key: "status", locked: true, defaultFriends: true, defaultPublic: true },
+    { field: "score", key: "score", locked: false, defaultFriends: true, defaultPublic: true },
+  ],
+  books: [],
+  movies: [],
+};
+
+const mine: Item[] = [
+  { id: "m1", title: "Secret Game", status: "playing", score: 1, visibility: "private" },
+  { id: "m2", title: "Shared Game", status: "playing", score: 8, visibility: "friends" },
+  { id: "m3", title: "Done Game", status: "played", score: 6, visibility: "friends" },
+];
+
+const profile = (userId: string, handle: string, displayName: string | null, isPublic = true): Profile => ({ userId, handle, displayName, isPublic });
+const friend = (p: Profile, status: Friend["status"] = "accepted", incoming = false): Friend => ({ userId: p.userId, handle: p.handle, displayName: p.displayName, status, incoming });
+const game = (ownerId: string, item: Item) => ({ collection: "games" as const, ownerId, audience: "friends" as const, item });
+
+const alice = profile("alice", "alice_a", "Alice A");
+const bob = profile("bob", "bob_b", "Bob B");
+const carol = profile("carol", "carol_c", "Carol C");
+const dan = profile("dan", "dan_d", null);
+
+function setup(init: Partial<MemorySharingState> = {}, reader = memoryProfileReader()) {
+  const store = memorySharingStore({
+    profile: profile("me", "me_user", "Me Myself", false),
+    fields,
+    rules: { games: { friends: ["score"], public: [] }, books: { friends: [], public: [] }, movies: { friends: [], public: [] } },
+    ...init,
+  });
+  const requestFriend = vi.spyOn(store, "requestFriend");
+  render(
+    <CollectionContext.Provider
+      value={{
+        collection: "games", cfg: COLLECTIONS.games, data: { ...initialCollectionState, status: "ready", items: mine, full: true }, items: mine,
+        actions: null, goals: null, money: usd, isMobile: false, peopleAvailable: true, url: DEFAULT_URL_STATE, setUrl: () => {},
+        month: "2026-01", setMonth: vi.fn(), openAdd: vi.fn(), openEdit: vi.fn(), openShare: vi.fn(), openStatsImage: vi.fn(), removeItem: vi.fn(),
+      }}
+    >
+      <PeopleView store={store} reader={reader} />
+    </CollectionContext.Provider>,
+  );
+  return { store, requestFriend };
+}
+
+const cardOf = (name: string) => screen.getByRole("link", { name: new RegExp(name) });
+
+describe("PeopleView", () => {
+  it("shows your own card as friends see it: private items never count or feature", async () => {
+    setup();
+    const you = await screen.findByRole("link", { name: /You/ });
+    expect(within(you).getByText("Me Myself")).toBeTruthy();
+    expect(within(you).getByText("Playing", { selector: "div" })).toBeTruthy();
+    expect(within(you).getByText("Shared Game")).toBeTruthy();
+    expect(within(you).queryByText("Secret Game")).toBeNull();
+    // Played 1, Playing 1 (the private playing game doesn't count), Avg score 7.
+    expect(within(you).getByText("Played").previousElementSibling?.textContent).toBe("1");
+    expect(within(you).getByText("Avg score").previousElementSibling?.textContent).toBe("7.0");
+    expect(you.getAttribute("href")).toBe("/GamingBacklog/u/?h=me_user&t=games");
+  });
+
+  it("puts a friend with a featured item first, names it, and shows the card's chosen stats", async () => {
+    const reader = memoryProfileReader({
+      profiles: [alice, bob],
+      items: {
+        all: [
+          game("alice", { id: "a1", title: "Alice Hits", status: "played", score: 9 }),
+          game("alice", { id: "a2", title: "Alice Hours", status: "played", score: 7 }),
+          game("bob", { id: "b1", title: "Bob Now", status: "playing", score: 5 }),
+        ],
+      },
+      cards: [{ ownerId: "alice", collection: "games", featuredId: "a1", stats: ["statusCount:played"] }],
+    });
+    setup({ friends: [friend(bob), friend(alice)] }, reader);
+    const a = await screen.findByRole("link", { name: /Alice A/ });
+    const b = cardOf("Bob B");
+    // Both have a featured item (chosen / automatic), so they sort by name.
+    expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(a).getByText("Featured")).toBeTruthy();
+    expect(within(a).getByText("Alice Hits")).toBeTruthy();
+    expect(within(a).getByText("Played").previousElementSibling?.textContent).toBe("2");
+    expect(within(a).queryByText("Avg score")).toBeNull();
+    expect(within(b).getByText("Playing", { selector: "div" })).toBeTruthy();
+    expect(within(b).getByText("Bob Now")).toBeTruthy();
+    expect(a.getAttribute("href")).toBe("/GamingBacklog/u/?h=alice_a&t=games");
+  });
+
+  it("lists a friend with something current before one with nothing, whatever the name", async () => {
+    const reader = memoryProfileReader({
+      profiles: [alice, bob],
+      items: { all: [game("alice", { id: "a1", title: "Alice Done", status: "played" }), game("bob", { id: "b1", title: "Bob Now", status: "playing" })] },
+    });
+    setup({ friends: [friend(alice), friend(bob)] }, reader);
+    await screen.findByRole("link", { name: /Alice A/ });
+    const links = screen.getAllByRole("link").map((l) => l.textContent ?? "");
+    expect(links.findIndex((t) => t.includes("Bob B"))).toBeLessThan(links.findIndex((t) => t.includes("Alice A")));
+  });
+
+  it("shows an empty message with no friends", async () => {
+    setup();
+    await screen.findByText("No friends yet. Find people below.");
+  });
+
+  describe("search", () => {
+    const reader = () => memoryProfileReader({ profiles: [profile("me", "me_user", "Me Myself"), alice, carol, dan, profile("eve", "eve_e", "Eve", false)] });
+    const search = async (q: string) => {
+      fireEvent.change(await screen.findByLabelText("Handle or name"), { target: { value: q } });
+      fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    };
+
+    it("leaves out yourself and private profiles, and Add friend turns into Request sent", async () => {
+      const { requestFriend } = setup({ people: [carol] }, reader());
+      await search("_c");
+      await screen.findByText("Carol C");
+      const row = screen.getByText("Carol C").closest("li") as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Add friend" }));
+      await waitFor(() => expect(requestFriend).toHaveBeenCalledWith("carol_c"));
+      await within(row).findByText("Request sent");
+      expect(within(row).getByRole("link", { name: "View profile" }).getAttribute("href")).toBe("/GamingBacklog/u/?h=carol_c&t=games");
+    });
+
+    it("shows an accepted friend as Friend and an incoming request as Accept", async () => {
+      setup({ friends: [friend(alice), friend(dan, "pending", true)] }, reader());
+      await search("alice");
+      const aliceRow = (await screen.findByText("Alice A", { selector: "div" })).closest("li") as HTMLElement;
+      expect(within(aliceRow).getByText("Friend")).toBeTruthy();
+      await search("dan_d");
+      const danRow = (await screen.findByText("@dan_d", { selector: "div" })).closest("li") as HTMLElement;
+      expect(within(danRow).getByRole("button", { name: "Accept" })).toBeTruthy();
+    });
+
+    it("keeps the results after Accept, and the row turns into Friend", async () => {
+      setup({ friends: [friend(dan, "pending", true)] }, reader());
+      await search("dan_d");
+      const row = (await screen.findByText("@dan_d", { selector: "div" })).closest("li") as HTMLElement;
+      fireEvent.click(within(row).getByRole("button", { name: "Accept" }));
+      await waitFor(() => expect(screen.getByText("@dan_d", { selector: "div" }).closest("li")?.textContent).toContain("Friend"));
+      expect(screen.getByLabelText<HTMLInputElement>("Handle or name").value).toBe("dan_d");
+    });
+
+    it("never lists yourself or a private profile", async () => {
+      setup({}, reader());
+      await search("me_user");
+      await screen.findByText("No public profiles match.");
+      await search("eve");
+      await waitFor(() => expect(screen.queryByText("Searching…")).toBeNull());
+      expect(screen.getByText("No public profiles match.")).toBeTruthy();
+    });
+
+    it("says so when nobody matches", async () => {
+      setup({}, reader());
+      await search("zzzz");
+      await screen.findByText("No public profiles match.");
+    });
+  });
+});

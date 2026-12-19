@@ -28,6 +28,8 @@ export interface ShareableField {
 }
 export interface LibrarySharing { defaultVisibility: Visibility; rules: Record<Audience, string[]> }
 export interface SharedItem { audience: Audience; item: Item }
+/** What a person puts on their People card for one library: a featured item (null = automatic) and up to four stat keys (see lib/sharing/cards.ts). */
+export interface ProfileCard { featuredId: string | null; stats: string[] }
 
 export type TripScope = "trips" | "trip_cards";
 export type DateMode = "exact" | "month" | "duration" | "hidden";
@@ -86,6 +88,10 @@ export interface SharingStore {
   setTripShareSettings(tripId: string, audience: Audience, s: TripShareSettings): Promise<void>;
   /** Owner only: throws when the caller doesn't own the trip. */
   setTripVisibility(tripId: string, v: Visibility): Promise<void>;
+  /** The caller's own card for the library, or null when never saved. */
+  myCard(c: SharedCollection): Promise<ProfileCard | null>;
+  /** Upsert. Postgres 23503 (the featured item isn't the caller's) → "not_found"; other errors throw. */
+  setCard(c: SharedCollection, card: ProfileCard): Promise<"ok" | "not_found">;
 }
 
 /** What anyone (signed in or not) can read about other people. */
@@ -94,6 +100,12 @@ export interface ProfileReader {
   profileByHandle(handle: string): Promise<Profile | null>;
   /** Items the owner shares with the caller, through `<c>_shared`. */
   sharedItems(c: SharedCollection, ownerId: string): Promise<SharedItem[]>;
+  /** `sharedItems` for several owners in one query. Every requested id is in the map ([] when they share nothing). */
+  sharedItemsOf(c: SharedCollection, ownerIds: string[]): Promise<Map<string, SharedItem[]>>;
+  /** Cards of the given owners for the library, one query. Owners without a (visible) card are missing from the map. */
+  cards(c: SharedCollection, ownerIds: string[]): Promise<Map<string, ProfileCard>>;
+  /** Public profiles whose handle or display name contains `q` (2+ characters), up to 20, by handle. Includes the caller and friends; the UI filters. */
+  searchProfiles(q: string): Promise<Profile[]>;
   /** Trips the owner shares with the caller, with their cards, through `trips_shared` / `trip_cards_shared`. */
   sharedTrips(ownerId: string): Promise<SharedTrip[]>;
 }
@@ -133,6 +145,15 @@ const VIEW = { games: "games_shared", books: "books_shared", movies: "movies_sha
 
 interface ProfileRow { user_id: string; handle: string; display_name: string | null; is_public: boolean }
 const toProfile = (r: ProfileRow): Profile => ({ userId: r.user_id, handle: r.handle, displayName: r.display_name ?? null, isPublic: r.is_public });
+
+const SEARCH_MIN = 2;
+const SEARCH_LIMIT = 20;
+const normalizeQuery = (q: string): string => q.trim();
+const mergeSearch = (lists: Profile[][]): Profile[] => {
+  const byId = new Map<string, Profile>();
+  for (const p of lists.flat()) byId.set(p.userId, p);
+  return [...byId.values()].sort((a, b) => a.handle.localeCompare(b.handle)).slice(0, SEARCH_LIMIT);
+};
 
 const PROFILE_COLS = "user_id,handle,display_name,is_public";
 
@@ -231,6 +252,19 @@ export function supabaseSharingStore(sb: DB, uid: string): SharingStore {
       if (error) throw error;
       if (!data?.length) throw new Error("Only the trip's owner can change who sees it.");
     },
+    async myCard(c) {
+      const { data, error } = await sb.from("profile_cards").select("featured_id,stats").eq("user_id", uid).eq("collection", c).maybeSingle();
+      if (error) throw error;
+      return data ? { featuredId: data.featured_id ?? null, stats: [...data.stats] } : null;
+    },
+    async setCard(c, card) {
+      const { error } = await sb
+        .from("profile_cards")
+        .upsert({ user_id: uid, collection: c, featured_id: card.featuredId, stats: card.stats }, { onConflict: "user_id,collection" });
+      if (!error) return "ok";
+      if (codeOf(error) === "23503") return "not_found";
+      throw error;
+    },
     async librarySharing(c) {
       const [settings, rules] = await Promise.all([
         sb.from("library_settings").select("default_visibility").eq("user_id", uid).eq("collection", c).maybeSingle(),
@@ -264,6 +298,23 @@ export function supabaseSharingStore(sb: DB, uid: string): SharingStore {
 }
 
 export function supabaseProfileReader(sb: DB): ProfileReader {
+  async function sharedItemsOf(c: SharedCollection, ownerIds: string[]): Promise<Map<string, SharedItem[]>> {
+    const out = new Map<string, SharedItem[]>(ownerIds.map((id) => [id, []]));
+    if (!ownerIds.length) return out;
+    // `*` is fine here: the view is the allow-list.
+    const { data, error } = await sb.from(VIEW[c]).select("*").in("user_id", ownerIds);
+    if (error) throw error;
+    const ctx: RowCtx = c === "games" ? { platforms: await loadPlatforms(sb) } : {};
+    for (const row of data ?? []) {
+      if (!isAudience(row.audience)) continue;
+      const item = toObj<Item>(c, row, ctx);
+      // A column the view doesn't have must not be invented by the readers (owned: false…).
+      for (const col of SPECS[c].cols) if (!col.cols.every((k) => k in row)) delete item[col.f];
+      out.get(row.user_id)?.push({ audience: row.audience, item });
+    }
+    return out;
+  }
+
   return {
     async profileByHandle(handle) {
       const h = normalizeHandle(handle);
@@ -273,19 +324,28 @@ export function supabaseProfileReader(sb: DB): ProfileReader {
       return data ? toProfile(data) : null;
     },
     async sharedItems(c, ownerId) {
-      // `*` is fine here: the view is the allow-list.
-      const { data, error } = await sb.from(VIEW[c]).select("*").eq("user_id", ownerId);
+      return (await sharedItemsOf(c, [ownerId])).get(ownerId) ?? [];
+    },
+    sharedItemsOf,
+    async cards(c, ownerIds) {
+      const out = new Map<string, ProfileCard>();
+      if (!ownerIds.length) return out;
+      const { data, error } = await sb.from("profile_cards").select("user_id,featured_id,stats").eq("collection", c).in("user_id", ownerIds);
       if (error) throw error;
-      const ctx: RowCtx = c === "games" ? { platforms: await loadPlatforms(sb) } : {};
-      const out: SharedItem[] = [];
-      for (const row of data ?? []) {
-        if (!isAudience(row.audience)) continue;
-        const item = toObj<Item>(c, row, ctx);
-        // A column the view doesn't have must not be invented by the readers (owned: false…).
-        for (const col of SPECS[c].cols) if (!col.cols.every((k) => k in row)) delete item[col.f];
-        out.push({ audience: row.audience, item });
-      }
+      for (const r of data ?? []) out.set(r.user_id, { featuredId: r.featured_id ?? null, stats: [...r.stats] });
       return out;
+    },
+    async searchProfiles(q) {
+      const term = normalizeQuery(q);
+      if (term.length < SEARCH_MIN) return [];
+      const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+      const [byHandle, byName] = await Promise.all([
+        sb.from("profiles").select(PROFILE_COLS).eq("is_public", true).ilike("handle", like).limit(SEARCH_LIMIT),
+        sb.from("profiles").select(PROFILE_COLS).eq("is_public", true).ilike("display_name", like).limit(SEARCH_LIMIT),
+      ]);
+      if (byHandle.error) throw byHandle.error;
+      if (byName.error) throw byName.error;
+      return mergeSearch([(byHandle.data ?? []).map(toProfile), (byName.data ?? []).map(toProfile)]);
     },
     async sharedTrips(ownerId) {
       const trips = await sb.from("trips_shared").select("*").eq("owner_id", ownerId).order("name");
@@ -332,6 +392,7 @@ export interface MemorySharingState {
   tripSettings: Record<string, Partial<Record<Audience, TripShareSettings>>>;
   /** trip id → visibility. */
   tripVisibility: Record<string, Visibility>;
+  cards: Partial<Record<SharedCollection, ProfileCard>>;
 }
 
 const emptyRules = (): Record<Audience, string[]> => ({ friends: [], public: [] });
@@ -350,6 +411,7 @@ export function memorySharingStore(init: Partial<MemorySharingState> = {}): Shar
     tripRules: {},
     tripSettings: {},
     tripVisibility: {},
+    cards: {},
     ...init,
   };
   return {
@@ -436,6 +498,14 @@ export function memorySharingStore(init: Partial<MemorySharingState> = {}): Shar
     async setTripVisibility(tripId, v) {
       state.tripVisibility[tripId] = v;
     },
+    async myCard(c) {
+      const card = state.cards[c];
+      return card ? { featuredId: card.featuredId, stats: [...card.stats] } : null;
+    },
+    async setCard(c, card) {
+      state.cards = { ...state.cards, [c]: { featuredId: card.featuredId, stats: [...card.stats] } };
+      return "ok";
+    },
   };
 }
 
@@ -444,11 +514,13 @@ export function memoryProfileReader(
     profiles?: Profile[];
     items?: Record<string, (SharedItem & { ownerId: string; collection: SharedCollection })[]>;
     trips?: (SharedTrip & { ownerId: string })[];
+    cards?: (ProfileCard & { ownerId: string; collection: SharedCollection })[];
   } = {},
 ): ProfileReader {
   const profiles = init.profiles ?? [];
   const trips = init.trips ?? [];
   const items = Object.values(init.items ?? {}).flat();
+  const cards = init.cards ?? [];
   return {
     async profileByHandle(handle) {
       const h = normalizeHandle(handle);
@@ -456,6 +528,19 @@ export function memoryProfileReader(
     },
     async sharedItems(c, ownerId) {
       return items.filter((x) => x.collection === c && x.ownerId === ownerId).map(({ audience, item }) => ({ audience, item }));
+    },
+    async sharedItemsOf(c, ownerIds) {
+      return new Map(ownerIds.map((id) => [id, items.filter((x) => x.collection === c && x.ownerId === id).map(({ audience, item }) => ({ audience, item }))]));
+    },
+    async cards(c, ownerIds) {
+      const out = new Map<string, ProfileCard>();
+      for (const x of cards) if (x.collection === c && ownerIds.includes(x.ownerId)) out.set(x.ownerId, { featuredId: x.featuredId, stats: [...x.stats] });
+      return out;
+    },
+    async searchProfiles(q) {
+      const term = normalizeQuery(q).toLowerCase();
+      if (term.length < SEARCH_MIN) return [];
+      return mergeSearch([profiles.filter((p) => p.isPublic && (p.handle.toLowerCase().includes(term) || (p.displayName ?? "").toLowerCase().includes(term)))]);
     },
     async sharedTrips(ownerId) {
       return trips.filter((x) => x.ownerId === ownerId).map(({ audience, dateMode, trip, cards }) => structuredClone({ audience, dateMode, trip, cards }));

@@ -21,6 +21,8 @@ export interface CollectionCtx {
   /** Present only when the config defines `currency`. */
   currency?: CurrencyToggle | null;
   isMobile: boolean;
+  /** The People tab is available: signed in with a sharing store, in a shareable library. */
+  peopleAvailable?: boolean;
   url: UrlState;
   setUrl(patch: Partial<UrlState> | ((s: UrlState) => Partial<UrlState>)): void;
   /** The ledger month on screen ("YYYY-MM"); new rows default into it. */
