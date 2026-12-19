@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eyebrow, Switch } from "@/components/ui/Modal";
+import { Switch } from "@/components/ui/Modal";
 import { textInput } from "@/components/ui/Pills";
 import { withBase } from "@/lib/paths";
 import { useProfile } from "@/lib/sharing/useSharing";
@@ -50,8 +50,7 @@ export function ProfileSection({ store }: { store: SharingStore }) {
   };
 
   return (
-    <div className="mb-5">
-      <Eyebrow>Profile</Eyebrow>
+    <div>
       {!profile ? (
         error ? (
           <div className={errorBox}>{error}</div>
@@ -86,7 +85,7 @@ export function ProfileSection({ store }: { store: SharingStore }) {
               <div className="text-[11.5px] text-dim">3–20 lowercase letters, numbers or _</div>
             )}
             <a href={withBase("/u/?h=" + profile.handle)} className="text-[11.5px] text-accent hover:underline">
-              View profile
+              View public profile →
             </a>
           </div>
           <div className={row + " flex-col items-stretch gap-1.5"}>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Eyebrow } from "@/components/ui/Modal";
 import { accentButton, dangerButton, secondaryButton, textInput } from "@/components/ui/Pills";
 import { withBase } from "@/lib/paths";
 import { useFriends } from "@/lib/sharing/useSharing";
@@ -51,8 +50,7 @@ export function FriendsSection({ store }: { store: SharingStore }) {
   );
 
   return (
-    <div className="mb-5">
-      <Eyebrow>Friends</Eyebrow>
+    <div>
       <form onSubmit={(e) => void submit(e)} className="flex gap-2">
         <input
           aria-label="Friend's handle"

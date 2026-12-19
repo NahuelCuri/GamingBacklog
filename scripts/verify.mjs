@@ -33,6 +33,7 @@ const PREVIEW_PAGES = {
   expenses: "/dev/preview/?c=expenses",
   trips: "/dev/preview/?c=trips",
   profile: "/dev/preview/?c=profile",
+  settings: "/dev/preview/?c=settings",
 };
 const DB_PAGES = {
   home: "/",
@@ -41,6 +42,7 @@ const DB_PAGES = {
   movies: "/movies/",
   expenses: "/expenses/",
   trips: "/trips/",
+  settings: "/settings/",
 };
 const TEST_EMAIL = "verify@backlog.test";
 
