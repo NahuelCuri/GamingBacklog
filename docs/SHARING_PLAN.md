@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b done (client data layer, not released). S7c done (Trip Planner UI, not released). S7d (profile Trips tab) expanded.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done (database, on production since 2026-12-19). S7b done (client data layer, not released). S7c done (Trip Planner UI, not released). S7d done (profile Trips tab, not released).
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -994,7 +994,7 @@ S7a is expanded below. S7b–d are expanded just before each is done; their note
   - `trips_keep_owner` now sets `search_path = ''`.
   - Extra tests: a stored `day_count` wins over the date range; hidden types never drop an untyped card; public settings don't leak into the friends view; anon is denied the new tables and the function.
 - **Checked:** both views report `is_updatable = NO`; dropping the visibility guard from `trips_keep_owner` makes the editor test fail.
-- **Production:** not pushed. Needs the user's go-ahead, then `scripts/backup-db.ps1`, then `npx supabase db push --linked`, then the read-only checks in Verify 3.
+- **Production (2026-12-19):** backup `2026-12-19_1006`, then `db push --linked`. Read-only checks: the migration is listed; 17 trip / card `shareable_fields` rows; both views return `[]` to anon (the one trip is private); anon gets `42501` on `trip_share_rules` / `trip_share_settings`. Write grants on the views weren't re-checked on production (the anon OpenAPI listing hides them); they come from the same SQL as the local `is_updatable = NO` and db-test results.
 
 **Survey (2026-12-18, local)**
 - **`trips`:**
@@ -1365,7 +1365,13 @@ Done by the `implementer`, reviewed by the main session; no fixes needed. `npm r
 3. `components/trips/TripPlanner.test.tsx`: the owner's share dialog shows "Friends and visitors"; with `people` making the user an editor, it doesn't. Choosing Public in the owner's dialog writes the trip with `visibility: "public"` to the memory trip store.
 4. `npm run verify -- --url http://localhost:3000 trips` and `--mobile`, with the share dialog open (the main session also checks it on `dev:local` as owner and editor).
 
-#### S7d: a Trips tab on the profile page
+#### S7d: a Trips tab on the profile page ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 478 tests, lint baseline `{}`. `verify profile` passes on desktop and `--mobile`.
+- **Choices the plan left open:** `sharedTripDates` takes an optional locale (the unit test pins `en-US`) and turns ICU's thin spaces into plain ones; the cover uses `next/image` (`unoptimized`, lazy, `no-referrer`) since lint bans `<img>`; a source is a link only when it starts with http(s); `exact`/`month` with no dates shows no date line; unknown card types go under "Other"; a trip with no visible cards says "No cards shared."
+- **Deviation:** the `?c=profile` dev preview has no owner view (no viewer, no sharing store), so only the visitor half of change 7 was added; the owner preview is covered by `ProfilePage.test.tsx` and the browser check.
+- **Fixed in review:** `shapeTripDates` dropped both dates when one was missing; it now shapes each date on its own, as the view's CASEs do (new unit case).
+- **Browser (`dev:local`, owner with a public profile, one public trip, an accepted friend):** signed out: "May 2027 · 10 days", region, no Map link, lodging hidden. Friend: "May 3 – 12, 2027 · 10 days", the Map link and a "Friends" badge. Owner: "Preview as" Friend and Visitor match those two pages exactly; at 375px nothing overflows.
 
 **Goal:** the profile page (S6) shows the trips the owner shares with the viewer, read-only, next to games, books and movies. The owner's "Preview as" shows the same, built in the browser.
 

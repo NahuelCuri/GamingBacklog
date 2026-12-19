@@ -14,7 +14,7 @@ import { memoryStore, type CollectionStore } from "@/lib/data/store";
 import { memoryGoalStore } from "@/lib/goals";
 import {
   memoryProfileReader, memorySharingStore, SHARED_COLLECTIONS,
-  type MemorySharingState, type ProfileReader, type SharedCollection, type SharedItem,
+  type MemorySharingState, type ProfileReader, type SharedCollection, type SharedItem, type SharedTrip,
 } from "@/lib/sharing/store";
 import { withBase } from "@/lib/paths";
 import { LibraryPicker } from "@/components/home/LibraryPicker";
@@ -80,6 +80,19 @@ function HomePreview() {
 const PREVIEW_OWNER = "preview-owner";
 const PREVIEW_SIZE: Record<SharedCollection, number> = { games: 14, books: 6, movies: 5 };
 
+/** One trip shared with friends: three cards over two days, one with a location. */
+const PREVIEW_TRIP: SharedTrip & { ownerId: string } = {
+  ownerId: PREVIEW_OWNER,
+  audience: "friends",
+  dateMode: "exact",
+  trip: { id: "pt1", name: "Kyoto in spring", subtitle: "Temples and food", start: "2027-05-03", end: "2027-05-12", dayCount: 10 },
+  cards: [
+    { id: "pc1", trip: "pt1", title: "Fushimi Inari", type: "place", status: "confirmed", priority: "must", region: "Fushimi", country: "jp", loc: { lat: 34.9671, lng: 135.7727 }, day: 1, order: 0 },
+    { id: "pc2", trip: "pt1", title: "Nishiki Market lunch", type: "food", status: "idea", tags: ["street food"], day: 1, order: 1 },
+    { id: "pc3", trip: "pt1", title: "Day trip to Nara", type: "activity", status: "booked", startTime: "09:00", duration: "6h", day: 2, order: 2 },
+  ],
+};
+
 /** The item with only the `keep` fields. */
 function pick(item: Item, keep: Set<string>): Item {
   const out: Item = { id: item.id };
@@ -113,6 +126,7 @@ function ProfilePreview() {
           memoryProfileReader({
             profiles: [{ userId: PREVIEW_OWNER, handle: "preview_friend", displayName: "Preview Friend", isPublic: true }],
             items: { all: lists.flat() },
+            trips: [PREVIEW_TRIP],
           }),
         ),
       )

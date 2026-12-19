@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "@/lib/collection/types";
 import { memoryStore } from "@/lib/data/store";
+import type { Trip, TripCard } from "@/lib/trips/model";
+import { memoryTripStore } from "@/lib/trips/store";
 import { PreviewAuthProvider } from "@/lib/auth";
 import {
   memoryProfileReader,
@@ -10,6 +12,7 @@ import {
   type Profile,
   type SharedCollection,
   type SharedItem,
+  type SharedTrip,
   type ShareableField,
 } from "@/lib/sharing/store";
 
@@ -129,6 +132,75 @@ describe("ProfilePage", () => {
       expect(screen.queryByRole("tab")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
       expect(openSettings).toHaveBeenCalled();
+    });
+  });
+
+  describe("trips", () => {
+    const trip: Trip = { id: "t1", name: "Japan", subtitle: "Spring", start: "2027-05-03", end: "2027-05-12", dayCount: 10 };
+    const card = (id: string, title: string, day: number | null, order: number): TripCard => ({ id, trip: "t1", title, type: "place", status: "booked", day, order });
+    const cards = [card("c1", "Fushimi Inari", 1, 0), card("c2", "Ramen", 2, 1), card("c3", "Rail pass", null, 2)];
+    const sharedTrip: SharedTrip & { ownerId: string } = { ownerId: owner.userId, audience: "friends", dateMode: "exact", trip, cards };
+
+    it("shows a Trips tab with the date line and the cards grouped by day", async () => {
+      render(<ProfilePage handle="owner_x" reader={memoryProfileReader({ profiles: [owner], trips: [sharedTrip] })} viewerId={null} sharing={null} stores={noStores} />);
+      expect(await screen.findByRole("tab", { name: /Trips\s*1/ })).toBeTruthy();
+      expect(screen.getByText("Japan")).toBeTruthy();
+      expect(screen.getByText(/May 3 – 12, 2027 · 10 days/)).toBeTruthy();
+      expect(screen.getByText("Day 1")).toBeTruthy();
+      expect(screen.getByText("Day 2")).toBeTruthy();
+      expect(screen.getByText("Not scheduled")).toBeTruthy();
+      expect(screen.getByText("Fushimi Inari")).toBeTruthy();
+      expect(screen.getByText("Shared with friends")).toBeTruthy();
+    });
+
+    it("has no tab when no trips are shared", async () => {
+      view(reader([shared("games", { id: "g1", title: "Hades" })]));
+      await screen.findByText("Hades");
+      expect(screen.queryByRole("tab", { name: /Trips/ })).toBeNull();
+    });
+
+    describe("as the owner", () => {
+      const tripFields = {
+        trips: [{ field: "name", key: "name", locked: true, defaultFriends: true, defaultPublic: true }],
+        trip_cards: [
+          { field: "title", key: "title", locked: true, defaultFriends: true, defaultPublic: true },
+          { field: "type", key: "type", locked: true, defaultFriends: true, defaultPublic: true },
+          { field: "sort_order", key: "order", locked: true, defaultFriends: true, defaultPublic: true },
+        ],
+      };
+      const mine: Trip[] = [
+        { id: "m1", name: "Mine", start: "2027-05-03", end: "2027-05-12", visibility: "public" },
+        { id: "other", name: "Theirs", visibility: "public" },
+      ];
+      const mineCards: TripCard[] = [{ id: "k1", trip: "m1", title: "Pier", type: "place", status: "idea", order: 0 }];
+
+      it("previews the trip per audience and leaves out trips shared with the owner", async () => {
+        const sharing = memorySharingStore({
+          profile: owner,
+          tripFields,
+          tripSettings: { m1: { friends: { dateMode: "exact", hiddenCardTypes: [] }, public: { dateMode: "month", hiddenCardTypes: [] } } },
+          tripRules: { m1: { friends: { trips: [], trip_cards: [] }, public: { trips: [], trip_cards: [] } } },
+        });
+        const trips = memoryTripStore({ trips: mine, cards: mineCards }, { people: [{ trip: "other", user: "someone", email: "s@example.com", role: "owner" }] });
+        render(
+          <PreviewAuthProvider user={{ id: owner.userId, email: "o@example.com" }}>
+            <ProfilePage
+              handle="owner_x"
+              reader={reader([], owner)}
+              viewerId={owner.userId}
+              sharing={sharing}
+              stores={{ games: memoryStore([]), books: memoryStore([]), movies: memoryStore([]) }}
+              trips={trips}
+            />
+          </PreviewAuthProvider>,
+        );
+        expect(await screen.findByText("Mine")).toBeTruthy();
+        expect(screen.queryByText("Theirs")).toBeNull();
+        expect(screen.getByText(/May 3 – 12, 2027 · 10 days/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Visitor" }));
+        expect(await screen.findByText(/May 2027 · 10 days/)).toBeTruthy();
+        expect(screen.queryByText(/May 3 – 12/)).toBeNull();
+      });
     });
   });
 

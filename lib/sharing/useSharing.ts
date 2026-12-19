@@ -5,6 +5,8 @@ import { useAuth } from "@/lib/auth";
 import type { Item } from "@/lib/collection/types";
 import type { CollectionStore } from "@/lib/data/store";
 import { errorMessage, getSupabase } from "@/lib/supabase";
+import type { Trip, TripCard } from "@/lib/trips/model";
+import type { TripStore } from "@/lib/trips/store";
 import {
   normalizeHandle,
   supabaseProfileReader,
@@ -19,6 +21,7 @@ import {
   type ShareableField,
   type SharedCollection,
   type SharedItem,
+  type SharedTrip,
   type SharingStore,
   type TripScope,
   type TripSharing,
@@ -361,7 +364,7 @@ export type SharedProfileState =
   | { status: "loading" }
   | { status: "missing" } // no such handle, or not visible to this viewer
   | { status: "error"; error: string }
-  | { status: "ready"; profile: Profile; items: Record<SharedCollection, SharedItem[]> };
+  | { status: "ready"; profile: Profile; items: Record<SharedCollection, SharedItem[]>; trips: SharedTrip[] };
 
 type Loaded = Exclude<SharedProfileState, { status: "loading" }>;
 
@@ -379,8 +382,11 @@ export function useSharedProfile(reader: ProfileReader | null, handle: string | 
     const load = async (): Promise<Loaded> => {
       const profile = await reader.profileByHandle(h);
       if (!profile) return { status: "missing" };
-      const [games, books, movies] = await Promise.all(SHARED_COLLECTIONS.map((c) => reader.sharedItems(c, profile.userId)));
-      return { status: "ready", profile, items: { games, books, movies } };
+      const [[games, books, movies], trips] = await Promise.all([
+        Promise.all(SHARED_COLLECTIONS.map((c) => reader.sharedItems(c, profile.userId))),
+        reader.sharedTrips(profile.userId),
+      ]);
+      return { status: "ready", profile, items: { games, books, movies }, trips };
     };
     load().then(
       (state) => live && setEntry({ reader, handle: h, viewerId, state }),
@@ -395,20 +401,45 @@ export function useSharedProfile(reader: ProfileReader | null, handle: string | 
   return entry && entry.reader === reader && entry.handle === h && entry.viewerId === viewerId ? entry.state : { status: "loading" };
 }
 
+export interface OwnTripsData {
+  /** Only the trips the user owns, with their cards. */
+  trips: Trip[];
+  cards: TripCard[];
+  fields: Record<TripScope, ShareableField[]>;
+  sharing: Record<string, TripSharing>;
+}
+
 export interface OwnPreviewApi {
-  /** Null until loaded. */
-  data: Record<SharedCollection, { items: Item[]; fields: ShareableField[]; sharing: LibrarySharing }> | null;
+  /** Null until loaded. `trips` is null without a trip store. */
+  data: (Record<SharedCollection, { items: Item[]; fields: ShareableField[]; sharing: LibrarySharing }> & { trips: OwnTripsData | null }) | null;
   error: string | null;
 }
 
 type OwnData = NonNullable<OwnPreviewApi["data"]>;
 
-/** The owner's own items and rules, for `previewShared`. Loads nothing while `active` is false. */
-export function useOwnPreview(store: SharingStore | null, items: Record<SharedCollection, CollectionStore | null>, active: boolean): OwnPreviewApi {
+/** The owner's own trips and rules, for `previewSharedTrips`. A trip is theirs when nobody else is its owner. */
+async function loadOwnTrips(store: SharingStore, trips: TripStore): Promise<OwnTripsData> {
+  const [me, data, tripFields, cardFields] = await Promise.all([store.myProfile(), trips.load(), store.tripShareableFields("trips"), store.tripShareableFields("trip_cards")]);
+  const own = data.trips.filter((t) => {
+    const owner = data.people.find((p) => p.trip === t.id && p.role === "owner");
+    return !owner || owner.user === me.userId;
+  });
+  const sharings = await Promise.all(own.map((t) => store.tripSharing(t.id)));
+  const ids = new Set(own.map((t) => t.id));
+  return {
+    trips: own,
+    cards: data.cards.filter((c) => ids.has(c.trip)),
+    fields: { trips: tripFields, trip_cards: cardFields },
+    sharing: Object.fromEntries(own.map((t, i) => [t.id, sharings[i]])),
+  };
+}
+
+/** The owner's own items, trips and rules, for `previewShared`. Loads nothing while `active` is false. */
+export function useOwnPreview(store: SharingStore | null, items: Record<SharedCollection, CollectionStore | null>, active: boolean, trips: TripStore | null = null): OwnPreviewApi {
   const games = items.games;
   const books = items.books;
   const movies = items.movies;
-  const [entry, setEntry] = useState<{ store: SharingStore; stores: (CollectionStore | null)[]; data: OwnData | null; error: string | null } | null>(null);
+  const [entry, setEntry] = useState<{ store: SharingStore; stores: (CollectionStore | null)[]; trips: TripStore | null; data: OwnData | null; error: string | null } | null>(null);
   const ready = !!store && !!games && !!books && !!movies;
 
   useEffect(() => {
@@ -416,22 +447,25 @@ export function useOwnPreview(store: SharingStore | null, items: Record<SharedCo
     let live = true;
     const stores = [games, books, movies];
     const by: Record<SharedCollection, CollectionStore> = { games, books, movies };
-    Promise.all(
-      SHARED_COLLECTIONS.map(async (c) => {
-        const [list, fields, sharing] = await Promise.all([by[c].load(), store.shareableFields(c), store.librarySharing(c)]);
-        return [c, { items: list, fields, sharing }] as const;
-      }),
-    ).then(
-      (pairs) => live && setEntry({ store, stores, data: { games: pairs[0][1], books: pairs[1][1], movies: pairs[2][1] }, error: null }),
-      (e) => live && setEntry({ store, stores, data: null, error: errorMessage(e) }),
+    Promise.all([
+      Promise.all(
+        SHARED_COLLECTIONS.map(async (c) => {
+          const [list, fields, sharing] = await Promise.all([by[c].load(), store.shareableFields(c), store.librarySharing(c)]);
+          return [c, { items: list, fields, sharing }] as const;
+        }),
+      ),
+      trips ? loadOwnTrips(store, trips) : Promise.resolve(null),
+    ]).then(
+      ([pairs, own]) => live && setEntry({ store, stores, trips, data: { games: pairs[0][1], books: pairs[1][1], movies: pairs[2][1], trips: own }, error: null }),
+      (e) => live && setEntry({ store, stores, trips, data: null, error: errorMessage(e) }),
     );
     return () => {
       live = false;
     };
-  }, [active, store, games, books, movies]);
+  }, [active, store, games, books, movies, trips]);
 
   if (!active) return { data: null, error: null };
   if (!ready) return { data: null, error: "Sign in to preview your profile." };
-  const current = entry && entry.store === store && entry.stores[0] === games && entry.stores[1] === books && entry.stores[2] === movies ? entry : null;
+  const current = entry && entry.store === store && entry.stores[0] === games && entry.stores[1] === books && entry.stores[2] === movies && entry.trips === trips ? entry : null;
   return { data: current?.data ?? null, error: current?.error ?? null };
 }

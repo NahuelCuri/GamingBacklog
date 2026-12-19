@@ -5,6 +5,7 @@
 // their own items and rules, since the views never show the owner their own friends view).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SharedLibrary } from "@/components/profile/SharedLibrary";
+import { SharedTrips } from "@/components/profile/SharedTrips";
 import { useShell } from "@/components/shell/ShellProvider";
 import { TopBar } from "@/components/shell/TopBar";
 import { useCollectionTheme } from "@/components/shell/useCollectionTheme";
@@ -15,8 +16,10 @@ import type { CollectionStore } from "@/lib/data/store";
 import { useStore } from "@/lib/data/useStore";
 import { useSearchParam } from "@/lib/hooks/useSearchParam";
 import { withBase } from "@/lib/paths";
-import { previewShared } from "@/lib/sharing/preview";
-import { SHARED_COLLECTIONS, type ProfileReader, type SharedCollection, type SharedItem, type SharingStore } from "@/lib/sharing/store";
+import { previewShared, previewSharedTrips } from "@/lib/sharing/preview";
+import { SHARED_COLLECTIONS, type ProfileReader, type SharedCollection, type SharedItem, type SharedTrip, type SharingStore } from "@/lib/sharing/store";
+import type { TripStore } from "@/lib/trips/store";
+import { useTripStore } from "@/lib/trips/useTrips";
 import { useFriends, useOwnPreview, useProfileReader, useSharedProfile, useSharingStore } from "@/lib/sharing/useSharing";
 
 const errorBox = "rounded-[9px] border border-neg/25 bg-neg/8 px-3 py-2.5 text-xs text-neg";
@@ -35,9 +38,10 @@ export function ProfileRoute() {
   const books = useStore("books");
   const movies = useStore("movies");
   const stores = useMemo<Stores>(() => ({ games, books, movies }), [games, books, movies]);
+  const trips = useTripStore();
   // The first query must already know the viewer.
   if (handle === undefined || status === "loading") return null;
-  return <ProfilePage handle={handle} reader={reader} viewerId={user?.id ?? null} sharing={sharing} stores={stores} />;
+  return <ProfilePage handle={handle} reader={reader} viewerId={user?.id ?? null} sharing={sharing} stores={stores} trips={trips} />;
 }
 
 interface Props {
@@ -46,24 +50,30 @@ interface Props {
   viewerId: string | null;
   sharing: SharingStore | null;
   stores: Stores;
+  /** The owner's trip store, for their own preview. */
+  trips?: TripStore | null;
 }
 
-export function ProfilePage({ handle, reader, viewerId, sharing, stores }: Props) {
+export function ProfilePage({ handle, reader, viewerId, sharing, stores, trips = null }: Props) {
   const [reloadKey, setReloadKey] = useState(0);
   const state = useSharedProfile(reader, handle, viewerId, reloadKey);
   const profile = state.status === "ready" ? state.profile : null;
   const isOwner = !!profile && viewerId === profile.userId;
   const [mode, setMode] = useState<"friend" | "visitor">("friend");
-  const own = useOwnPreview(sharing, stores, isOwner);
+  const own = useOwnPreview(sharing, stores, isOwner, trips);
 
-  const shared = useMemo<Record<SharedCollection, SharedItem[]> | null>(() => {
+  const shared = useMemo<{ items: Record<SharedCollection, SharedItem[]>; trips: SharedTrip[] } | null>(() => {
     if (state.status !== "ready") return null;
-    if (!isOwner) return state.items;
+    if (!isOwner) return { items: state.items, trips: state.trips };
     if (!own.data) return null;
     const audience = mode === "friend" ? "friends" : "public";
     const d = own.data;
     const build = (c: SharedCollection) => previewShared(d[c].items, d[c].fields, d[c].sharing, audience, state.profile.isPublic);
-    return { games: build("games"), books: build("books"), movies: build("movies") };
+    const t = d.trips;
+    return {
+      items: { games: build("games"), books: build("books"), movies: build("movies") },
+      trips: t ? previewSharedTrips(t.trips, t.cards, t.fields, t.sharing, audience, state.profile.isPublic) : [],
+    };
   }, [state, isOwner, own.data, mode]);
 
   let body;
@@ -84,7 +94,8 @@ export function ProfilePage({ handle, reader, viewerId, sharing, stores }: Props
     body = (
       <Ready
         profile={state.profile}
-        shared={shared}
+        shared={shared.items}
+        trips={shared.trips}
         isOwner={isOwner}
         mode={mode}
         setMode={setMode}
@@ -132,7 +143,7 @@ function Loading() {
 }
 
 /** Applies the selected collection's palette while it's mounted. */
-function Theme({ collection }: { collection: SharedCollection }) {
+function Theme({ collection }: { collection: SharedCollection | "trips" }) {
   useCollectionTheme(collection);
   return null;
 }
@@ -140,6 +151,7 @@ function Theme({ collection }: { collection: SharedCollection }) {
 interface ReadyProps {
   profile: { userId: string; handle: string; displayName: string | null; isPublic: boolean };
   shared: Record<SharedCollection, SharedItem[]>;
+  trips: SharedTrip[];
   isOwner: boolean;
   mode: "friend" | "visitor";
   setMode(m: "friend" | "visitor"): void;
@@ -148,13 +160,13 @@ interface ReadyProps {
   onChanged(): void;
 }
 
-function Ready({ profile, shared, isOwner, mode, setMode, viewerId, sharing, onChanged }: ReadyProps) {
+function Ready({ profile, shared, trips, isOwner, mode, setMode, viewerId, sharing, onChanged }: ReadyProps) {
   const { openSettings } = useShell();
-  const [picked, setPicked] = useState<SharedCollection | null>(null);
-  const withItems = SHARED_COLLECTIONS.filter((c) => shared[c].length > 0);
+  const [picked, setPicked] = useState<SharedCollection | "trips" | null>(null);
+  const withItems: (SharedCollection | "trips")[] = [...SHARED_COLLECTIONS.filter((c) => shared[c].length > 0), ...(trips.length > 0 ? (["trips"] as const) : [])];
   const selected = picked && withItems.includes(picked) ? picked : (withItems[0] ?? null);
-  const toFriends = SHARED_COLLECTIONS.some((c) => shared[c].some((x) => x.audience === "friends"));
-  const items = selected ? shared[selected].map((x) => x.item) : [];
+  const toFriends = SHARED_COLLECTIONS.some((c) => shared[c].some((x) => x.audience === "friends")) || trips.some((t) => t.audience === "friends");
+  const items = selected && selected !== "trips" ? shared[selected].map((x) => x.item) : [];
 
   return (
     <div>
@@ -211,11 +223,12 @@ function Ready({ profile, shared, isOwner, mode, setMode, viewerId, sharing, onC
                 onClick={() => setPicked(c)}
                 className="cursor-pointer rounded-[9px] border border-wf bg-chip px-3.5 py-1.5 text-[13px] font-semibold text-text2 aria-selected:border-transparent aria-selected:bg-accent aria-selected:text-on-accent"
               >
-                {LIBRARIES.find((l) => l.key === c)?.label ?? c} <span className="font-mono text-[11.5px] opacity-80">{shared[c].length}</span>
+                {LIBRARIES.find((l) => l.key === c)?.label ?? c} <span className="font-mono text-[11.5px] opacity-80">{c === "trips" ? trips.length : shared[c].length}</span>
               </button>
             ))}
           </div>
-          {selected && <SharedLibrary key={selected} collection={selected} items={items} />}
+          {selected === "trips" && <SharedTrips key="trips" trips={trips} />}
+          {selected && selected !== "trips" && <SharedLibrary key={selected} collection={selected} items={items} />}
         </>
       )}
     </div>
