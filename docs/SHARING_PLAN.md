@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 expanded, not started.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 in progress. S7 split into S7a–d; S7a (database) expanded.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -42,7 +42,7 @@ The design (three layers: profile, item `visibility`, field rules; the tables; t
 | S4 | UI: Settings → Profile and friends (handle, display name, public switch, requests) | implementer |
 | S5 | UI: per-library sharing settings (fields per audience, default visibility); visibility on the item modal and in bulk | implementer |
 | S6 | UI: read-only profile page `/u/?h=<handle>` built from the views; "Preview as friend / visitor" | implementer |
-| S7 | Trips: per-trip rules and settings, `trips_shared` / `trip_cards_shared` with date rounding | [opus] for the DB part |
+| S7 | Trips: per-trip rules and settings, `trips_shared` / `trip_cards_shared` with date rounding (S7a–d, see S7) | [opus] for S7a, the DB part |
 
 Each step is expanded in full just before it is done. S1 is expanded below; the rest are one-liners until then.
 
@@ -956,7 +956,260 @@ The first share never looks empty.
 
 ### S7: trips
 
-Expanded when its turn comes. Notes for it:
-- **S7:**
-  - `trip_share_rules` / `trip_share_settings` and seeding `shareable_fields` for `trips` / `trip_cards`.
-  - Co-editors (`trip_shares`) keep full access.
+**Goal:** the owner of a trip can show it to friends or the public, per trip:
+- choose which trip and card fields each audience sees;
+- choose how precise the dates are;
+- hide card types (lodging by default).
+
+Visitors read it on the profile page. Co-editors (`trip_shares`) keep full access through the base tables; nothing changes for them.
+
+It's split in four, because the database part is [opus] and the rest is the same shape as S3–S6:
+
+| Step | What | Who |
+|---|---|---|
+| S7a | Database: seed fields, rule and settings tables, owner-only visibility, `trips_shared` / `trip_cards_shared`, tests | [opus] |
+| S7b | Client data layer: map trip `visibility`, trip sharing in `lib/sharing/store.ts`, `ProfileReader.sharedTrips` | implementer |
+| S7c | UI: "Visible to" and per-trip sharing in the Trip Planner's share dialog | implementer |
+| S7d | UI: a Trips tab on the profile page (S6), read-only, no map | implementer |
+
+S7a is expanded below. S7b–d are expanded just before each is done; their notes are at the end.
+
+**Survey (2026-12-18, local)**
+- **`trips`:**
+  - Columns: `id`, `owner_id`, `added_by`, `name` (not null), `subtitle`, `start_date`, `end_date`, `day_count`, `budget`, `currency`, `cover`, `companions` (jsonb, display initials of the people going), `visibility` (not null, default `'private'`), `extra`, timestamps.
+  - New trips have no default-visibility trigger; that's right, since there's no per-library default for trips.
+  - `trips_keep_owner` (BEFORE UPDATE) forces `new.owner_id := old.owner_id`.
+- **`trip_cards`:** `trip_id` (FK, cascade), `title`, `type`, `status`, `priority`, `tags`, `price`, `region`, `country`, `notes`, `source`, `start_time`, `duration`, `day`, `sort_order`, `lat` / `lng`, `added_by`, `extra`. No `visibility`: a card follows its trip.
+- **RLS:**
+  - `trips_update` lets an **editor** update any column, including `visibility`. Sharing must be the owner's call, so S7a guards it.
+  - `can_read_trip`, `can_edit_trip` and `is_trip_owner` are `security definer` helpers.
+  - `trip_shares.role` is `editor` or `viewer`.
+- **Indexes:** `trips_visible_idx` (`owner_id where visibility <> 'private'`, renamed in S2) and `trip_cards_trip_order` (`trip_id, sort_order`) already cover the views.
+- **`shareable_fields`** has games (12), books (15) and movies (20). There are no trip rows yet.
+- **Card types** (`lib/trips/model.ts` `TYPES`): place, food, activity, lodging, transport, watch, research, todo, important.
+- **The S3 upsert trap applies to trips too** (S7b):
+  - `trips.visibility` keeps its column default.
+  - So a batch upsert where some rows carry `visibility` and others don't makes supabase-js send the missing ones as `DEFAULT`, and `on conflict` resets them to `'private'`.
+  - The trips store must use `splitByVisibility` once `rows.ts` maps it.
+- **The MCP** only writes `trip_cards`, never `trips`, so it doesn't need changes.
+- **Location is two columns.** A rule names one field, so `lat` stands for both `lat` and `lng`. S5's `key` mapping already turns `lat` into the card's `loc` (its `SPECS` entry has `cols: ["lat", "lng"]`).
+
+**Decisions**
+- **Never listed** (so never shareable):
+  - trips: `budget`, `currency`, `companions` (other people's initials), `extra`;
+  - cards: `price`, `added_by`, `extra`.
+  - Money stays private, as in games.
+- **Dates aren't rules.** `start_date`, `end_date` and `day_count` aren't in `shareable_fields`; `trip_share_settings.date_mode` decides them:
+  - `exact`: the dates as stored, plus `day_count` (stored, else `end − start + 1`).
+  - `month`: both dates truncated to the first of their month, plus `day_count`.
+  - `duration`: no dates, only `day_count`.
+  - `hidden` (the default, and what a trip with no settings row gets): none of the three.
+
+  The views return `date_mode`, so the page can write "May 2027" instead of "May 1, 2027".
+- **Cards hidden by type:** `hidden_card_types` (default `{lodging}`, also used when there's no settings row). A card with a null `type` is never hidden by it (so `null = any(…)` can't drop it).
+- **`sort_order` is locked**: it's only order, and the page needs it.
+- **Only the owner shares.**
+  - Rules and settings rows are owner-only (RLS through `is_trip_owner`). Co-editors can't read or write them.
+  - `trips_keep_owner` also keeps `visibility` when the updater isn't the owner, silently, the way it keeps `owner_id`. That way an editor's save that carries a stale `visibility` doesn't fail. When `auth.uid()` is null (service role, migrations), it changes nothing.
+- **No triggers for defaults:** a trip starts `private`, and the dialog (S7c) suggests rules and settings before the first share, as S5 does.
+
+**Files**
+- `supabase/migrations/<timestamp>_trip_sharing.sql`: new.
+- `lib/db/types.ts`: regenerated.
+- `tests/db/trip-sharing.db.test.ts`: new.
+
+**Changes** (`<timestamp>_trip_sharing.sql`)
+
+1. **Seed `shareable_fields`** (`scope, field, locked, default_friends, default_public`):
+
+   | scope | field | locked | friends | public |
+   |---|---|---|---|---|
+   | trips | name | ✓ | | |
+   | trips | subtitle | | ✓ | ✓ |
+   | trips | cover | | ✓ | ✓ |
+   | trip_cards | title | ✓ | | |
+   | trip_cards | type | ✓ | | |
+   | trip_cards | sort_order | ✓ | | |
+   | trip_cards | status | | ✓ | |
+   | trip_cards | priority | | ✓ | |
+   | trip_cards | tags | | ✓ | ✓ |
+   | trip_cards | region | | ✓ | ✓ |
+   | trip_cards | country | | ✓ | ✓ |
+   | trip_cards | lat (the location: `lat` and `lng`) | | ✓ | |
+   | trip_cards | notes | | | |
+   | trip_cards | source | | ✓ | |
+   | trip_cards | start_time | | ✓ | |
+   | trip_cards | duration | | ✓ | ✓ |
+   | trip_cards | day | | ✓ | ✓ |
+
+2. **Tables:**
+   ```sql
+   create table public.trip_share_rules (
+     trip_id  text not null references public.trips on delete cascade,
+     audience text not null check (audience in ('friends', 'public')),
+     scope    text not null check (scope in ('trips', 'trip_cards')),
+     field    text not null,
+     primary key (trip_id, audience, scope, field),
+     foreign key (scope, field) references public.shareable_fields (scope, field)
+   );
+
+   create table public.trip_share_settings (
+     trip_id           text not null references public.trips on delete cascade,
+     audience          text not null check (audience in ('friends', 'public')),
+     date_mode         text not null default 'hidden' check (date_mode in ('exact', 'month', 'duration', 'hidden')),
+     hidden_card_types text[] not null default '{lodging}',
+     primary key (trip_id, audience)
+   );
+   ```
+   For each table:
+   - `alter table … enable row level security;`
+   - one policy, `owner`, `for all to authenticated using (public.is_trip_owner(trip_id)) with check (public.is_trip_owner(trip_id))`;
+   - `revoke all … from anon;`
+   - `grant select, insert, update, delete … to authenticated;`
+
+3. **`public.set_trip_share_rules(p_trip text, p_audience text, p_scope text, p_fields text[]) returns void`**:
+   - `plpgsql`, security invoker, `set search_path = ''`. It's `set_share_rules` (S1) for one trip.
+   - It raises `42501` unless `public.is_trip_owner(p_trip)`.
+   - It deletes that trip's rows for `(p_audience, p_scope)`, then inserts `distinct` fields that aren't locked. Unknown fields hit the foreign key (`23503`).
+   - Grants: `revoke all … from public, anon; grant execute … to authenticated;`.
+
+   Settings need no function: the client upserts `trip_share_settings` under RLS.
+
+4. **Owner-only visibility.** Replace `public.trips_keep_owner()`:
+   ```sql
+   create or replace function public.trips_keep_owner() returns trigger
+   language plpgsql set search_path = '' as $$
+   begin
+     new.owner_id := old.owner_id;
+     -- Sharing is the owner's call: an editor's save keeps the trip's visibility.
+     if (select auth.uid()) is not null and (select auth.uid()) <> old.owner_id then
+       new.visibility := old.visibility;
+     end if;
+     return new;
+   end $$;
+   ```
+   The trigger stays as it is.
+
+5. **`trips_shared`** (`with (security_barrier = true)`):
+   ```sql
+   select t.id, t.owner_id, a.aud as audience, coalesce(s.date_mode, 'hidden') as date_mode,
+          t.name,
+          case when 'subtitle' = any(r.fields) then t.subtitle end as subtitle,
+          case when 'cover'    = any(r.fields) then t.cover    end as cover,
+          case coalesce(s.date_mode, 'hidden')
+            when 'exact' then t.start_date
+            when 'month' then date_trunc('month', t.start_date)::date end as start_date,
+          case coalesce(s.date_mode, 'hidden')
+            when 'exact' then t.end_date
+            when 'month' then date_trunc('month', t.end_date)::date end as end_date,
+          case when coalesce(s.date_mode, 'hidden') <> 'hidden'
+            then coalesce(t.day_count, (t.end_date - t.start_date + 1)::smallint) end as day_count
+   from public.trips t
+   cross join lateral (select public.viewer_audience(t.owner_id, t.visibility) as aud) a
+   left join public.trip_share_settings s on s.trip_id = t.id and s.audience = a.aud
+   cross join lateral (
+     select coalesce(array_agg(x.field), '{}') as fields
+     from public.trip_share_rules x
+     where x.trip_id = t.id and x.scope = 'trips' and x.audience = a.aud
+   ) r
+   where a.aud is not null;
+   ```
+
+6. **`trip_cards_shared`** (`with (security_barrier = true)`):
+   - It returns `id`, `trip_id`, `audience` (the trip's), the locked `title`, `type` and `sort_order`.
+   - Then, for each non-locked card field, `case when '<field>' = any(r.fields) then c.<field> end`. Both `lat` and `lng` use `'lat'`.
+   - Its rows are cards whose trip passes `viewer_audience(t.owner_id, t.visibility)`, with `(c.type is null or not c.type = any(coalesce(s.hidden_card_types, '{lodging}')))`:
+   ```sql
+   from public.trip_cards c
+   join public.trips t on t.id = c.trip_id
+   cross join lateral (select public.viewer_audience(t.owner_id, t.visibility) as aud) a
+   left join public.trip_share_settings s on s.trip_id = c.trip_id and s.audience = a.aud
+   cross join lateral (
+     select coalesce(array_agg(x.field), '{}') as fields
+     from public.trip_share_rules x
+     where x.trip_id = c.trip_id and x.scope = 'trip_cards' and x.audience = a.aud
+   ) r
+   where a.aud is not null
+     and (c.type is null or not c.type = any(coalesce(s.hidden_card_types, '{lodging}')))
+   ```
+
+7. **Grants on both views**, as in S2:
+   - `revoke all … from public, anon, authenticated;`
+   - `grant select … to anon, authenticated;`
+
+   Check after `migration up` that both report `is_updatable = NO`.
+
+**Don't**
+- Change `viewer_audience`, the S2 views, the trips / cards / shares policies or `trip_shares`.
+- Give anon or co-editors anything on the base tables or on the new tables.
+- Add `visibility` to `trip_cards`.
+- List money, companions or `added_by` in `shareable_fields`.
+
+**Verify**
+1. Local: `migration up`, then `db:types`. `tsc`, `npm test`, `test:db` and lint pass.
+2. **`tests/db/trip-sharing.db.test.ts`.**
+
+   Users: owner `A`; editor `E` (`trip_shares` role `editor`); friend `F` (accepted); stranger `S`; `anon()`.
+
+   A's trip `T`: dates 2027-05-03 to 2027-05-12, `day_count` null, subtitle, cover, budget. Its cards:
+   - `cPlace`: type place, with region, notes, lat/lng, price;
+   - `cHotel`: type lodging;
+   - `cNull`: type null.
+
+   Rules:
+   - friends: trips `['subtitle']`, cards `['region', 'lat']`;
+   - public: trips `[]`, cards `['region']`.
+
+   Cases:
+   - **Private trip:** nobody sees `T` or its cards through the views (`F`, `S`, anon).
+   - **`visibility = 'friends'`, no settings row:**
+     - `F` sees `T` with `audience = 'friends'`, `date_mode = 'hidden'`, null dates and `day_count`, `subtitle` set and `cover` null.
+     - `F` sees cards `cPlace` (region and lat/lng set, notes null, no price column) and `cNull`, but not `cHotel`.
+     - `S` and anon see nothing.
+   - **Date modes** (friends settings row):
+     - `exact`: `2027-05-03` / `2027-05-12` / `10`.
+     - `month`: `2027-05-01` / `2027-05-01` / `10`.
+     - `duration`: null / null / `10`.
+     - `hidden`: null / null / null.
+   - **`hidden_card_types = '{}'`:** `F` now sees `cHotel`.
+   - **Public trip:**
+     - With a private profile, anon sees nothing.
+     - With a public profile, anon sees `T` (public fields only: `subtitle` null) and `cPlace` with `region` and no lat/lng.
+     - `F` still gets the friends fields.
+   - **Owner-only:**
+     - `E` updating `T`'s `visibility` to `public` leaves it unchanged, while their `name` change is saved.
+     - `E` can't select, insert or delete `trip_share_rules` / `trip_share_settings` for `T`.
+     - `E`'s `set_trip_share_rules` raises `42501`, and so does `S`'s.
+     - `A` can do all of it.
+   - **Rules:**
+     - An unknown field raises `23503`.
+     - Locked fields passed to `set_trip_share_rules` store no rows.
+     - Deleting `T` deletes its rules and settings (cascade).
+   - **Writes through the views** fail for anon and `F` (`42501` or `55000`).
+   - **Base tables:** `F`, `S` and anon still get no rows from `trips` / `trip_cards`, and `E` still reads and edits cards as before.
+   - **Owner through the views:** `A` doesn't see `T` while it's `friends`.
+3. **Production** (after the user's go-ahead, `scripts/backup-db.ps1`, then `npx supabase db push --linked`), read-only:
+   - the migration is listed;
+   - 17 `shareable_fields` rows for trips / cards;
+   - both views are `SELECT`-only for anon / authenticated;
+   - the one trip is still `private`, so the views return nothing.
+
+**Notes for S7b–d** (expanded later)
+- **S7b (client data):**
+  - Add `visibility()` to the `trips` spec in `rows.ts`, and use `splitByVisibility` in `lib/trips/store.ts` `upsert` (see the survey).
+  - In `lib/sharing/store.ts`:
+    - `tripShareableFields(scope)`;
+    - `tripSharing(tripId)`, returning rules per audience and scope plus settings per audience (missing rows → `hidden` / `['lodging']`);
+    - `setTripShareRules`, `setTripShareSettings` (upsert) and `setTripVisibility` (owner-only update);
+    - `ProfileReader.sharedTrips(ownerId)`, returning `{ audience, dateMode, trip, cards }[]` through both views and `toObj`.
+
+    Memory versions for tests.
+  - A db test that an editor's save of a stale trip keeps the owner's visibility.
+- **S7c (Trip Planner UI):**
+  - In the share dialog (`components/trips/dialogs.tsx`, owner only): "Visible to" (`VisibilityPicker`), a Friends / Public field grid for the trip and its cards (labels from the card form), a date-precision select per audience, and card-type chips for what's hidden.
+  - Suggested settings while unsaved: friends `exact`, public `month`, lodging hidden.
+  - The first share is never empty (S5's rule).
+- **S7d (profile page):**
+  - A Trips tab when the owner shares any trip: each trip with its dates written per `date_mode`, and its cards grouped by `day` (else by type), read-only.
+  - No map: Leaflet and tiles are heavy, and exact pins are often hidden anyway.
+  - The owner's preview builds it from their own trips, as S6 does.
