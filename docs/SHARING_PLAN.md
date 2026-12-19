@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b (client data layer) expanded.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b (client data layer) and S7c (Trip Planner UI) expanded.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -1277,11 +1277,85 @@ S7a is expanded below. S7b–d are expanded just before each is done; their note
    - **Rules and settings:** `tripShareableFields("trip_cards")` has `lat` with `key: "loc"` and no `price`; `tripSharing` on a fresh trip gives `[]` rules and the defaults; after `setTripShareRules` and `setTripShareSettings` it returns what was saved (locked fields skipped).
    - **Reader:** with `T` `friends`, `F`'s `supabaseProfileReader(...).sharedTrips(A.id)` returns `T` with `audience: "friends"`, the saved `dateMode`, its cards except lodging, no `budget`, `companions` or `currency` keys on the trip and no `price` on cards; `anon()`'s returns `[]`.
 
-**Notes for S7c–d** (expanded later)
-- **S7c (Trip Planner UI):**
-  - In the share dialog (`components/trips/dialogs.tsx`, owner only): "Visible to" (`VisibilityPicker`), a Friends / Public field grid for the trip and its cards (labels from the card form), a date-precision select per audience, and card-type chips for what's hidden.
-  - Suggested settings while unsaved: friends `exact`, public `month`, lodging hidden.
-  - The first share is never empty (S5's rule).
+#### S7c: Trip Planner, who sees a trip and what they see
+
+**Goal:** in the Trip Planner's share dialog, the trip's owner chooses who sees the trip (only me / friends / public), which trip and card fields each audience sees, how precise the dates are and which card types stay hidden. Co-editors see none of it.
+
+**Survey (2026-12-18)**
+- `ShareTripDialog` (`components/trips/dialogs.tsx`, `narrow`, 400px) has the email invite (owner only) and the People list. `TripPlanner` opens it from the board's "Share trip" button and passes `access(trip.id)`; `access.owner` says if the user owns the trip.
+- `TripPlanner({ store })`: `store` overrides the Supabase trip store for the dev preview (`app/dev/preview/page.dev.tsx`) and tests. There is no sharing store yet.
+- Trip writes go through `persist({ trips })` (`useTrips`): optimistic, diffed, a failed write shows the sync error and reloads. After S7b the trips spec writes `visibility`, so the owner's `persist` saves it.
+- S5's `LibrarySharingDialog` + `useLibrarySharing` are the pattern: suggested rules while nothing is saved, Save, and "the first share is never empty" (`ensureRules`).
+- `VisibilityPicker` takes a `hint`. `TYPES` (`lib/trips/model.ts`) has each card type's `value`, `label` and `color`.
+- `dialogs.tsx` is 843 lines, so the new section gets its own file.
+
+**Decisions**
+- **One dialog.** The owner's share dialog gets a second section, "Friends and visitors", under People, and loses `narrow` for the owner (460px). Co-editors' dialog is unchanged.
+- **Visibility is written with `persist`**, the planner's one write path, so the board's state stays in step. `setTripVisibility` stays unused by the UI.
+- **"Saved" means a settings row exists.** Every save writes both audiences' settings rows, so `TripSharing.saved` (added to S7b in its review: true when the trip has any rule or settings row) tells a saved "share nothing but the name" from never saved. While `!saved` the section shows suggestions.
+- **Suggestions:** rules from `shareable_fields` defaults; settings friends `exact`, public `month`; `hiddenCardTypes` `["lodging"]` for both.
+- **The first share is never empty:** choosing Friends or Public while `!saved` saves the shown draft first; if that save fails, visibility isn't changed.
+- **Labels** follow the card and trip editors:
+  - trips: `subtitle` "Route / subtitle", `cover` "Cover image";
+  - cards (by `ShareableField.key`): `status` "Status", `priority` "Priority", `tags` "Tags", `region` "Region / place", `country` "Country", `loc` "Location", `notes` "Notes", `source` "Source link", `startTime` "Start time", `duration` "Time to allow", `day` "Day".
+  - A field with no label falls back to its key.
+- **Date modes:** `exact` "Exact dates", `month` "Month only", `duration` "Number of days", `hidden` "Hidden".
+
+**Files**
+- `lib/sharing/useSharing.ts`: `useTripSharing`.
+- `components/trips/TripAudienceSharing.tsx`: new.
+- `components/trips/dialogs.tsx`: `ShareTripDialog`.
+- `components/trips/TripPlanner.tsx`: the sharing store and `onVisibility`.
+- `app/dev/preview/page.dev.tsx`: pass a memory sharing store to the trips preview.
+- `components/trips/TripAudienceSharing.test.tsx`: new. `components/trips/TripPlanner.test.tsx`: owner vs editor.
+
+**Changes**
+1. **`useTripSharing(store: SharingStore | null, tripId: string | null): TripSharingApi`** in `useSharing.ts`, the shape of `useLibrarySharing` (result tagged with its inputs, state set only in `.then`, a `live` flag, no setState in an effect body):
+   ```ts
+   export interface TripSharingDraft { rules: TripSharing["rules"]; settings: TripSharing["settings"] }
+   export interface TripSharingApi {
+     /** Null until loaded. */
+     fields: Record<TripScope, ShareableField[]> | null;
+     sharing: TripSharing | null;
+     profile: Profile | null;
+     error: string | null;
+     /** Four setTripShareRules + two setTripShareSettings, then reloads `sharing`. False when it failed (see `error`). */
+     save(d: TripSharingDraft): Promise<boolean>;
+   }
+   ```
+   It loads `tripShareableFields("trips")`, `tripShareableFields("trip_cards")`, `tripSharing(tripId)` and `myProfile()` together.
+2. **`TripAudienceSharing({ store, trip, onVisibility })`** (`components/trips/TripAudienceSharing.tsx`), `onVisibility(v: Visibility): void`. Built with the Trip Planner's own `ui.tsx` pieces (`Kicker`, `Button`, `Chip`, `cx`, `inputCls`) and `VisibilityPicker`:
+   - **Heading** `Kicker as="h3"` "Friends and visitors". Loading → "Loading sharing…"; `error` → an alert box like the dialog's.
+   - **Private profile note** (when `!profile.isPublic`), as in S5: "Your profile is private: only friends see this trip, even if it's Public." with an "Open Settings" button (`useShell().openSettings`).
+   - **Visible to:** `VisibilityPicker` with `value={trip.visibility ?? "private"}` and `hint="Shown on your profile. Guests you invited keep full access either way."`. On change: when `v !== "private"` and `!sharing.saved`, `await save(draft)` first and stop if it returns false; then `onVisibility(v)`.
+   - **What they see:** "Always shown: trip name, card title and type." Then a Friends / Public checkbox grid (as S5's) in two groups with small headings, "Trip" (non-locked `trips` fields) and "Cards" (non-locked `trip_cards` fields), ordered as the plan's field table. Checkbox `aria-label`: `` `${label} (${SHARING_VISIBILITY_LABELS[au]})` ``.
+   - **Dates:** one `<select>` per audience (`aria-label` "Dates (Friends)" / "Dates (Public)"), options from `DATE_MODES` with the labels above.
+   - **Hidden card types:** per audience, one toggle `Chip` per `TYPES` entry with `aria-pressed` (pressed = hidden) and `aria-label` `` `Hide ${type.label} cards (${audienceLabel})` ``. Caption: "Hidden cards aren't shown at all."
+   - **Save:** the draft (`edited ?? baseline`, baseline = suggestions while `!saved`, else `sharing`) is saved with a Save button, disabled while unchanged and saved. While `!saved`: "Suggested. Not saved yet: friends and visitors see only the trip name until you save." After a save: a "Saved." status.
+3. **`ShareTripDialog`** gets `sharing?: SharingStore | null` and `onVisibility?(v: Visibility): void`. When `access.owner && sharing && onVisibility`, it renders `<TripAudienceSharing>` after the People list (with a divider) and isn't `narrow`. Otherwise it's exactly as now.
+4. **`TripPlanner`** takes `sharing?: SharingStore | null` next to `store`; `undefined` means `useSharingStore()`. It passes `sharing` and `onVisibility={(v) => void persist({ trips: data.trips.map((x) => (x.id === trip.id ? { ...x, visibility: v } : x)) })}` to `ShareTripDialog`.
+5. **Dev preview:** the trips preview passes `sharing={memorySharingStore({ tripFields: … })}` with the 17 fields of the S7a table (with `key`, so `lat` is `loc`), so `?c=trips` shows the section.
+
+**Don't**
+- Change S5's dialog, `VisibilityPicker`, the stores (beyond what S7b did) or the database.
+- Show the section to co-editors, or make the share dialog wider for them.
+- Write visibility with `setTripVisibility` or any path other than `persist`.
+- Import supabase-js or `getSupabase` in components (lint enforces it).
+- Add casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. `components/trips/TripAudienceSharing.test.tsx` (memory sharing store):
+   - while not saved, the suggestions are ticked (friends: status, priority, tags, …; public: tags, region, country, duration, day, subtitle, cover), friends dates "Exact dates", public "Month only", Lodging pressed for both;
+   - choosing Friends while not saved saves the draft (both audiences' rules and settings in the store) before `onVisibility("friends")`;
+   - when that save fails, `onVisibility` isn't called;
+   - editing a checkbox, a date select and a type chip, then Save, stores exactly that; Save is disabled again afterwards;
+   - a saved trip with no rules ("share nothing but the name") shows nothing ticked and no "Suggested" line;
+   - private profile shows the note; public profile doesn't.
+3. `components/trips/TripPlanner.test.tsx`: the owner's share dialog shows "Friends and visitors"; with `people` making the user an editor, it doesn't. Choosing Public in the owner's dialog writes the trip with `visibility: "public"` to the memory trip store.
+4. `npm run verify -- --url http://localhost:3000 trips` and `--mobile`, with the share dialog open (the main session also checks it on `dev:local` as owner and editor).
+
+**Notes for S7d** (expanded later)
 - **S7d (profile page):**
   - A Trips tab when the owner shares any trip: each trip with its dates written per `date_mode`, and its cards grouped by `day` (else by type), read-only.
   - No map: Leaflet and tiles are heavy, and exact pins are often hidden anyway.
