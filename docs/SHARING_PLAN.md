@@ -1600,11 +1600,65 @@ create trigger profile_cards_set_updated_at before update on public.profile_card
    - `reader.cards` returns a friend's card; `reader.sharedItemsOf` with two owners returns both in one call and `[]` for an owner who shares nothing.
    - `searchProfiles`: finds a public profile by a handle fragment and by display name; doesn't find a private one; `"%"` and `"_"`-containing queries don't match everything (e.g. `"a%"` finds nothing when no handle contains `a%`).
 
-#### S8c: the People tab (outline)
-- `CollectionView` gains `"people"`; tab shown when the sharing store exists.
-- Your card ("How friends see you", Edit → Sharing dialog), then accepted friends' cards (current item first, then name), then "Find people" search with View profile / Add friend / Request sent.
-- A card links to `/u/?h=<handle>&t=<collection>`; `ProfilePage` reads `t` for its initial tab.
-- `npm run verify` for the tab on desktop and mobile; the main session checks it on `dev:local` with two users.
+#### S8c: the People tab
+
+**Goal:** in Games, Books and Movies, signed in, a **People** tab shows your own card ("How friends see you"), your friends' cards, and a search for public profiles with Add friend. A card opens that person's profile on the same library's tab. Read-only except Add friend / Accept; editing your card is S8d.
+
+**Depends on S8b** (`ProfileCard`, `cards`, `sharedItemsOf`, `searchProfiles`, `myCard`, `buildCard`).
+
+**Survey (2026-12-19)**
+- **Tabs:** `CollectionHeader` builds `tabs` (Library, Stats, Months, Roulette) and shows those where `hasView(cfg, view)`. `CollectionPage` falls back to `library` when `!hasView(cfg, rawUrl.view)` (line ~87) and renders each view under `main`. Any view other than `library` loads all items (`needsAll`), which the own card needs.
+- **The sharing store and reader** come from `useSharingStore()` / `useProfileReader()` (null signed out or without Supabase, e.g. `/dev/preview`). The header already calls `useSharingStore()`.
+- **Hooks to reuse:** `useFriends(store)` (list sorted incoming, accepted, outgoing; `request`, `respond` reload it), `useProfile(store)` (own profile). Hook shape: tag results with their inputs, set state only in `.then`, `live` flag on unmount (`react-hooks/set-state-in-effect`).
+- **Own items as friends see them:** `previewShared(items, fields, sharing, "friends", profilePublic)` (`lib/sharing/preview.ts`), fed by `store.shareableFields(c)`, `store.librarySharing(c)` and `store.myProfile()`. Lighter than `useOwnPreview`, which loads all three libraries and trips.
+- **The Sharing dialog** is `LibrarySharingDialog({ store, onClose })`, which reads the collection from `useCollectionCtx()`. It can be rendered from the People view too (no backdrop-filter there). S8d adds the "Your card" section to it, so the Edit link needs no change later.
+- **Profile links** are plain `<a href={withBase("/u/?h=" + handle)}>` (`lib/paths`), because `useSearchParam` follows full loads only. `ProfilePage`'s `Ready` keeps the tab in `useState(picked)`, so a link can't pick it yet.
+- **Tests with a collection context:** `components/collection/sharing/LibrarySharingDialog.test.tsx` renders inside `CollectionContext.Provider` with memory stores; copy that.
+- **Verify:** `/dev/preview` has no sharing store, so the tab is hidden there. `npm run verify -- --db --path "/games/?view=people"` drives the real app on local Supabase as a throwaway user (no friends: own card, empty state, search).
+
+**Files**
+- `lib/collection/url-state.ts` (+ its test, if there is one; otherwise add cases to the nearest url-state test)
+- `components/collection/CollectionContext.tsx`, `CollectionPage.tsx`, `CollectionHeader.tsx`, `header.test.tsx`
+- `lib/sharing/useSharing.ts`
+- `components/collection/people/PeopleView.tsx`, `PersonCard.tsx`, `PeopleView.test.tsx` (new)
+- `components/profile/ProfilePage.tsx`, `ProfilePage.test.tsx`
+
+**Changes**
+- **`url-state.ts`:** `CollectionView` and `VIEWS` gain `"people"`. `hasView(cfg, view, people = false)`: `if (view === "people") return people;` (the config never decides it).
+- **Context:** `CollectionCtx.peopleAvailable: boolean`. `CollectionPage` sets it to `!!useSharingStore() && SHARED_COLLECTIONS.includes(collection)`, and passes it to `hasView` in its fallback memo. Renders `{all && url.view === "people" && <PeopleView store={sharing} reader={reader} />}` (both non-null when `peopleAvailable`; pass them typed, no `!`: render only when both exist).
+- **Header:** tab `{ view: "people", label: "People" }` after Roulette; the filter becomes `hasView(cfg, t.view, peopleAvailable)`.
+- **Hooks in `useSharing.ts`:**
+  - `usePeople(reader, c, friendIds: string[]): { cards: Map<string, ProfileCard> | null; items: Map<string, SharedItem[]> | null; error: string | null }`. Loads `reader.cards` and `reader.sharedItemsOf` together. Key the effect on `friendIds.join(",")`, not the array. Empty ids → empty maps without calling the reader.
+  - `useOwnCard(store, c, items: Item[]): { card: ProfileCard | null; shared: Item[] | null; error: string | null; reload(): void }`. Loads `myCard`, `shareableFields`, `librarySharing`, `myProfile`; `shared` = `previewShared(items, fields, sharing, "friends", profile.isPublic).map((x) => x.item)`, recomputed with `useMemo` when `items` change (don't refetch on every item change). `reload()` refetches (S8d calls it after saving).
+  - `useProfileSearch(reader): { query: string; results: Profile[] | null; error: string | null; search(q: string): void }`. Runs on submit, not while typing; a result is kept only if it's for the latest query.
+- **`PersonCard({ cfg, name, handle, href, card: BuiltCard, label? })`:**
+  - An `<a href>` block: an initial in a circle, the display name (or `@handle`), `@handle` dimmed, an optional small label ("You").
+  - Featured line: the item's title, under "Featured" when `auto` is false, or under the current status's label from `cfg.statuses` ("Playing", "Reading", "Watching") when `auto` is true. No featured → no line.
+  - Stats: up to four value / label pairs in a row, value in mono like the header strip. No stats → no row.
+  - Truncate long names and titles; nothing may overflow at 375px.
+- **`PeopleView({ store, reader })`:** from `useCollectionCtx()` takes `cfg`, `collection` (narrowed to `SharedCollection`), `items`.
+  1. **"How friends see you":** `PersonCard` from `buildCard(c, cfg, own.card, own.shared)` with label "You", linking to the own profile on this tab. Beside it an **Edit** button opening `LibrarySharingDialog` (`onClose` calls `own.reload()`).
+  2. **"Friends":** accepted friends from `useFriends(store)`, each `buildCard(c, cfg, cards.get(id) ?? null, items.get(id) ?? [])`. Sorted: with a featured item first, then by display name or handle. Empty: "No friends yet. Find people below."
+  3. **"Find people":** a form (input labelled "Handle or name", Search button; Enter submits). Results leave out yourself (`useProfile(store).profile?.userId`). Each row: name, `@handle`, a View profile link, and by friendship state from `useFriends`: none → **Add friend** (`friends.request(handle)`); outgoing pending → "Request sent"; incoming pending → **Accept** (`friends.respond(userId, true)`); accepted → "Friend". A query that finds no one → "No public profiles match."
+  - Loading: `aria-busy` "Loading people…". Errors: `role="alert"` with the message.
+- **`ProfilePage`:** reads `useSearchParam("t")`; when it's a `SharedCollection` or `"trips"`, it's `Ready`'s initial `picked` (still falling back when that tab has nothing). Card links use `withBase(`/u/?h=${handle}&t=${collection}`)`.
+
+**Don't**
+- Touch `LibrarySharingDialog` or `ItemModal` (S8d), `lib/sharing/store.ts` / `cards.ts` (S8b), or any config.
+- Show the tab without a sharing store, or for expenses / trips.
+- Use `next/link` for profile links, casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. Unit: `hasView(cfg, "people")` false, `hasView(cfg, "people", true)` true; `?view=people` without people falls back to library.
+3. `header.test.tsx`: the People tab shows only when `peopleAvailable`.
+4. `PeopleView.test.tsx` with `memorySharingStore` / `memoryProfileReader` inside a collection context (games config):
+   - Own card shows "You" and the friends-audience view of own items (a private item never counts or features).
+   - Two friends: the one with a playing game comes first and shows "Playing" with its title; a friend with a chosen featured item shows "Featured"; stats show the card's chosen labels and values.
+   - A friend's card links to `/u/?h=<handle>&t=games` (with the base path).
+   - Search: results exclude yourself; Add friend calls `requestFriend` and the row turns to "Request sent"; an accepted friend shows "Friend"; no match shows the empty message.
+5. `ProfilePage.test.tsx`: `t=books` opens Books when the owner shares books; `t=movies` with no movies falls back to the first tab.
+6. `npm run verify -- --db --path "/games/?view=people"` and with `--mobile`. The main session then checks it on `dev:local` with two friends (one featured item, one automatic) and a public stranger to search for.
 
 #### S8d: the card editor (outline)
 - Sharing dialog: "Your card" section, up to four stat checkboxes (from `cardStats`), the featured item with Clear, or "Automatic: what you're playing now".
