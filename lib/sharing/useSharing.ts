@@ -477,6 +477,57 @@ export function useOwnCard(store: SharingStore | null, c: SharedCollection, item
   return useMemo(() => ({ card, shared, error, reload }), [card, shared, error, reload]);
 }
 
+export interface MyCardApi {
+  /** The saved card; null when never saved (or not loaded yet, see `loaded`). */
+  card: ProfileCard | null;
+  loaded: boolean;
+  error: string | null;
+  /** "ok" updates `card`; "not_found" (the featured item isn't saved yet) changes nothing; a thrown error sets `error`. */
+  save(card: ProfileCard): Promise<"ok" | "not_found" | "error">;
+}
+
+/** The user's own card for one library, for the card editor and the item form. No store or collection: nothing is loaded. */
+export function useMyCard(store: SharingStore | null, c: SharedCollection | null): MyCardApi {
+  const [entry, setEntry] = useState<{ store: SharingStore; c: SharedCollection; card: ProfileCard | null; loaded: boolean; error: string | null } | null>(null);
+  const current = entry && entry.store === store && entry.c === c ? entry : null;
+  const card = current?.card ?? null;
+  const loaded = current?.loaded ?? false;
+  const error = current?.error ?? null;
+
+  useEffect(() => {
+    if (!store || !c) return;
+    let live = true;
+    store.myCard(c).then(
+      (card) => live && setEntry({ store, c, card, loaded: true, error: null }),
+      (e) => live && setEntry({ store, c, card: null, loaded: false, error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, c]);
+
+  const save = useCallback(
+    async (next: ProfileCard): Promise<"ok" | "not_found" | "error"> => {
+      if (!store || !c) return "error";
+      try {
+        const result = await store.setCard(c, next);
+        if (result === "ok") {
+          const copy = { featuredId: next.featuredId, stats: [...next.stats] };
+          setEntry((prev) => (prev && prev.store === store && prev.c === c ? { ...prev, card: copy, loaded: true, error: null } : { store, c, card: copy, loaded: true, error: null }));
+        }
+        return result;
+      } catch (e) {
+        const message = errorMessage(e);
+        setEntry((prev) => (prev && prev.store === store && prev.c === c ? { ...prev, error: message } : { store, c, card: null, loaded: false, error: message }));
+        return "error";
+      }
+    },
+    [store, c],
+  );
+
+  return useMemo(() => ({ card, loaded, error, save }), [card, loaded, error, save]);
+}
+
 export interface ProfileSearchApi {
   /** The latest query submitted ("" before any). */
   query: string;

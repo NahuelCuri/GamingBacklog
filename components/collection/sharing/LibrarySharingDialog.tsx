@@ -8,6 +8,7 @@ import { accentButton, secondaryButton } from "@/components/ui/Pills";
 import { useLibrarySharing } from "@/lib/sharing/useSharing";
 import { SHARED_COLLECTIONS, SHARING_VISIBILITY_LABELS, type Audience, type SharingStore, type Visibility } from "@/lib/sharing/store";
 import { useCollectionCtx } from "../CollectionContext";
+import { CardEditor } from "./CardEditor";
 import { VisibilityPicker } from "./VisibilityPicker";
 
 const errorBox = "rounded-[9px] border border-neg/25 bg-neg/8 px-3 py-2.5 text-xs text-neg";
@@ -152,6 +153,13 @@ export function LibrarySharingDialog({ store, onClose }: { store: SharingStore; 
               )}
             </div>
           </div>
+
+          {c && (
+            <div className="mb-5">
+              <Eyebrow>Your card</Eyebrow>
+              <CardEditor store={store} c={c} cfg={cfg} items={items} fields={fields} rulesFriends={sharing.rules.friends} />
+            </div>
+          )}
 
           <div className="mb-1">
             <Eyebrow>All items</Eyebrow>

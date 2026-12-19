@@ -63,6 +63,13 @@ describe("LibrarySharingDialog", () => {
     expect(screen.getByText(/Not saved yet/)).toBeTruthy();
   });
 
+  it("shows the Your card section once loaded", async () => {
+    setup();
+    await screen.findByText("Your card");
+    await screen.findByText("Stats on your card");
+    screen.getByRole("button", { name: "Save card" });
+  });
+
   it("saves both audiences' rules", async () => {
     const { store } = setup();
     await screen.findByText(/Not saved yet/);

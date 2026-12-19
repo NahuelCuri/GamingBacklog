@@ -17,6 +17,9 @@ import { MonthsView } from "./MonthsView";
 
 afterEach(cleanup);
 
+// The item form asks for the sharing store, which needs a signed-in user; none here.
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: null }) }));
+
 function makeCtx(key: CollectionKey, items: Item[], over: Partial<CollectionCtx> = {}) {
   const actions = { save: vi.fn(), remove: vi.fn(), loadStarter: vi.fn(), refresh: vi.fn(), loadAll: vi.fn(async () => {}), loadMonth: vi.fn(async () => {}) };
   const ctx: CollectionCtx = {

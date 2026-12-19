@@ -1671,7 +1671,11 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 516 tes
 5. `ProfilePage.test.tsx`: `t=books` opens Books when the owner shares books; `t=movies` with no movies falls back to the first tab.
 6. `npm run verify -- --db --path "/games/?view=people"` and with `--mobile`. The main session then checks it on `dev:local` with two friends (one featured item, one automatic) and a public stranger to search for.
 
-#### S8d: the card editor
+#### S8d: the card editor ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 529 tests (13 new), `test:db` 137, lint baseline `{}`. `verify --db` desktop and mobile pass (the dialog checked at 375px too). Checked on `dev:local`: Feature on my card from a game's form → Featured on your card / Remove; the People tab's own card shows it; Your card in the dialog caps at four (others disabled), Save card stores the stats in options order; a friend sees the same card (featured item, Hours tracked counting only friends-visible games).
+- **Deviations accepted:** the card's button is **Save card** (a second "Save" in the dialog would be ambiguous, to tests and to people); `ItemModal` now calls `useSharingStore()`, so `collection.test.tsx` and `tests/collections-smoke.test.tsx` mock `useAuth`; the draft id is narrowed (`typeof draft.id === "string"`) since `Draft` values are `unknown`.
+- **Behaviour to know:** stat options follow the *saved* friends rules. Before the rules are first saved, friends see only titles, so only status-based stats are offered (and Avg score isn't among the default ticks).
 
 **Goal:** a person decides what their card shows. In the library's ⋯ → Sharing dialog, a **Your card** section picks up to four stats and shows (or clears) the featured item. In an item's form, **Feature on my card** makes that item the featured one. The People tab's own card reflects it after the dialog closes (S8c's `own.reload()`).
 
