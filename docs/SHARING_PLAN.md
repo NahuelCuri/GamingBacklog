@@ -1477,7 +1477,13 @@ S8b depends on S8a's types; S8c and S8d both depend on S8b. S8c and S8d touch di
 - **`useOwnPreview`** already builds the owner's items as friends would see them; "How friends see you" reuses it.
 - **Reads:** `ProfileReader.sharedItems(c, ownerId)` is one query per owner. With a handful of friends that's fine, but S8b adds a batch version (`.in("user_id", ids)`) so the People tab makes two queries, not 2×N.
 
-#### S8a: database [opus]
+#### S8a: database [opus] ✅ (2026-12-19, local only)
+
+Done by the main session. Migration `20261219183514_profile_cards.sql`; `tests/db/profile-cards.db.test.ts` has 7 cases. `npm run check` 486 tests, `test:db` 133, lint baseline `{}`.
+- **As planned,** plus: `revoke all` on `private.check_featured_item()`, and the trigger fires only on `featured_id` / `collection` / `user_id` changes, so saving stats alone doesn't re-check a stale featured id.
+- **Checked:** `authenticated` has no TRUNCATE, `anon` only SELECT, nobody can EXECUTE the trigger function. Dropping the trigger makes the featured-item case fail.
+- **Production:** not pushed. It goes with the S8 release, after a backup and the user's OK.
+
 
 **Goal:** a per-user, per-library card setting that anyone who can read the person's profile can read, and only the owner can write.
 
