@@ -92,6 +92,27 @@ describe("collectionActions", () => {
     expect(h.state.items.map((x) => x.id)).toEqual(["1"]);
   });
 
+  it("setVisibility patches only the given ids, then saves", async () => {
+    const { store } = recordingStore([a("1"), a("2"), a("3")]);
+    const h = harness(store);
+    await h.act.refresh();
+    const save = vi.fn(async () => {});
+    await h.act.setVisibility(["1", "3"], "friends", save);
+    expect(h.state.items.map((x) => x.visibility)).toEqual(["friends", undefined, "friends"]);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failing setVisibility save reports and reloads", async () => {
+    const { store } = recordingStore([a("1"), a("2")]);
+    const h = harness(store);
+    await h.act.refresh();
+    await h.act.setVisibility(["1"], "public", async () => {
+      throw { message: "bulk failed" };
+    });
+    expect(h.state.syncError).toBe("bulk failed");
+    expect(h.state.items.map((x) => x.visibility)).toEqual([undefined, undefined]);
+  });
+
   it("refuses to export or import before the data is loaded", async () => {
     const { store } = recordingStore([a("1")], "load");
     const h = harness(store);

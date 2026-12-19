@@ -8,13 +8,17 @@ import { accentButton } from "@/components/ui/Pills";
 import { LIBRARIES, isAdmin } from "@/config/libraries";
 import { fetchAdminUsage, usageView, type AdminUsage } from "@/lib/admin";
 import { useAuth } from "@/lib/auth";
+import { useSharingStore } from "@/lib/sharing/useSharing";
 import { errorMessage } from "@/lib/supabase";
+import { FriendsSection } from "./FriendsSection";
+import { ProfileSection } from "./ProfileSection";
 
 const row = "flex items-center gap-[13px] rounded-xl border bg-card px-[14px] py-3";
 
 export function SettingsModal() {
   const { closeSettings, themeMode, setThemeMode, libs, toggleLib } = useShell();
   const { user } = useAuth();
+  const sharing = useSharingStore();
 
   return (
     <Modal onClose={closeSettings} label="Settings">
@@ -47,6 +51,13 @@ export function SettingsModal() {
           ))}
         </div>
       </div>
+
+      {sharing && (
+        <>
+          <ProfileSection store={sharing} />
+          <FriendsSection store={sharing} />
+        </>
+      )}
 
       <Eyebrow>Libraries</Eyebrow>
       <div className="flex flex-col gap-[9px]">

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
-import { blankDraft } from "./draft";
+import { blankDraft, itemFromDraft } from "./draft";
+
+describe("itemFromDraft visibility", () => {
+  const cfg = COLLECTIONS.games;
+  const draft = (visibility?: unknown) => ({ ...blankDraft(cfg), title: "Hades", ...(visibility === undefined ? {} : { visibility }) });
+
+  it("keeps a valid visibility", () => expect(itemFromDraft(cfg, draft("friends")).visibility).toBe("friends"));
+  it("drops an invalid one", () => expect(itemFromDraft(cfg, draft("everyone"))).not.toHaveProperty("visibility"));
+  it("adds none to a fresh draft", () => expect(itemFromDraft(cfg, draft())).not.toHaveProperty("visibility"));
+});
 
 describe("new item's auto date", () => {
   const cfg = COLLECTIONS.expenses;

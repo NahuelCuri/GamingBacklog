@@ -21,13 +21,14 @@ const DATA_LAYER = [
   "lib/data/**",
   "lib/trips/store.ts",
   "lib/trips/useTrips.ts",
+  "lib/sharing/**",
 ];
 const DATA_LAYER_MSG =
   "UI code must not call Supabase directly. Add or reuse a function in the data layer (lib/data/store.ts, " +
   "lib/trips/store.ts, lib/goals.ts, lib/auth.tsx, lib/oauth.ts, lib/admin.ts) and call that. " +
   "Don't work around this by passing the client in from elsewhere.";
 const STORE_MSG =
-  "Get stores through the data layer (storeFor/useStore in lib/data/useStore.ts, useTrips, useGoals), " +
+  "Get stores through the data layer (storeFor/useStore in lib/data/useStore.ts, useTrips, useGoals, useSharingStore, useProfileReader), " +
   "which pick the signed-in user and the right client.";
 // Flags `eslint-disable*` comments that switch off react-hooks/exhaustive-deps.
 const noExhaustiveDepsDisable = {
@@ -125,10 +126,11 @@ const eslintConfig = [
             { name: "@/lib/data/store", importNames: ["supabaseStore"], message: STORE_MSG },
             { name: "@/lib/trips/store", importNames: ["supabaseTripStore"], message: STORE_MSG },
             { name: "@/lib/goals", importNames: ["supabaseGoalStore"], message: STORE_MSG },
+            { name: "@/lib/sharing/store", importNames: ["supabaseSharingStore", "supabaseProfileReader"], message: STORE_MSG },
             {
               // Its vocabularies (LANGUAGE_CODES, PLATFORMS…) are fine anywhere; the row mapping is the stores' job.
               name: "@/supabase/functions/_shared/rows",
-              importNames: ["toObj", "fromObj", "selectList", "columnOf", "loadPlatforms", "SPECS"],
+              importNames: ["toObj", "fromObj", "selectList", "columnOf", "loadPlatforms", "SPECS", "splitByVisibility"],
               message: "Only the stores map rows <-> objects. " + DATA_LAYER_MSG,
             },
           ],

@@ -63,6 +63,7 @@ export function itemFromDraft(cfg: CollectionConfig, d: Draft, makeId: () => str
     else out[k] = typeof v === "string" ? v.trim() : v;
   }
   if (cfg.accountField && out[cfg.statusField] !== "transfer") out[cfg.accountField] = "";
+  if (d.visibility === "private" || d.visibility === "friends" || d.visibility === "public") out.visibility = d.visibility;
   return out;
 }
 

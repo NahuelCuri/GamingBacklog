@@ -19,6 +19,7 @@ export interface Trip {
   currency?: string;
   cover?: string;
   companions?: Companion[];
+  visibility?: "private" | "friends" | "public";
   [k: string]: unknown;
 }
 

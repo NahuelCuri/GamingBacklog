@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: planning. Nothing implemented.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done (database, on production since 2026-12-19). S7b done (client data layer, not released). S7c done (Trip Planner UI, not released). S7d done (profile Trips tab, not released).
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -42,7 +42,7 @@ The design (three layers: profile, item `visibility`, field rules; the tables; t
 | S4 | UI: Settings → Profile and friends (handle, display name, public switch, requests) | implementer |
 | S5 | UI: per-library sharing settings (fields per audience, default visibility); visibility on the item modal and in bulk | implementer |
 | S6 | UI: read-only profile page `/u/?h=<handle>` built from the views; "Preview as friend / visitor" | implementer |
-| S7 | Trips: per-trip rules and settings, `trips_shared` / `trip_cards_shared` with date rounding | [opus] for the DB part |
+| S7 | Trips: per-trip rules and settings, `trips_shared` / `trip_cards_shared` with date rounding (S7a–d, see S7) | [opus] for S7a, the DB part |
 
 Each step is expanded in full just before it is done. S1 is expanded below; the rest are one-liners until then.
 
@@ -282,14 +282,1160 @@ Local: `20261214020046_shared_views.sql` (main session) applied. `tests/db/share
    - `anon`'s privileges on them are `SELECT` only;
    - the views return 0 rows, since nothing is shared yet.
 
-### S3–S7
+### S3: client data layer ✅ (2026-12-18)
 
-Expanded when their turn comes. Notes for them:
-- **S3:**
-  - `visibility` needs adding to `rows.ts` and the `Item` mapping. The column has no default after S1, and that's fine: an upsert that doesn't send it keeps the stored value, and an insert gets the library default.
-- **S6:**
-  - Static export: one route `/u/`, which reads `?h=` in the browser.
-  - No FAB, no editing, no import.
-- **S7:**
-  - `trip_share_rules` / `trip_share_settings` and seeding `shareable_fields` for `trips` / `trip_cards`.
-  - Co-editors (`trip_shares`) keep full access.
+Done by the `implementer`, reviewed by the main session. `npm run check` 403 tests, `test:db` 102 (5 new in `tests/db/sharing-store.db.test.ts`). Done differently or added:
+- `memorySharingStore.requestFriend` to someone who already asked you accepts, as the database does (main session, with a test).
+- A shared item's list field the view returns as null (a hidden `tags`) reads as `[]`, like any empty list.
+- The MCP's `put` changed, so the next MCP deploy carries it. Until then the deployed MCP neither reads nor sends `visibility`, which is safe.
+
+**Goal:** everything S4–S6 read or write in the database goes through one tested module, with no UI yet:
+- Items carry `visibility`.
+- Saving an item never changes its visibility unless the item says so.
+
+**Survey (2026-12-18)**
+- The app (`lib/data/store.ts`) and the MCP (`backlog-tools.ts`, `put`) both write items with `fromObj` + `upsert`. `rows.ts` doesn't map `visibility` yet.
+- **The trap (this corrects the earlier note here):**
+  - `apply_default_visibility` is a `BEFORE INSERT` trigger. Postgres runs it for `insert … on conflict do update` *before* the conflict check, so `excluded.visibility` is whatever the trigger set.
+  - So an upsert row that sends `visibility: null` replaces an existing item's visibility with the library default. Only a row that leaves the key out keeps the stored value, because PostgREST's `on conflict` updates only the columns it was sent.
+  - supabase-js, given an array, sends the union of all rows' keys and fills missing ones with null. So a single batch that mixes items with and without `visibility` hits the same trap. Old export files and new items have no `visibility`.
+- **MCP:**
+  - `checkKeys` limits add and update fields to `collections.json`, so the MCP can't set `visibility`.
+  - `update_*` merges the stored item, so after this step it re-sends the stored value.
+  - Adds send none, so the trigger applies the library default, as intended.
+- **`Item`** is `{ id } & Record<string, unknown>`: no type change is needed.
+- **Generated types:** `friend_list` types `display_name` as `string`, but it is nullable. `request_friend` returns `string`.
+- **Lint:** only the `DATA_LAYER` files in `eslint.config.mjs` may import `getSupabase`. A store factory is kept out of UI with `no-restricted-imports` `importNames`.
+- **Share rules:** a library with no rules saved shows only locked fields; the `default_*` flags in `shareable_fields` are not applied by the database. That's S5's to handle (see its note), not this step's.
+
+**Files**
+- `supabase/functions/_shared/rows.ts`: the `visibility` column, plus `splitByVisibility`.
+- `lib/data/store.ts`: upsert in groups.
+- `supabase/functions/_shared/backlog-tools.ts`: `put` upserts in groups (only that function changes).
+- `lib/sharing/store.ts`: new.
+- `lib/sharing/useSharing.ts`: new, the hooks.
+- `eslint.config.mjs`:
+  - add `"lib/sharing/**"` to `DATA_LAYER`;
+  - add `{ name: "@/lib/sharing/store", importNames: ["supabaseSharingStore", "supabaseProfileReader"], message: STORE_MSG }` to the UI boundary paths;
+  - add `useSharingStore` / `useProfileReader` to `STORE_MSG`'s list of hooks.
+- `tests/rows.test.ts`: new cases.
+- `lib/sharing/store.test.ts`: new, the memory store.
+- `tests/db/sharing-store.db.test.ts`: new, against local Supabase.
+- `tests/db/helpers.ts`: only if `createUser`'s client isn't assignable to `DB` (type it as `DB` there rather than casting in the test).
+
+**Changes**
+
+1. **`rows.ts`**
+   - In `SPECS.games`, `SPECS.books` and `SPECS.movies`, append this column (not trips: S7; not expenses: never shared):
+     ```ts
+     const VISIBILITY = ["private", "friends", "public"];
+     const visibility = (): Col => custom(
+       "visibility", ["visibility"],
+       // Only a valid value is sent. Anything else leaves the key out, so the stored
+       // value is kept (upsert) or the library default applies (insert).
+       (v, out) => { if (typeof v === "string" && VISIBILITY.includes(v)) out.visibility = v; },
+       (r) => r.visibility ?? undefined,
+     );
+     ```
+     It never returns `BAD`, so an invalid value is dropped, not kept in `extra`. It is in `known` through `cols`, so it never lands in `extra` either.
+   - Export:
+     ```ts
+     /**
+      * Rows grouped so each upsert sends the same columns: rows that set `visibility`
+      * and rows that don't. Sending null instead would let the insert trigger replace
+      * a stored visibility with the library default (docs/SHARING_PLAN.md, S3).
+      */
+     export function splitByVisibility<T extends Row>(rows: T[]): T[][]
+     ```
+     It returns the non-empty groups, rows with `visibility` first, keeping order within each group.
+   - Add `splitByVisibility` to the rows.ts `importNames` list in `eslint.config.mjs`: it is the stores' job.
+
+2. **`lib/data/store.ts`** `upsert`: for each group of `splitByVisibility(rows)`, `await check(sb.from(table).upsert(asInsert(table, group), { onConflict: "user_id,id" }))`, one after the other. `memoryStore` is unchanged.
+
+3. **`backlog-tools.ts`** `put`: the same loop over `splitByVisibility(rows)`. `memoryRows` is unchanged.
+
+4. **`lib/sharing/store.ts`**
+   ```ts
+   export type Visibility = "private" | "friends" | "public";
+   export type Audience = "friends" | "public";
+   export type SharedCollection = "games" | "books" | "movies";
+   export const SHARED_COLLECTIONS: readonly SharedCollection[] = ["games", "books", "movies"];
+
+   export interface Profile { userId: string; handle: string; displayName: string | null; isPublic: boolean }
+   export interface Friend { userId: string; handle: string; displayName: string | null; status: "pending" | "accepted"; incoming: boolean }
+   export type FriendRequestResult = "pending" | "accepted" | "not_found" | "self";
+   export type ProfileUpdateResult = "ok" | "taken" | "invalid";
+   export interface ShareableField { field: string; locked: boolean; defaultFriends: boolean; defaultPublic: boolean }
+   export interface LibrarySharing { defaultVisibility: Visibility; rules: Record<Audience, string[]> }
+   export interface SharedItem { audience: Audience; item: Item }
+
+   /** Lowercased, trimmed handle if it fits the database's CHECK, else null. */
+   export function normalizeHandle(s: string): string | null   // /^[a-z0-9_]{3,20}$/
+
+   /** The signed-in user's own sharing data. */
+   export interface SharingStore {
+     myProfile(): Promise<Profile>;
+     /** Only the fields given change. Unique violation → "taken"; check violation or a bad handle → "invalid". */
+     updateProfile(p: Partial<Pick<Profile, "handle" | "displayName" | "isPublic">>): Promise<ProfileUpdateResult>;
+     friends(): Promise<Friend[]>;
+     /** P0002 → "not_found", 22023 → "self"; other errors throw. */
+     requestFriend(handle: string): Promise<FriendRequestResult>;
+     respondFriend(userId: string, accept: boolean): Promise<void>;
+     /** Unfriend, cancel or decline. */
+     removeFriend(userId: string): Promise<void>;
+     /** Ordered by locked first, then field name. */
+     shareableFields(c: SharedCollection): Promise<ShareableField[]>;
+     /** `defaultVisibility` is "private" when no library_settings row exists; rules are [] when none are saved. */
+     librarySharing(c: SharedCollection): Promise<LibrarySharing>;
+     setDefaultVisibility(c: SharedCollection, v: Visibility): Promise<void>;
+     /** Replaces that audience's list (rpc set_share_rules; locked fields are skipped by the database). */
+     setShareRules(c: SharedCollection, audience: Audience, fields: string[]): Promise<void>;
+     /** Bulk change, without rewriting the items. No-op for []. */
+     setVisibility(c: SharedCollection, ids: string[], v: Visibility): Promise<void>;
+   }
+
+   /** What anyone (signed in or not) can read about other people. */
+   export interface ProfileReader {
+     /** Null when there's no such handle or the caller may not see it (RLS). */
+     profileByHandle(handle: string): Promise<Profile | null>;
+     /** Items the owner shares with the caller, through `<c>_shared`. */
+     sharedItems(c: SharedCollection, ownerId: string): Promise<SharedItem[]>;
+   }
+
+   export function supabaseSharingStore(sb: DB, uid: string): SharingStore
+   export function supabaseProfileReader(sb: DB): ProfileReader
+   export function memorySharingStore(init?: Partial<MemorySharingState>): SharingStore & { state: MemorySharingState }
+   export function memoryProfileReader(init?: { profiles?: Profile[]; items?: Record<string, (SharedItem & { ownerId: string; collection: SharedCollection })[]> }): ProfileReader
+   ```
+   - **Queries:**
+     - `myProfile`: `profiles` `.eq("user_id", uid).single()`.
+     - `updateProfile`: map to `handle` / `display_name` / `is_public`, then `.update(...).eq("user_id", uid)`. Return `"invalid"` without calling when `handle` is given and `normalizeHandle` returns null.
+     - `friends`: `rpc("friend_list")`, with `status` narrowed by a guard (an unknown value is `"pending"`).
+     - `librarySharing`: one select on `library_settings` (`maybeSingle`) and one on `library_share_rules`, both `.eq("user_id", uid).eq("collection", c)`.
+     - `setDefaultVisibility`: upsert `library_settings` `{ user_id, collection, default_visibility }` on `user_id,collection`.
+     - `setVisibility`: `.from(c).update({ visibility }).eq("user_id", uid).in("id", ids)`.
+   - **`sharedItems`:**
+     - `.from(\`${c}_shared\`).select("*").eq("user_id", ownerId)`. `*` is fine here: the view is the allow-list.
+     - Map each row with `toObj(c, row, ctx)`, where for games `ctx = { platforms: await loadPlatforms(sb) }`.
+     - Then delete from the object every field whose `SPECS[c]` columns aren't all present in the row. Otherwise `bool`/`list` readers invent `owned: false` and the like for columns the view doesn't have. The view has no `extra` column, which `toObj` already handles.
+     - `audience` comes from the row; it is not put on the item.
+   - **`profileByHandle`:** `normalizeHandle`, then `profiles` `.eq("handle", h).maybeSingle()`. An invalid handle returns null without a call.
+   - **Errors:** every Postgrest error not mapped above is thrown as is, like `check` in `lib/data/store.ts`.
+   - **Memory store:** state is `{ profile, friends, people: Profile[], fields: Record<SharedCollection, ShareableField[]>, settings, rules, visibility: Record<string, Visibility> }`.
+     - `requestFriend` finds a handle in `people` (`"not_found"` otherwise, `"self"` for the own handle) and adds a pending outgoing `Friend`. It is enough for S4/S5 component tests, not a model of the database.
+
+5. **`lib/sharing/useSharing.ts`** (`"use client"`), shaped like `useStore`:
+   - `useSharingStore(): SharingStore | null`, which is null when signed out or unconfigured.
+   - `useProfileReader(): ProfileReader | null`, which is null only when Supabase is unconfigured; it works signed out (the anon role reads public profiles and views).
+
+**Don't**
+- Touch migrations, RLS or `lib/db/types.ts`. If a query needs a database change, stop and say so.
+- Add UI, routes or Settings entries (S4–S6), or put `visibility` into `collections.json` (it would become an MCP and form field).
+- Map `visibility` for trips or trip cards, or touch `trip_shares` / `share_trip`.
+- Send `visibility: null` anywhere, or upsert a batch without `splitByVisibility`.
+- Add `as` casts on query results beyond the existing `asInsert`; narrow with guards (as `toRole` does in `lib/trips/store.ts`).
+- Change `memoryStore`'s or `memoryRows`' behaviour.
+
+**Verify**
+1. `npm run check`, and `npm run lint:baseline` stays `{}`.
+2. **`tests/rows.test.ts`:**
+   - `fromObj("games", { id, title, visibility: "friends" })` has `visibility: "friends"`.
+   - Without it, or with `"secret"`, `fromObj` output has no `visibility` key, and `extra` has none either.
+   - `toObj` reads it back, and `selectList("games")` includes `visibility`. Same for books and movies.
+   - `fromObj("expenses", …)` and `fromObj("trips", …)` never have it.
+   - `splitByVisibility` on `[a(v), b(), c(v)]` gives `[[a, c], [b]]`; on `[]` it gives `[]`.
+3. **`lib/sharing/store.test.ts`** (memory store):
+   - `normalizeHandle`: `" Nahu_1 "` gives `"nahu_1"`; `"ab"`, `"a-b"` and 21 characters give null.
+   - `requestFriend` results; `updateProfile` with a bad handle gives `"invalid"`.
+4. **`npm run db:start`, then `tests/db/sharing-store.db.test.ts`**, with users `A` (owner), `F` (friend) and `anon()`, all through the stores, not raw queries:
+   - **Visibility survives saves:**
+     - `A` saves game `g1` through `supabaseStore` with no `visibility`, and it reads back `private`.
+     - `setVisibility("games", [g1], "friends")`.
+     - `putOne(g1 without visibility)`: still `friends`.
+     - With `setDefaultVisibility("games", "public")`, `putAll([g1 without visibility, new g2 without, g3 with "private"])` gives g1 still `friends`, g2 `public`, g3 `private`.
+     - `load()` returns items with `visibility`.
+   - **Profile:**
+     - `updateProfile({ handle: "taken one" })` gives `"invalid"`.
+     - `F`'s handle gives `"taken"`.
+     - A fresh valid handle gives `"ok"`, and `myProfile` shows it.
+   - **Friends:**
+     - `F.requestFriend(A's handle)` returns `"pending"`, and `A.friends()` shows `F` with `incoming: true`.
+     - `respondFriend(F, true)`, then both see `accepted`.
+     - `requestFriend("nobody_here")` gives `"not_found"`, and the own handle gives `"self"`.
+     - `removeFriend` empties both lists.
+   - **Library sharing:**
+     - With no settings, `librarySharing("games")` gives `{ defaultVisibility: "private", rules: { friends: [], public: [] } }`.
+     - After `setShareRules("games", "friends", ["score", "title"])` and `setDefaultVisibility("games", "friends")`, it gives `friends` / `["score"]`.
+     - `shareableFields("games")` lists `title` as locked and doesn't list `price`.
+   - **Reader:**
+     - With `A` public, `g2` public, and public rules `["score"]`, `supabaseProfileReader(anon())` finds A by handle.
+     - `sharedItems("games", A.id)` returns `g2` with `audience: "public"`, its `title` and `score`, and no `owned`, `price`, `hours`, `visibility` or `extra` key.
+     - Signed in as `F` (friend), friends rules apply.
+     - An unknown handle gives null.
+   - Clean up the users in `afterAll` (`deleteUsers`).
+5. `npm run test:db`: the 95 existing tests and the new ones pass.
+6. No UI changed, so no `verify` run.
+
+### S4: Settings → Profile and friends ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 418 tests (15 new). Browser pane, on `dev:local` with two local users:
+- handle, display name and public switch saved (checked in the database);
+- the invalid-handle and unknown-handle messages;
+- request → accept → two-click remove between the two users;
+- dark and light themes, and 375px with nothing overflowing.
+
+`verify --db home` is clean.
+
+Done differently:
+- a successful profile save patches the profile in memory instead of re-reading it;
+- the handle input allows 40 characters, so the invalid message can show;
+- `Cancel @handle` labels.
+
+Found while checking, for later:
+- `request_friend`'s `P0002` reaches the browser as HTTP 500 (PostgREST maps `P0xxx` other than `P0001` to 500), so an unknown handle logs a console error. The store maps the code correctly. A future migration could raise `PT404`-style codes instead.
+- In development the first Settings open after signing in shows two 401s from React's double effect run; the retry succeeds.
+
+**Goal:** from Settings, a signed-in user can:
+- set their handle and display name;
+- make their profile public or private;
+- send friend requests by handle;
+- accept or decline incoming requests;
+- cancel outgoing requests;
+- remove friends.
+
+Nothing about items or libraries changes here (S5).
+
+**Survey (2026-12-18)**
+- **Settings** is one modal, `components/settings/SettingsModal.tsx`, opened from `ShellProvider` (`settingsOpen`).
+  - It has an Appearance section (a `row` card) and a Libraries section (switch rows), then the admin panel and Done.
+  - Building blocks: `Eyebrow`, `Switch` (`components/ui/Modal.tsx`), and `accentButton` / `secondaryButton` / `dangerButton(confirming)` (`components/ui/Pills.tsx`).
+  - Text inputs use `w-full rounded-[9px] border border-wh bg-inset px-3 py-2.5 text-sm text-text` (local to `ItemModal.tsx`; `components/trips/ui.tsx` has its own `inputCls`).
+- **S3 gives** `useSharingStore()` (null when signed out or unconfigured) and `memorySharingStore()` for tests.
+- **Hook shape to copy:** `lib/hooks/useGoals.ts`. The loaded result is tagged with the store it belongs to, state is set only in `.then`, and a `live` flag guards unmount. (`react-hooks/set-state-in-effect` forbids setting state in the effect body.)
+- **Unaffected:** `/dev/preview` has no Supabase, so `useSharingStore()` is null there and the new sections are hidden. `components/shell/shell.test.tsx` opens Settings with no Supabase either.
+- **`npm run verify` only screenshots pages; it can't open the modal.** The browser check is done by the main session against local Supabase.
+
+**Files**
+- `lib/sharing/useSharing.ts`: add `useProfile` and `useFriends`.
+- `components/ui/Pills.tsx`: add `export const textInput = "w-full rounded-[9px] border border-wh bg-inset px-3 py-2.5 text-sm text-text outline-none transition-colors placeholder:text-dim hover:border-wl";`. Don't change `ItemModal` or trips.
+- `components/settings/ProfileSection.tsx`: new.
+- `components/settings/FriendsSection.tsx`: new.
+- `components/settings/SettingsModal.tsx`: render both.
+- `components/settings/ProfileSection.test.tsx`, `components/settings/FriendsSection.test.tsx`: new.
+
+**Changes**
+
+1. **Hooks** in `lib/sharing/useSharing.ts`:
+   ```ts
+   export interface ProfileApi {
+     /** Null until loaded (or when there's no store). */
+     profile: Profile | null;
+     error: string | null;
+     /** Saves, and on "ok" updates `profile`. A thrown error sets `error` and returns null. */
+     save(p: Partial<Pick<Profile, "handle" | "displayName" | "isPublic">>): Promise<ProfileUpdateResult | null>;
+   }
+   export function useProfile(store: SharingStore | null): ProfileApi
+
+   export interface FriendsApi {
+     /** Null until loaded. Order: incoming pending, accepted, outgoing pending; then handle. */
+     friends: Friend[] | null;
+     error: string | null;
+     /** On "pending" / "accepted" the list is reloaded. A thrown error sets `error` and returns null. */
+     request(handle: string): Promise<FriendRequestResult | null>;
+     /** Each runs the call, then reloads the list. Errors set `error`. */
+     respond(userId: string, accept: boolean): Promise<void>;
+     remove(userId: string): Promise<void>;
+   }
+   export function useFriends(store: SharingStore | null): FriendsApi
+   ```
+   - **Loading:** each hook loads once per store, as `useGoals` does: an entry tagged `{ store, … }`, so a result for another store reads as not loaded.
+   - **Reload after a change:** call `store.friends()` again and set it in `.then`. The list comes from the database, never patched by hand, so the `incoming` / `status` flags stay right.
+   - **Error text:** `errorMessage(e)` from `@/lib/supabase`.
+
+2. **`ProfileSection({ store }: { store: SharingStore })`**, under an `Eyebrow` "Profile". While `profile` is null, show one `row` with "Loading profile…" (`text-dim`).
+   - **Handle:**
+     - An input with `aria-label="Handle"`, an `@` prefix shown before it, and the current handle as its value.
+     - Saved on blur or Enter, only if the normalized value differs.
+     - Helper line below: "3–20 lowercase letters, numbers or _".
+     - On `"invalid"`, show "Use 3–20 lowercase letters, numbers or _." in `text-neg`; on `"taken"`, show "That handle is taken." The input keeps what was typed.
+     - On `"ok"`, the input shows the normalized handle.
+   - **Display name:**
+     - An input with `aria-label="Display name"`, placeholder "Optional", and `maxLength={50}`.
+     - Saved on blur or Enter if changed. An empty value saves `null`.
+   - **Public profile:**
+     - A `row` with `role="switch"` and `aria-checked`, the title "Public profile", and the `Switch`.
+     - Description: "Anyone can see your profile and the items you mark public. Friends always see what you share with friends."
+     - Clicking saves `isPublic` at once.
+     - No profile link yet: `/u/` comes in S6.
+   - **Errors:** `error` shows in the same red box as `AdminUsagePanel` (`rounded-[9px] border border-neg/25 bg-neg/8 px-3 py-2.5 text-xs text-neg`).
+
+3. **`FriendsSection({ store }: { store: SharingStore })`**, under an `Eyebrow` "Friends".
+   - **Add form:**
+     - A `<form>` with an input (`aria-label="Friend's handle"`, placeholder "Their handle, e.g. maria_g") and an "Add" button (`accentButton`, disabled while the input is blank or a request is in flight).
+     - Submit calls `request`. The message under the form (`role="status"`) depends on the result:
+
+       | Result | Message | Input |
+       |---|---|---|
+       | `pending` | "Request sent to @<handle>." | cleared |
+       | `accepted` | "You and @<handle> are now friends." | cleared |
+       | `not_found` | "No one has that handle." | kept |
+       | `self` | "That's your own handle." | kept |
+   - **List:** one row per friend, with the display name (if any) in `font-semibold` and `@handle` in `font-mono text-dim`. The actions depend on the kind of row:
+
+     | Row | Label | Actions |
+     |---|---|---|
+     | Incoming pending | "Wants to be friends" | "Accept" (`accentButton`), "Decline" (`secondaryButton`) |
+     | Accepted | none | "Remove" (`dangerButton`, two-step: the first click arms it as "Remove?", the second removes; it disarms on blur) |
+     | Outgoing pending | "Request sent" | "Cancel" (`secondaryButton`) |
+
+     Accessible names include the handle (`aria-label="Accept @maria_g"` etc.), so tests and screen readers can tell the rows apart.
+   - **Empty list:** "No friends yet. Add someone by their handle." in `text-dim`.
+   - **Errors:** shown in the red box.
+
+4. **`SettingsModal`**: `const sharing = useSharingStore();`. After the Appearance block and before `<Eyebrow>Libraries</Eyebrow>`, render `{sharing && <><ProfileSection store={sharing} /><FriendsSection store={sharing} /></>}`, with the same bottom spacing as the Appearance row (`mb-5`) after each section.
+
+**Don't**
+- Touch `lib/sharing/store.ts` beyond what a hook needs. If the store's API is missing something, stop and say so.
+- Show emails of other people anywhere. The modal's own `// email` line is the user's own and stays.
+- Add a profile link, `/u/` route, item visibility or library sharing UI (S5, S6).
+- Patch the friends list locally after a change instead of reloading it.
+- Set state in an effect body, or add `eslint-disable`, casts or `any`.
+
+**Verify**
+1. `npm run check` passes, and the lint baseline stays `{}`.
+2. **`ProfileSection.test.tsx`** (`memorySharingStore` with `people: [taken_one]`):
+   - It renders the handle.
+   - Typing "Bad Handle!" and blurring shows the invalid message, and the store's profile is unchanged.
+   - Typing "taken_one" shows "That handle is taken."
+   - Typing " New_One " and pressing Enter saves `new_one`, and the input shows `new_one`.
+   - Clearing the display name saves `null`.
+   - Clicking the public switch sets `state.profile.isPublic` and `aria-checked="true"`.
+   - A store whose `updateProfile` rejects shows the red error box.
+3. **`FriendsSection.test.tsx`** (`memorySharingStore` with `people` and `friends` seeded with one incoming pending, one accepted and one outgoing):
+   - The rows are in the order incoming, accepted, outgoing, with the right buttons.
+   - Accept moves the incoming row to accepted.
+   - Decline removes it.
+   - Cancel removes the outgoing row.
+   - Remove needs two clicks; one click and a blur leaves the friend.
+   - Adding: an unknown handle gives "No one has that handle." and keeps the input; the own handle gives "That's your own handle."; a known handle gives "Request sent to @…", clears the input and adds an outgoing row; a handle with an incoming request gives "…are now friends".
+   - The empty list shows the empty text.
+4. **Main session, browser pane:**
+   - Run `npm run dev:local` with two local users, then open Settings and check the sections in dark and light, desktop and mobile.
+   - Run a request → accept → remove round trip between the two users, and confirm there are no console errors.
+   - Run `npm run verify -- --db` (home) to check nothing else broke.
+
+### S5: library sharing and item visibility ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 433 tests, `test:db` 103, lint baseline `{}`.
+- **Choices the plan left open:**
+  - The first-share rule runs only for Friends / Public, not for "Only me" (choosing private shares nothing).
+  - The bulk confirm for "Only me" reads "Make all N items private?".
+  - `VisibilityPicker` has a `hint` prop, which the dialog uses.
+- **Fixed in review:**
+  - `setVisibility` sent every id in one `in (…)` list, which can pass PostgREST's URL limit on a big library. It now sends batches of 150 (db test with 320 ids).
+  - `saveRules` swallowed its error, so a failed first save still let items become visible with no rules. It now returns false, and the dialog stops there (component test).
+  - The dialog's title used `cfg.brand` ("Backlog") instead of the library label ("Games").
+  - "Always shown" listed `cover_id` / `igdb_id`. It now lists only fields the form has a label for.
+- **Browser** (local, `dev:local`, two test users, made friends directly in the database):
+  - The owner saved the suggested rules, bulk-made 3 games Friends, then set one to Public in the item form. The database shows `friends` / `public` / `friends`.
+  - The friend reads all 3 through `games_shared` with the friends fields. Anon reads none, since the profile is private.
+  - Checked in light and dark, desktop and 375px: nothing overflows.
+  - `verify --db games books movies` OK.
+
+**Goal:** in games, books and movies the owner can:
+- choose which fields friends and visitors see;
+- choose the visibility of new items;
+- set one item's visibility in its form;
+- change the visibility of every item in the library at once.
+
+The first share never looks empty.
+
+**Survey (2026-12-18)**
+- **No multi-select exists** in the library (table, months and roulette). So "bulk" here means *every item in this library*, from the sharing dialog. Selecting rows is a separate feature, not this step.
+- **The item form:**
+  - `ItemModal` is generated from `cfg.modal.groups` (`collections.json`). Adding `visibility` there would also make it an MCP field (S3's Don't), so the form gets a hand-written control instead.
+  - It saves `itemFromDraft(cfg, draft)`, which **keeps only form fields**. So today an edit drops `visibility` from the item in memory. The database keeps the stored value, because S3 leaves a missing key out, but the UI would show it wrong until a reload.
+  - `draftFromItem` spreads the whole item, so the draft does carry `visibility`.
+- **Collection state:**
+  - `collectionActions` (`lib/data/collection-actions.ts`) writes optimistically: dispatch, then `write(op)`. On failure, `write` shows a sync error and refreshes.
+  - `collection-state` has `replace` and `upsert`.
+- **The ⋯ menu:**
+  - `CollectionHeader` builds the ⋯ menu from `MenuEntry[]` (Export, Import, Settings on mobile, Sign out).
+  - Its dialogs render beside the header, because of the header's backdrop filter.
+- **Field names:** `shareable_fields.field` holds column names (`release_date`, `platform_id`). The form's labels are on `ModalField.key` (`releaseDate`, `platform`). `SPECS[c].cols` maps one to the other, but `SPECS` is the stores' business (lint), so the store does the mapping.
+- **Rules:** a library with no saved rules shows only locked fields (S3 survey), and an empty list can't be told apart from "never saved".
+- **Preview:** `/dev/preview` has no Supabase, so `useSharingStore()` is null there and the sharing dialog's menu entry is hidden. The item form's control doesn't need the store, so it shows in the preview too.
+
+**Files**
+- `lib/sharing/store.ts`: `ShareableField` gains `key`.
+- `lib/sharing/useSharing.ts`: `useLibrarySharing`.
+- `lib/collection/draft.ts`: `itemFromDraft` keeps `visibility`.
+- `lib/data/collection-actions.ts`: `setVisibility`.
+- `components/collection/sharing/VisibilityPicker.tsx`: new.
+- `components/collection/sharing/LibrarySharingDialog.tsx`: new.
+- `components/collection/ItemModal.tsx`: render the picker.
+- `components/collection/CollectionHeader.tsx`: a "Sharing" menu entry and the dialog.
+- Tests:
+  - `lib/collection/draft.test.ts`;
+  - `lib/data/data.test.ts` (or the file that tests `collectionActions`);
+  - `lib/sharing/store.test.ts`;
+  - `components/collection/sharing/LibrarySharingDialog.test.tsx` (new);
+  - `components/collection/sharing/VisibilityPicker.test.tsx` (new);
+  - `tests/db/sharing-store.db.test.ts` (the `key` mapping).
+
+**Changes**
+
+1. **`ShareableField.key`** (`lib/sharing/store.ts`):
+   - Add `key: string`, the item field name: the `f` of the `SPECS[c].cols` entry whose `cols` includes `field`. If none matches, it falls back to `field` itself.
+   - `supabaseSharingStore.shareableFields` fills it in. `memorySharingStore` takes the fields as given (tests set `key`).
+   - Export `SHARING_VISIBILITY_LABELS: Record<Visibility, string> = { private: "Only me", friends: "Friends", public: "Public" }` for the UI.
+
+2. **`itemFromDraft` keeps visibility** (`lib/collection/draft.ts`): after the field loop, `if (d.visibility === "private" || d.visibility === "friends" || d.visibility === "public") out.visibility = d.visibility;`.
+   - Nothing else changes. A new item's draft has no `visibility` unless the picker set one.
+
+3. **`collectionActions.setVisibility`** (`lib/data/collection-actions.ts`):
+   ```ts
+   /** Optimistic: sets `visibility` on those items in memory, then runs `save` (the sharing store's bulk update). */
+   setVisibility(ids: string[], visibility: string, save: () => Promise<void>): Promise<void>
+   ```
+   - It dispatches `replace`, with the matching items copied with the new `visibility`, then calls `write(save)`.
+   - It takes the save as a function, so `collection-actions.ts` doesn't import the sharing store.
+
+4. **`useLibrarySharing(store: SharingStore | null, c: SharedCollection | null)`** (`lib/sharing/useSharing.ts`). It loads `shareableFields(c)`, `librarySharing(c)` and `myProfile()` together, in the same pattern as S4's hooks: tagged with `{ store, c }`, state set only in `.then`.
+   ```ts
+   export interface LibrarySharingApi {
+     /** Null until loaded. */
+     fields: ShareableField[] | null;
+     sharing: LibrarySharing | null;
+     profile: Profile | null;
+     /** True when neither audience has any rule saved: the dialog shows the suggested fields. */
+     unsaved: boolean;
+     error: string | null;
+     setDefaultVisibility(v: Visibility): Promise<void>;
+     /** Saves both audiences' lists (two setShareRules calls), then reloads `sharing`. */
+     saveRules(rules: Record<Audience, string[]>): Promise<void>;
+   }
+   ```
+   Errors from the calls go to `error` (`errorMessage`) and aren't rethrown.
+
+5. **`VisibilityPicker({ value, onChange, disabled? })`**:
+   - Three buttons in a `role="radiogroup"` with `aria-label="Who can see this"`, labelled from `SHARING_VISIBILITY_LABELS`, with `aria-checked` on each. Same look as the Settings theme toggle (`aria-pressed` styles become `aria-checked`).
+   - `value: Visibility | undefined`. When it's undefined, nothing is checked and the line under it reads "Uses the library default."
+   - Under the picker, in `text-dim text-[11.5px]`: "What friends and visitors see is set in ⋯ → Sharing."
+
+6. **`ItemModal`**:
+   - For `cfg.key` in `SHARED_COLLECTIONS` only, render a labelled block "Visible to" with the `VisibilityPicker` after the last form group, before the footer, in both docked and dialog layouts.
+   - `value` is `draft.visibility` when it is valid, else undefined. `onChange` sets `draft.visibility`, through the form's existing setter, so the unsaved-changes check sees it.
+   - Expenses never show it.
+
+7. **`LibrarySharingDialog({ store, onClose })`**, a `Modal` with the label "Sharing". It reads `cfg`, `collection`, `items` and `actions` from `useCollectionCtx()`. Sections, top to bottom:
+   - **Profile notice:**
+     - If `profile.isPublic` is false: "Your profile is private: only friends see your shared items, even ones marked Public." with a button "Open Settings" that calls `useShell().openSettings`. (Settings opens over the dialog; closing the dialog first is fine.)
+     - If public: "Your profile is public." in `text-dim`.
+   - **"New items":** a `VisibilityPicker` bound to `sharing.defaultVisibility`, saved on change with `setDefaultVisibility`. The helper line is replaced by "Applies to items you add from now on, here and from the MCP."
+   - **"What they see":**
+     - A two-column checkbox grid, Friends and Public, one row per non-locked field.
+     - Each label is the form's label for `field.key` (`cfg.modal.groups` → `ModalField.label`), falling back to `key`.
+     - Above it: "Always shown: Title, Cover…", from the locked fields' labels.
+     - **Initial checks:** if `unsaved`, use `defaultFriends` / `defaultPublic`, with the note "Suggested. Not saved yet: friends and visitors see only the title until you save." Otherwise use `sharing.rules`.
+     - A "Save" button (`accentButton`) is enabled when the checks differ from what's saved, or always while `unsaved`. It calls `saveRules` and shows "Saved." (`role="status"`).
+     - Ticking Public doesn't tick Friends (the database already shows a friend the friends list).
+   - **"All items":**
+     - Counts by visibility over `items`, e.g. "283 items: 270 only me · 10 friends · 3 public".
+     - Three buttons, one per visibility, each opening an inline confirm: "Make all 283 items visible to Friends?" with Confirm / Cancel.
+     - Confirm calls `actions.setVisibility(allIds, v, () => store.setVisibility(c, allIds, v))`.
+     - Items with no `visibility` in memory (not yet reloaded) count as "only me".
+   - **First share is never empty:** before `setDefaultVisibility(v)` or a bulk change to `friends` / `public`, if `unsaved`, it first calls `saveRules` with the checks shown. The "What they see" note then says "Saved."
+   - **Loading and errors:** while `fields`, `sharing` or `profile` is null, show "Loading sharing…". Errors go in the red box (S4's style).
+
+8. **`CollectionHeader`**:
+   - `const sharing = useSharingStore();`.
+   - When `sharing` and `SHARED_COLLECTIONS.includes(collection)`, add `{ label: "Sharing", title: "Who sees this library", disabled: !ready, onSelect: () => setSharingOpen(true) }` to the menu before Export.
+   - Render `{sharingOpen && <LibrarySharingDialog store={sharing} onClose={() => setSharingOpen(false)} />}` beside the import dialog.
+
+**Don't**
+- Add `visibility` to `collections.json`, `cfg.modal.groups` or the MCP tools.
+- Add multi-select to the table or any view.
+- Change migrations, RLS or `lib/db/types.ts`. If the store's API can't do something, stop and say so.
+- Show a sharing UI for expenses or trips.
+- Rewrite items to change visibility (no `putAll` for it): bulk changes go through `store.setVisibility`.
+- Set state in an effect body, or add `eslint-disable`, casts or `any`.
+
+**Verify**
+1. `npm run check` passes, and the lint baseline stays `{}`. `npm run test:db` passes.
+2. **Unit tests:**
+   - `itemFromDraft` keeps a valid `visibility`, drops an invalid one, and adds none to a fresh draft.
+   - `collectionActions.setVisibility` patches only the given ids in state and calls `save`. A rejecting `save` sets `syncError` and refreshes.
+   - The memory store returns `key`.
+3. **`tests/db/sharing-store.db.test.ts`:** `shareableFields("games")` maps `release_date` to `releaseDate` and `platform_id` to `platform`, and `title` to `title`.
+4. **`VisibilityPicker.test.tsx`:**
+   - With no value nothing is checked and the default line shows.
+   - Clicking Friends calls `onChange("friends")`.
+5. **`LibrarySharingDialog.test.tsx`** (a `memorySharingStore` with games fields: locked `title`; `score` with both defaults; `hours` with friends only; a collection context with 3 items and a spy `actions.setVisibility`):
+   - Unsaved: `score` is checked in both columns and `hours` only under Friends, and the "Not saved yet" note shows.
+   - Saving stores `{ friends: ["hours", "score"], public: ["score"] }` (any order) in the memory state.
+   - Setting "New items" to Friends while unsaved saves the suggested rules first, then the default.
+   - A private profile shows the notice; a public one doesn't.
+   - Bulk to Public asks to confirm and then calls `actions.setVisibility` with all 3 ids. Cancel calls nothing.
+6. **`ItemModal`** (in the existing collection tests, or a new file):
+   - Editing a games item shows "Visible to", and picking Friends then saving puts `visibility: "friends"` in the saved item.
+   - Expenses show no picker.
+7. **Main session, browser:**
+   - Preview: the picker in the item form, in dark and light, desktop and mobile.
+   - `npm run dev:local` with two local users: the owner opens ⋯ → Sharing, saves rules, makes an item Friends, and the friend sees it through the store (until S6's page exists, check it with the reader in a db test or the console).
+   - `npm run verify -- --db games books movies`.
+
+### S6: profile page ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 447 tests, `test:db` 103, lint baseline `{}`.
+- **Choices the plan left open:**
+  - `useSharedProfile` takes a `reloadKey`; reloading keeps the old data instead of flashing "loading".
+  - The palette is applied by a small `<Theme>` component, so a page with nothing shared gets none.
+  - Tab labels come from `LIBRARIES`.
+- **Fixed in review:** the `?c=profile` preview built items with an `as Item` cast. It now copies fields into an `Item` (`pick`).
+- **Browser:**
+  - `verify -- profile` passed on desktop and `--mobile` (dark).
+  - On `dev:local` with S5's users (owner's profile made public), the owner's preview as Friend showed 3 games with status, hours and score; as Visitor, only the public Celeste with status and score.
+  - Signed out, the real page matched the Visitor preview exactly. The friend's view matched the Friend preview, with a "Friends" badge.
+  - An unknown handle shows "No profile here". The only console error came from signing out with a session ended by a password reset, not from the page.
+
+**Goal:** `/u/?h=<handle>` shows someone's shared games, books and movies, read-only:
+- A visitor (signed out, or not a friend) sees what the owner made public.
+- A friend sees what's shared with friends.
+- The owner sees their own page as a friend or as a visitor would ("Preview as").
+
+**Depends on S5** (`ShareableField.key`). Start it after S5 is committed.
+
+**Survey (2026-12-18)**
+- **Routes:**
+  - Every page except `/oauth/consent` is wrapped in `AuthGate`. `/u/` must not be, so visitors can open it.
+  - `ShellProvider` works signed out: `libraryFromPath("/u/")` is null, and it renders no chrome of its own.
+  - `TopBar` assumes a signed-in user: it shows their email and a Sign out button.
+- **`useSearchParam`** follows full loads and back/forward only. So links to a profile are plain `<a href={withBase(…)}>`, not `next/link`, and opening another profile from the page reloads it.
+- **The reader:**
+  - `profileByHandle` returns null both for a missing handle and for a private profile the viewer may not read (RLS). The page shows one message for both, so a handle's existence doesn't leak.
+  - The views return every column, null for a field that isn't shared. `toObj` leaves null columns out of the item, though a few readers turn null into an empty value (tags → `[]`). So in an item, "not shared" and "empty" look the same. The page therefore decides which columns to show from the data: a column is shown only if at least one item has a non-empty value for it.
+- **The owner and the views:** `viewer_audience` never gives the owner `friends` (S2 rule 2 excludes them). They'd see only their public items, labelled `public`, and only when their profile is public. So the owner's preview is built in the browser from their own items (`CollectionStore.load()`) and their rules (`librarySharing` + `shareableFields`), the way S2's Don't planned.
+- **Rendering helpers:**
+  - `ItemTable` is bound to `CollectionContext`, which brings editing, the dock and sharing cards, so the page doesn't use it.
+  - The pure helpers in `lib/collection/library.ts` (`cellValue`, `detailRows`, `reviewOf`, `statusMeta`) work on any item.
+  - `cellValue` on a `status` column with no value falls back to the default status ("Backlog"). That would invent a status for a hidden field, so the page doesn't call it for a column it doesn't show, and renders an empty cell for an item with no value.
+- **Covers aren't rendered anywhere** in the app yet. `cover_id` stays unused here too.
+- **`/dev/preview`** takes `?c=`. A `?c=profile` case can feed the page a `memoryProfileReader`.
+
+**Files**
+- `app/u/page.tsx`: new, metadata title "Profile · Backlog".
+- `lib/sharing/preview.ts` + `preview.test.ts`: new, pure.
+- `lib/sharing/useSharing.ts`: `useSharedProfile`, `useOwnPreview`.
+- `components/profile/ProfilePage.tsx`: new (the route body, its header, states).
+- `components/profile/SharedLibrary.tsx`: new (one collection's read-only list).
+- `components/profile/ProfilePage.test.tsx`: new.
+- `components/settings/ProfileSection.tsx`: a "View profile" link.
+- `components/settings/FriendsSection.tsx`: accepted friends' handles become links.
+- Tests for both Settings sections, extended.
+- `app/dev/preview/page.dev.tsx`: `?c=profile`.
+- `scripts/verify.mjs`: `profile` in `PREVIEW_PAGES`.
+
+**Changes**
+
+1. **`lib/sharing/preview.ts`** (no React, no Supabase):
+   ```ts
+   /** What `audience` would see of the owner's own items, built like the `*_shared` views. */
+   export function previewShared(
+     items: Item[],
+     fields: ShareableField[],
+     sharing: LibrarySharing,
+     audience: Audience,
+     profilePublic: boolean,
+   ): SharedItem[]
+   ```
+   - **Visibility:** an item's `visibility`, when it isn't one of the three values, counts as `private`.
+     - For `friends`, keep items that are `friends` or `public`.
+     - For `public`, keep `public` items, and only if `profilePublic`. Otherwise return `[]`.
+   - **Fields:** each kept item becomes `{ audience, item }`. The item holds `id`, the `key` of every locked field, and the `key` of every field in `sharing.rules[audience]`, looked up through `fields` (a rule field with no entry in `fields` is skipped). It holds no other key.
+   - **Order:** the input order.
+
+2. **Hooks** (`lib/sharing/useSharing.ts`), in the S4 pattern: results tagged with their inputs, state set only in `.then`, a `live` flag, no setState in an effect body.
+   ```ts
+   export type SharedProfileState =
+     | { status: "loading" }
+     | { status: "missing" } // no such handle, or not visible to this viewer
+     | { status: "error"; error: string }
+     | { status: "ready"; profile: Profile; items: Record<SharedCollection, SharedItem[]> };
+
+   /** `viewerId` is part of the key: signing in or out changes what the views return. */
+   export function useSharedProfile(reader: ProfileReader | null, handle: string | null, viewerId: string | null): SharedProfileState
+   ```
+   - It loads `profileByHandle(handle)`. On null it returns `missing`. Otherwise it loads `sharedItems(c, profile.userId)` for the three collections together.
+   - A null `reader` or `handle` gives `missing`, and an invalid handle (`normalizeHandle` null) too, without calling the reader.
+   ```ts
+   export interface OwnPreviewApi {
+     /** Null until loaded. */
+     data: Record<SharedCollection, { items: Item[]; fields: ShareableField[]; sharing: LibrarySharing }> | null;
+     error: string | null;
+   }
+   /** The owner's own items and rules, for `previewShared`. Loads nothing while `active` is false. */
+   export function useOwnPreview(store: SharingStore | null, items: Record<SharedCollection, CollectionStore | null>, active: boolean): OwnPreviewApi
+   ```
+   - For each collection it loads `items[c].load()`, `store.shareableFields(c)` and `store.librarySharing(c)`, all together. A missing store gives `error`.
+
+3. **`app/u/page.tsx`**: a server file with `metadata` and `<ProfileRoute />`. Not wrapped in `AuthGate`.
+
+4. **`ProfileRoute` / `ProfilePage`** (`components/profile/ProfilePage.tsx`):
+   - `ProfileRoute` reads `useSearchParam("h")`, `useAuth()`, `useProfileReader()`, `useSharingStore()` and `useStore` for the three collections, then renders `ProfilePage`. Nothing renders while the handle is `undefined` or auth is `loading`, so the first query already knows the viewer.
+   - `ProfilePage({ handle, reader, viewerId, sharing, stores })` holds the UI, so tests and the preview pass memory stores.
+   - **Header:**
+     - Signed in: `TopBar` with kicker `// profile`.
+     - Signed out: the brand ("Backlog", linking to `withBase("/")`) on the left and a "Sign in" link to `withBase("/")` on the right, in `TopBar`'s spacing. Don't change `TopBar`.
+   - **Profile block:** display name (or `@handle` when there's none) as the heading, `@handle` under it in mono, and one line on what the viewer sees:
+     - "Shared with friends" when any item came with `audience: "friends"`;
+     - "Public profile" otherwise.
+   - **Friend button** (signed in, not the owner). It uses `useFriends(sharing)` and finds the owner by `userId`:
+     - no entry: "Add friend" → `request(handle)`;
+     - outgoing pending: "Request sent" (disabled);
+     - incoming pending: "Accept" → `respond(userId, true)`;
+     - accepted: "Friends" (disabled, as a badge).
+     - After a change, reload the page's data (bump a key passed into `useSharedProfile`'s tag), since being friends changes what the views return.
+   - **Owner** (`viewerId === profile.userId`):
+     - A segmented control "Preview as": Friend / Visitor, Friend first, in the Settings theme toggle's style (`aria-pressed`).
+     - The items come from `previewShared` over `useOwnPreview(…, true)`, not from the reader.
+     - Visitor with a private profile: "Your profile is private, so visitors see nothing. Make it public in Settings." with an "Open Settings" button (`useShell().openSettings`).
+     - A "Copy link" button copies `location.origin + withBase("/u/?h=" + handle)`, then reads "Copied" for 2 s.
+   - **Collections:**
+     - Tabs Games / Books / Movies with counts (`role="tablist"`). A collection with 0 items gets no tab. The first one with items is selected, and `useCollectionTheme(selected)` applies its palette.
+     - With no items at all: "Nothing shared yet."
+   - **States:**
+     - `missing`: "No profile here. It may not exist, or it isn't shared with you." Plus a link home.
+     - `error`: the red box (S4's style).
+     - `loading`: the `AuthGate` loading line's look.
+     - Supabase unconfigured (`reader` null): "Profiles need Supabase." in a muted line.
+
+5. **`SharedLibrary({ collection, items })`** (`components/profile/SharedLibrary.tsx`):
+   - `cfg = COLLECTIONS[collection]`.
+   - **Columns:** `cfg.table.columns` minus every column whose `key` (and `of`, for `pair`) is empty in all items. Empty means `isEmpty` from `lib/collection/format.ts`, plus an empty array for tags. The primary column always stays. On mobile, `hideMobile` columns are dropped too (`useIsMobile`).
+   - **Rows:**
+     - Sorted by `cfg.defaultSort` when every item has a value for its key, else by title A–Z (`localeCompare`).
+     - A cell whose value is empty renders empty. Otherwise it renders `cellValue(cfg, col, item)`, drawn like `ItemTable` draws each `Cell` kind: the title in the text colour, tags as small chips, status as a dot plus label, values in their colour. Keep the markup simple: a CSS grid using the columns' `width` / `mobileWidth`.
+   - **Expanding a row** (button row, `aria-expanded`) shows:
+     - `detailRows(cfg, item)` without rows whose field is empty in that item;
+     - `reviewOf(cfg, item)` when present.
+
+     No links, no edit, share or delete controls.
+   - **Filter:** a title search box (the `textInput` style), shown only when there are more than 12 items.
+
+6. **Entry points:**
+   - `ProfileSection`: under the handle, a link "View profile" → `withBase("/u/?h=" + profile.handle)` (plain `<a>`), shown once the profile has loaded.
+   - `FriendsSection`: on accepted rows, the `@handle` is a link to that friend's profile. Pending rows stay plain text.
+
+7. **Preview** (`app/dev/preview/page.dev.tsx`), `?c=profile`:
+   - A `memoryProfileReader` with one public profile `preview_friend` ("Preview Friend") and items for the three collections, made from each collection's starter seed (the same one `?c=games` uses), with a few fields per item.
+   - Render `ProfilePage` with `handle` from `?h=` (default `preview_friend`), `viewerId` null, `sharing` null.
+   - `scripts/verify.mjs`: add `profile: "/dev/preview/?c=profile"` to `PREVIEW_PAGES`.
+
+**Don't**
+- Wrap `/u/` in `AuthGate`, or add a dynamic route (`/u/[handle]`): the export is static.
+- Use `next/link` for profile links (see the survey).
+- Reuse `ItemTable` or `CollectionContext`, or show edit, share, FAB, import or export controls.
+- Read the base tables for anyone but the owner, or call the views for the owner's preview.
+- Show anything for expenses or trips.
+- Change migrations, RLS, `rows.ts`, `lib/db/types.ts` or `TopBar`.
+- Set state in an effect body, or add `eslint-disable`, casts or `any`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. **`lib/sharing/preview.test.ts`** (games fields: locked `title` with key `title`; `score`; `hours`; `release_date` with key `releaseDate`. Rules: friends `["score", "hours", "release_date"]`, public `["score"]`. Items: one each of `private`, `friends`, `public`, and one with no `visibility`):
+   - `friends`: the friends and public items, each with exactly `id`, `title`, `score`, `hours`, `releaseDate`.
+   - `public` with `profilePublic`: only the public item, with exactly `id`, `title`, `score`.
+   - `public` with a private profile: `[]`.
+   - The item with no `visibility` never appears.
+   - A rule field missing from `fields` is skipped.
+3. **`ProfilePage.test.tsx`** (`memoryProfileReader`, `memorySharingStore`, memory collection stores):
+   - An unknown handle and an invalid one both show "No profile here".
+   - A visitor sees the tabs only for collections with items, with counts, and no friend button.
+   - A column is hidden when no item has a value for it. Status is absent when the items have none, and no "Backlog" label appears.
+   - Expanding a row shows the review when the item has one.
+   - Signed in, not friends: "Add friend" sends the request, then reads "Request sent".
+   - The owner sees "Preview as". Friend shows friends-visible items. Visitor with a private profile shows the notice and no items.
+   - More than 12 items shows the search box, and typing filters by title.
+4. **Settings tests:** "View profile" has `href` `/GamingBacklog/u/?h=<handle>`. An accepted friend's handle is a link, and a pending one isn't.
+5. **Main session, browser:**
+   - `npm run verify -- profile` (preview), dark and light, desktop and `--mobile`.
+   - `npm run dev:local` with two local users:
+     - the owner shares a few items (S5's dialog), makes the profile public, opens "View profile", and switches the preview;
+     - the friend opens the owner's page from Friends and sees the friends fields;
+     - signed out, the same URL shows only public items, or "No profile here" once the profile is private again.
+   - `npm run verify -- --db --path "/u/?h=<verify user's handle>"`.
+
+### S7: trips
+
+**Goal:** the owner of a trip can show it to friends or the public, per trip:
+- choose which trip and card fields each audience sees;
+- choose how precise the dates are;
+- hide card types (lodging by default).
+
+Visitors read it on the profile page. Co-editors (`trip_shares`) keep full access through the base tables; nothing changes for them.
+
+It's split in four, because the database part is [opus] and the rest is the same shape as S3–S6:
+
+| Step | What | Who |
+|---|---|---|
+| S7a | Database: seed fields, rule and settings tables, owner-only visibility, `trips_shared` / `trip_cards_shared`, tests | [opus] |
+| S7b | Client data layer: map trip `visibility`, trip sharing in `lib/sharing/store.ts`, `ProfileReader.sharedTrips` | implementer |
+| S7c | UI: "Visible to" and per-trip sharing in the Trip Planner's share dialog | implementer |
+| S7d | UI: a Trips tab on the profile page (S6), read-only, no map | implementer |
+
+S7a is expanded below. S7b–d are expanded just before each is done; their notes are at the end.
+
+**S7a ✅ (2026-12-18, local only).** Done by the main session. Migration `20261219020642_trip_sharing.sql`; `tests/db/trip-sharing.db.test.ts` has 19 cases. `npm run check` 447 tests, `test:db` 122, lint baseline `{}`.
+- **Beyond the plan:**
+  - Locked rows get both defaults (`default_friends` / `default_public` true), as the S1 seed does.
+  - A check that every seeded trip field is a real column, as in S1.
+  - The new tables get `revoke all … from public, anon, authenticated` before the four grants, because Supabase's default privileges also give `authenticated` TRUNCATE, TRIGGER and REFERENCES.
+  - `trips_keep_owner` now sets `search_path = ''`.
+  - Extra tests: a stored `day_count` wins over the date range; hidden types never drop an untyped card; public settings don't leak into the friends view; anon is denied the new tables and the function.
+- **Checked:** both views report `is_updatable = NO`; dropping the visibility guard from `trips_keep_owner` makes the editor test fail.
+- **Production (2026-12-19):** backup `2026-12-19_1006`, then `db push --linked`. Read-only checks: the migration is listed; 17 trip / card `shareable_fields` rows; both views return `[]` to anon (the one trip is private); anon gets `42501` on `trip_share_rules` / `trip_share_settings`. Write grants on the views weren't re-checked on production (the anon OpenAPI listing hides them); they come from the same SQL as the local `is_updatable = NO` and db-test results.
+
+**Survey (2026-12-18, local)**
+- **`trips`:**
+  - Columns: `id`, `owner_id`, `added_by`, `name` (not null), `subtitle`, `start_date`, `end_date`, `day_count`, `budget`, `currency`, `cover`, `companions` (jsonb, display initials of the people going), `visibility` (not null, default `'private'`), `extra`, timestamps.
+  - New trips have no default-visibility trigger; that's right, since there's no per-library default for trips.
+  - `trips_keep_owner` (BEFORE UPDATE) forces `new.owner_id := old.owner_id`.
+- **`trip_cards`:** `trip_id` (FK, cascade), `title`, `type`, `status`, `priority`, `tags`, `price`, `region`, `country`, `notes`, `source`, `start_time`, `duration`, `day`, `sort_order`, `lat` / `lng`, `added_by`, `extra`. No `visibility`: a card follows its trip.
+- **RLS:**
+  - `trips_update` lets an **editor** update any column, including `visibility`. Sharing must be the owner's call, so S7a guards it.
+  - `can_read_trip`, `can_edit_trip` and `is_trip_owner` are `security definer` helpers.
+  - `trip_shares.role` is `editor` or `viewer`.
+- **Indexes:** `trips_visible_idx` (`owner_id where visibility <> 'private'`, renamed in S2) and `trip_cards_trip_order` (`trip_id, sort_order`) already cover the views.
+- **`shareable_fields`** has games (12), books (15) and movies (20). There are no trip rows yet.
+- **Card types** (`lib/trips/model.ts` `TYPES`): place, food, activity, lodging, transport, watch, research, todo, important.
+- **The S3 upsert trap applies to trips too** (S7b):
+  - `trips.visibility` keeps its column default.
+  - So a batch upsert where some rows carry `visibility` and others don't makes supabase-js send the missing ones as `DEFAULT`, and `on conflict` resets them to `'private'`.
+  - The trips store must use `splitByVisibility` once `rows.ts` maps it.
+- **The MCP** only writes `trip_cards`, never `trips`, so it doesn't need changes.
+- **Location is two columns.** A rule names one field, so `lat` stands for both `lat` and `lng`. S5's `key` mapping already turns `lat` into the card's `loc` (its `SPECS` entry has `cols: ["lat", "lng"]`).
+
+**Decisions**
+- **Never listed** (so never shareable):
+  - trips: `budget`, `currency`, `companions` (other people's initials), `extra`;
+  - cards: `price`, `added_by`, `extra`.
+  - Money stays private, as in games.
+- **Dates aren't rules.** `start_date`, `end_date` and `day_count` aren't in `shareable_fields`; `trip_share_settings.date_mode` decides them:
+  - `exact`: the dates as stored, plus `day_count` (stored, else `end − start + 1`).
+  - `month`: both dates truncated to the first of their month, plus `day_count`.
+  - `duration`: no dates, only `day_count`.
+  - `hidden` (the default, and what a trip with no settings row gets): none of the three.
+
+  The views return `date_mode`, so the page can write "May 2027" instead of "May 1, 2027".
+- **Cards hidden by type:** `hidden_card_types` (default `{lodging}`, also used when there's no settings row). A card with a null `type` is never hidden by it (so `null = any(…)` can't drop it).
+- **`sort_order` is locked**: it's only order, and the page needs it.
+- **Only the owner shares.**
+  - Rules and settings rows are owner-only (RLS through `is_trip_owner`). Co-editors can't read or write them.
+  - `trips_keep_owner` also keeps `visibility` when the updater isn't the owner, silently, the way it keeps `owner_id`. That way an editor's save that carries a stale `visibility` doesn't fail. When `auth.uid()` is null (service role, migrations), it changes nothing.
+- **No triggers for defaults:** a trip starts `private`, and the dialog (S7c) suggests rules and settings before the first share, as S5 does.
+
+**Files**
+- `supabase/migrations/<timestamp>_trip_sharing.sql`: new.
+- `lib/db/types.ts`: regenerated.
+- `tests/db/trip-sharing.db.test.ts`: new.
+
+**Changes** (`<timestamp>_trip_sharing.sql`)
+
+1. **Seed `shareable_fields`** (`scope, field, locked, default_friends, default_public`):
+
+   | scope | field | locked | friends | public |
+   |---|---|---|---|---|
+   | trips | name | ✓ | | |
+   | trips | subtitle | | ✓ | ✓ |
+   | trips | cover | | ✓ | ✓ |
+   | trip_cards | title | ✓ | | |
+   | trip_cards | type | ✓ | | |
+   | trip_cards | sort_order | ✓ | | |
+   | trip_cards | status | | ✓ | |
+   | trip_cards | priority | | ✓ | |
+   | trip_cards | tags | | ✓ | ✓ |
+   | trip_cards | region | | ✓ | ✓ |
+   | trip_cards | country | | ✓ | ✓ |
+   | trip_cards | lat (the location: `lat` and `lng`) | | ✓ | |
+   | trip_cards | notes | | | |
+   | trip_cards | source | | ✓ | |
+   | trip_cards | start_time | | ✓ | |
+   | trip_cards | duration | | ✓ | ✓ |
+   | trip_cards | day | | ✓ | ✓ |
+
+2. **Tables:**
+   ```sql
+   create table public.trip_share_rules (
+     trip_id  text not null references public.trips on delete cascade,
+     audience text not null check (audience in ('friends', 'public')),
+     scope    text not null check (scope in ('trips', 'trip_cards')),
+     field    text not null,
+     primary key (trip_id, audience, scope, field),
+     foreign key (scope, field) references public.shareable_fields (scope, field)
+   );
+
+   create table public.trip_share_settings (
+     trip_id           text not null references public.trips on delete cascade,
+     audience          text not null check (audience in ('friends', 'public')),
+     date_mode         text not null default 'hidden' check (date_mode in ('exact', 'month', 'duration', 'hidden')),
+     hidden_card_types text[] not null default '{lodging}',
+     primary key (trip_id, audience)
+   );
+   ```
+   For each table:
+   - `alter table … enable row level security;`
+   - one policy, `owner`, `for all to authenticated using (public.is_trip_owner(trip_id)) with check (public.is_trip_owner(trip_id))`;
+   - `revoke all … from anon;`
+   - `grant select, insert, update, delete … to authenticated;`
+
+3. **`public.set_trip_share_rules(p_trip text, p_audience text, p_scope text, p_fields text[]) returns void`**:
+   - `plpgsql`, security invoker, `set search_path = ''`. It's `set_share_rules` (S1) for one trip.
+   - It raises `42501` unless `public.is_trip_owner(p_trip)`.
+   - It deletes that trip's rows for `(p_audience, p_scope)`, then inserts `distinct` fields that aren't locked. Unknown fields hit the foreign key (`23503`).
+   - Grants: `revoke all … from public, anon; grant execute … to authenticated;`.
+
+   Settings need no function: the client upserts `trip_share_settings` under RLS.
+
+4. **Owner-only visibility.** Replace `public.trips_keep_owner()`:
+   ```sql
+   create or replace function public.trips_keep_owner() returns trigger
+   language plpgsql set search_path = '' as $$
+   begin
+     new.owner_id := old.owner_id;
+     -- Sharing is the owner's call: an editor's save keeps the trip's visibility.
+     if (select auth.uid()) is not null and (select auth.uid()) <> old.owner_id then
+       new.visibility := old.visibility;
+     end if;
+     return new;
+   end $$;
+   ```
+   The trigger stays as it is.
+
+5. **`trips_shared`** (`with (security_barrier = true)`):
+   ```sql
+   select t.id, t.owner_id, a.aud as audience, coalesce(s.date_mode, 'hidden') as date_mode,
+          t.name,
+          case when 'subtitle' = any(r.fields) then t.subtitle end as subtitle,
+          case when 'cover'    = any(r.fields) then t.cover    end as cover,
+          case coalesce(s.date_mode, 'hidden')
+            when 'exact' then t.start_date
+            when 'month' then date_trunc('month', t.start_date)::date end as start_date,
+          case coalesce(s.date_mode, 'hidden')
+            when 'exact' then t.end_date
+            when 'month' then date_trunc('month', t.end_date)::date end as end_date,
+          case when coalesce(s.date_mode, 'hidden') <> 'hidden'
+            then coalesce(t.day_count, (t.end_date - t.start_date + 1)::smallint) end as day_count
+   from public.trips t
+   cross join lateral (select public.viewer_audience(t.owner_id, t.visibility) as aud) a
+   left join public.trip_share_settings s on s.trip_id = t.id and s.audience = a.aud
+   cross join lateral (
+     select coalesce(array_agg(x.field), '{}') as fields
+     from public.trip_share_rules x
+     where x.trip_id = t.id and x.scope = 'trips' and x.audience = a.aud
+   ) r
+   where a.aud is not null;
+   ```
+
+6. **`trip_cards_shared`** (`with (security_barrier = true)`):
+   - It returns `id`, `trip_id`, `audience` (the trip's), the locked `title`, `type` and `sort_order`.
+   - Then, for each non-locked card field, `case when '<field>' = any(r.fields) then c.<field> end`. Both `lat` and `lng` use `'lat'`.
+   - Its rows are cards whose trip passes `viewer_audience(t.owner_id, t.visibility)`, with `(c.type is null or not c.type = any(coalesce(s.hidden_card_types, '{lodging}')))`:
+   ```sql
+   from public.trip_cards c
+   join public.trips t on t.id = c.trip_id
+   cross join lateral (select public.viewer_audience(t.owner_id, t.visibility) as aud) a
+   left join public.trip_share_settings s on s.trip_id = c.trip_id and s.audience = a.aud
+   cross join lateral (
+     select coalesce(array_agg(x.field), '{}') as fields
+     from public.trip_share_rules x
+     where x.trip_id = c.trip_id and x.scope = 'trip_cards' and x.audience = a.aud
+   ) r
+   where a.aud is not null
+     and (c.type is null or not c.type = any(coalesce(s.hidden_card_types, '{lodging}')))
+   ```
+
+7. **Grants on both views**, as in S2:
+   - `revoke all … from public, anon, authenticated;`
+   - `grant select … to anon, authenticated;`
+
+   Check after `migration up` that both report `is_updatable = NO`.
+
+**Don't**
+- Change `viewer_audience`, the S2 views, the trips / cards / shares policies or `trip_shares`.
+- Give anon or co-editors anything on the base tables or on the new tables.
+- Add `visibility` to `trip_cards`.
+- List money, companions or `added_by` in `shareable_fields`.
+
+**Verify**
+1. Local: `migration up`, then `db:types`. `tsc`, `npm test`, `test:db` and lint pass.
+2. **`tests/db/trip-sharing.db.test.ts`.**
+
+   Users: owner `A`; editor `E` (`trip_shares` role `editor`); friend `F` (accepted); stranger `S`; `anon()`.
+
+   A's trip `T`: dates 2027-05-03 to 2027-05-12, `day_count` null, subtitle, cover, budget. Its cards:
+   - `cPlace`: type place, with region, notes, lat/lng, price;
+   - `cHotel`: type lodging;
+   - `cNull`: type null.
+
+   Rules:
+   - friends: trips `['subtitle']`, cards `['region', 'lat']`;
+   - public: trips `[]`, cards `['region']`.
+
+   Cases:
+   - **Private trip:** nobody sees `T` or its cards through the views (`F`, `S`, anon).
+   - **`visibility = 'friends'`, no settings row:**
+     - `F` sees `T` with `audience = 'friends'`, `date_mode = 'hidden'`, null dates and `day_count`, `subtitle` set and `cover` null.
+     - `F` sees cards `cPlace` (region and lat/lng set, notes null, no price column) and `cNull`, but not `cHotel`.
+     - `S` and anon see nothing.
+   - **Date modes** (friends settings row):
+     - `exact`: `2027-05-03` / `2027-05-12` / `10`.
+     - `month`: `2027-05-01` / `2027-05-01` / `10`.
+     - `duration`: null / null / `10`.
+     - `hidden`: null / null / null.
+   - **`hidden_card_types = '{}'`:** `F` now sees `cHotel`.
+   - **Public trip:**
+     - With a private profile, anon sees nothing.
+     - With a public profile, anon sees `T` (public fields only: `subtitle` null) and `cPlace` with `region` and no lat/lng.
+     - `F` still gets the friends fields.
+   - **Owner-only:**
+     - `E` updating `T`'s `visibility` to `public` leaves it unchanged, while their `name` change is saved.
+     - `E` can't select, insert or delete `trip_share_rules` / `trip_share_settings` for `T`.
+     - `E`'s `set_trip_share_rules` raises `42501`, and so does `S`'s.
+     - `A` can do all of it.
+   - **Rules:**
+     - An unknown field raises `23503`.
+     - Locked fields passed to `set_trip_share_rules` store no rows.
+     - Deleting `T` deletes its rules and settings (cascade).
+   - **Writes through the views** fail for anon and `F` (`42501` or `55000`).
+   - **Base tables:** `F`, `S` and anon still get no rows from `trips` / `trip_cards`, and `E` still reads and edits cards as before.
+   - **Owner through the views:** `A` doesn't see `T` while it's `friends`.
+3. **Production** (after the user's go-ahead, `scripts/backup-db.ps1`, then `npx supabase db push --linked`), read-only:
+   - the migration is listed;
+   - 17 `shareable_fields` rows for trips / cards;
+   - both views are `SELECT`-only for anon / authenticated;
+   - the one trip is still `private`, so the views return nothing.
+
+#### S7b: client data layer for trip sharing ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 453 tests, `test:db` 126, lint baseline `{}`.
+- **Plan gaps fixed during the step:** `tests/rows.test.ts` asserted trips never have `visibility`; it now checks trips round-trip a valid value and drop a missing or invalid one.
+- **Added in review (for S7c):** `TripSharing.saved`, true when the trip has any rule or settings row, so a trip saved with nothing but the name isn't mistaken for one never set up. Unit and db cases cover it.
+- **Note:** the MCP's `list_trips` now returns `visibility` too (shared `rows.ts`); it changes nothing until the Edge Function is redeployed.
+
+**Goal:** the app can read and write everything S7a stores, behind `lib/sharing/store.ts` and `lib/trips/store.ts`, with memory versions for component tests. No UI.
+
+**Files**
+- `supabase/functions/_shared/rows.ts`: trips spec.
+- `lib/trips/model.ts`: `Trip.visibility`.
+- `lib/trips/store.ts`: `upsert`.
+- `lib/sharing/store.ts`: types, `SharingStore` / `ProfileReader` methods, Supabase and memory versions.
+- `lib/sharing/store.test.ts`, `lib/trips/store.test.tsx`: unit tests.
+- `tests/db/sharing-store.db.test.ts`: db tests.
+
+**Changes**
+1. **`rows.ts`:** add `visibility()` as the last column of `SPECS.trips.cols`. Nothing else in `rows.ts` changes.
+2. **`lib/trips/model.ts`:** add `visibility?: "private" | "friends" | "public";` to `Trip` (a literal union, so the model doesn't import the sharing store).
+3. **`lib/trips/store.ts` `supabaseTripStore.upsert`:** build the rows as now (`{ ...fromObj(...), added_by: uid }`), then send one upsert per group from `splitByVisibility(rows)` (import it from `rows.ts`), each through `asInsert` with `onConflict: "id"`, stopping at the first error. Cards have no `visibility`, so they stay one request. Update the comment: a trip saved without `visibility` keeps the stored one; an editor's `visibility` is ignored by the `trips_keep_owner` trigger.
+4. **`lib/sharing/store.ts`, types** (exported):
+   ```ts
+   export type TripScope = "trips" | "trip_cards";
+   export type DateMode = "exact" | "month" | "duration" | "hidden";
+   export const DATE_MODES: readonly DateMode[] = ["exact", "month", "duration", "hidden"];
+   export interface TripShareSettings { dateMode: DateMode; hiddenCardTypes: string[] }
+   /** What a trip with no settings row gets (the database defaults). */
+   export const DEFAULT_TRIP_SHARE_SETTINGS: TripShareSettings = { dateMode: "hidden", hiddenCardTypes: ["lodging"] };
+   export interface TripSharing { rules: Record<Audience, Record<TripScope, string[]>>; settings: Record<Audience, TripShareSettings> }
+   export interface SharedTrip { audience: Audience; dateMode: DateMode; trip: Trip; cards: TripCard[] }
+   ```
+   `Trip` / `TripCard` come from `@/lib/trips/model` (type-only import).
+5. **`SharingStore`, new methods:**
+   - `tripShareableFields(scope: TripScope): Promise<ShareableField[]>`: like `shareableFields`, from `shareable_fields` where `scope = scope`, `key` mapped through `SPECS[scope].cols` (so `lat` → `loc`, `trip_id` isn't listed anyway), same sort. Share the mapping and sort with `shareableFields` through one private helper instead of copying them.
+   - `tripSharing(tripId: string): Promise<TripSharing>`: reads `trip_share_rules` (`audience,scope,field`) and `trip_share_settings` (`audience,date_mode,hidden_card_types`) for that trip, in parallel. Missing rules → `[]`; a missing settings row → a copy of `DEFAULT_TRIP_SHARE_SETTINGS`. Rows with an unknown audience or scope are skipped; an unknown `date_mode` reads as `"hidden"`.
+   - `setTripShareRules(tripId, audience, scope, fields): Promise<void>`: `rpc("set_trip_share_rules", { p_trip, p_audience, p_scope, p_fields })`.
+   - `setTripShareSettings(tripId, audience, s: TripShareSettings): Promise<void>`: upsert `{ trip_id, audience, date_mode, hidden_card_types }` with `onConflict: "trip_id,audience"`.
+   - `setTripVisibility(tripId, v: Visibility): Promise<void>`: `update({ visibility: v }).eq("id", tripId).eq("owner_id", uid).select("id")`. No row back → throw `new Error("Only the trip's owner can change who sees it.")` (an editor's update would otherwise "succeed" and change nothing).
+6. **`ProfileReader.sharedTrips(ownerId: string): Promise<SharedTrip[]>`:**
+   - `trips_shared` `select("*").eq("owner_id", ownerId).order("name")`; if none, return `[]` without a second request.
+   - `trip_cards_shared` `select("*").in("trip_id", ids).order("sort_order", { nullsFirst: false }).order("title")`.
+   - Each row through `toObj("trips" | "trip_cards", row)`, then delete every spec field whose columns aren't all in the row (as `sharedItems` does), so `companions: []`, `currency` or `visibility` are never invented.
+   - Skip trips whose `audience` isn't valid; `dateMode` falls back to `"hidden"` when unknown. Cards are attached to their trip by `trip`; a card whose trip isn't in the list is dropped.
+7. **Memory versions:**
+   - `MemorySharingState` gains `tripFields: Record<TripScope, ShareableField[]>`, `tripRules: Record<string, Record<Audience, Record<TripScope, string[]>>>`, `tripSettings: Record<string, Partial<Record<Audience, TripShareSettings>>>` and `tripVisibility: Record<string, Visibility>`, all empty by default.
+   - The four methods behave like the Supabase ones: rules skip locked fields; `tripSharing` fills defaults; `setTripVisibility` records the value (no owner check).
+   - `memoryProfileReader` init gains `trips?: (SharedTrip & { ownerId: string })[]`; `sharedTrips` filters by owner and returns copies without `ownerId`.
+
+**Don't**
+- Touch the UI, `useSharing.ts`, the MCP tools or the migrations.
+- Read `trips` or `trip_cards` base tables in `ProfileReader` (the views are the allow-list).
+- Send `visibility: null` or let a mixed batch through one upsert.
+- Add casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. Unit tests:
+   - `lib/trips/store.test.tsx`: a mixed trips batch (one with `visibility`, one without) makes two upsert calls, the first with `visibility` on each row, the second with no `visibility` key; a cards batch makes one.
+   - `lib/sharing/store.test.ts`: memory `tripSharing` defaults; `setTripShareRules` drops locked fields; memory `sharedTrips` filters by owner.
+3. `npm run test:db` (local Supabase running), new cases in `tests/db/sharing-store.db.test.ts` with owner `A`, friend `F` (already there) and a new editor `E` (`trip_shares` role `editor`, inserted with `admin()`):
+   - **Visibility survives saves:** `A`'s trip saved through `supabaseTripStore` starts `private`; `setTripVisibility(T, "friends")`; saving the trip again without `visibility` keeps `friends`; a mixed `upsert("trips", …)` keeps each row's value.
+   - **Editor:** `E`'s `supabaseTripStore.upsert` of the trip carrying `visibility: "public"` and a new name saves the name and keeps `friends`; `E`'s `setTripVisibility` throws.
+   - **Rules and settings:** `tripShareableFields("trip_cards")` has `lat` with `key: "loc"` and no `price`; `tripSharing` on a fresh trip gives `[]` rules and the defaults; after `setTripShareRules` and `setTripShareSettings` it returns what was saved (locked fields skipped).
+   - **Reader:** with `T` `friends`, `F`'s `supabaseProfileReader(...).sharedTrips(A.id)` returns `T` with `audience: "friends"`, the saved `dateMode`, its cards except lodging, no `budget`, `companions` or `currency` keys on the trip and no `price` on cards; `anon()`'s returns `[]`.
+
+#### S7c: Trip Planner, who sees a trip and what they see ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session; no fixes needed. `npm run check` 462 tests, lint baseline `{}`. `verify trips` passes on desktop and `--mobile` (the preview doesn't open the dialog).
+- **Choices the plan left open:** fields follow an explicit key order (the plan's table); after a save the draft resets to what was saved and "Saved." shows until the next edit; "Only me" never saves; the section uses the planner's own `Button` and error style.
+- **Browser (`dev:local`, owner and editor of one trip):** the owner's dialog shows the section with a private-profile note; choosing Friends saved the suggestions first (friends `exact`, public `month`, lodging hidden for both, the default fields) and then `visibility = friends`, checked in the database. The editor's dialog is narrow and shows only People.
+- **Not checked:** realtime (the local realtime container isn't running, unrelated to this step).
+
+**Goal:** in the Trip Planner's share dialog, the trip's owner chooses who sees the trip (only me / friends / public), which trip and card fields each audience sees, how precise the dates are and which card types stay hidden. Co-editors see none of it.
+
+**Survey (2026-12-18)**
+- `ShareTripDialog` (`components/trips/dialogs.tsx`, `narrow`, 400px) has the email invite (owner only) and the People list. `TripPlanner` opens it from the board's "Share trip" button and passes `access(trip.id)`; `access.owner` says if the user owns the trip.
+- `TripPlanner({ store })`: `store` overrides the Supabase trip store for the dev preview (`app/dev/preview/page.dev.tsx`) and tests. There is no sharing store yet.
+- Trip writes go through `persist({ trips })` (`useTrips`): optimistic, diffed, a failed write shows the sync error and reloads. After S7b the trips spec writes `visibility`, so the owner's `persist` saves it.
+- S5's `LibrarySharingDialog` + `useLibrarySharing` are the pattern: suggested rules while nothing is saved, Save, and "the first share is never empty" (`ensureRules`).
+- `VisibilityPicker` takes a `hint`. `TYPES` (`lib/trips/model.ts`) has each card type's `value`, `label` and `color`.
+- `dialogs.tsx` is 843 lines, so the new section gets its own file.
+
+**Decisions**
+- **One dialog.** The owner's share dialog gets a second section, "Friends and visitors", under People, and loses `narrow` for the owner (460px). Co-editors' dialog is unchanged.
+- **Visibility is written with `persist`**, the planner's one write path, so the board's state stays in step. `setTripVisibility` stays unused by the UI.
+- **"Saved" means a settings row exists.** Every save writes both audiences' settings rows, so `TripSharing.saved` (added to S7b in its review: true when the trip has any rule or settings row) tells a saved "share nothing but the name" from never saved. While `!saved` the section shows suggestions.
+- **Suggestions:** rules from `shareable_fields` defaults; settings friends `exact`, public `month`; `hiddenCardTypes` `["lodging"]` for both.
+- **The first share is never empty:** choosing Friends or Public while `!saved` saves the shown draft first; if that save fails, visibility isn't changed.
+- **Labels** follow the card and trip editors:
+  - trips: `subtitle` "Route / subtitle", `cover` "Cover image";
+  - cards (by `ShareableField.key`): `status` "Status", `priority` "Priority", `tags` "Tags", `region` "Region / place", `country` "Country", `loc` "Location", `notes` "Notes", `source` "Source link", `startTime` "Start time", `duration` "Time to allow", `day` "Day".
+  - A field with no label falls back to its key.
+- **Date modes:** `exact` "Exact dates", `month` "Month only", `duration` "Number of days", `hidden` "Hidden".
+
+**Files**
+- `lib/sharing/useSharing.ts`: `useTripSharing`.
+- `components/trips/TripAudienceSharing.tsx`: new.
+- `components/trips/dialogs.tsx`: `ShareTripDialog`.
+- `components/trips/TripPlanner.tsx`: the sharing store and `onVisibility`.
+- `app/dev/preview/page.dev.tsx`: pass a memory sharing store to the trips preview.
+- `components/trips/TripAudienceSharing.test.tsx`: new. `components/trips/TripPlanner.test.tsx`: owner vs editor.
+
+**Changes**
+1. **`useTripSharing(store: SharingStore | null, tripId: string | null): TripSharingApi`** in `useSharing.ts`, the shape of `useLibrarySharing` (result tagged with its inputs, state set only in `.then`, a `live` flag, no setState in an effect body):
+   ```ts
+   export interface TripSharingDraft { rules: TripSharing["rules"]; settings: TripSharing["settings"] }
+   export interface TripSharingApi {
+     /** Null until loaded. */
+     fields: Record<TripScope, ShareableField[]> | null;
+     sharing: TripSharing | null;
+     profile: Profile | null;
+     error: string | null;
+     /** Four setTripShareRules + two setTripShareSettings, then reloads `sharing`. False when it failed (see `error`). */
+     save(d: TripSharingDraft): Promise<boolean>;
+   }
+   ```
+   It loads `tripShareableFields("trips")`, `tripShareableFields("trip_cards")`, `tripSharing(tripId)` and `myProfile()` together.
+2. **`TripAudienceSharing({ store, trip, onVisibility })`** (`components/trips/TripAudienceSharing.tsx`), `onVisibility(v: Visibility): void`. Built with the Trip Planner's own `ui.tsx` pieces (`Kicker`, `Button`, `Chip`, `cx`, `inputCls`) and `VisibilityPicker`:
+   - **Heading** `Kicker as="h3"` "Friends and visitors". Loading → "Loading sharing…"; `error` → an alert box like the dialog's.
+   - **Private profile note** (when `!profile.isPublic`), as in S5: "Your profile is private: only friends see this trip, even if it's Public." with an "Open Settings" button (`useShell().openSettings`).
+   - **Visible to:** `VisibilityPicker` with `value={trip.visibility ?? "private"}` and `hint="Shown on your profile. Guests you invited keep full access either way."`. On change: when `v !== "private"` and `!sharing.saved`, `await save(draft)` first and stop if it returns false; then `onVisibility(v)`.
+   - **What they see:** "Always shown: trip name, card title and type." Then a Friends / Public checkbox grid (as S5's) in two groups with small headings, "Trip" (non-locked `trips` fields) and "Cards" (non-locked `trip_cards` fields), ordered as the plan's field table. Checkbox `aria-label`: `` `${label} (${SHARING_VISIBILITY_LABELS[au]})` ``.
+   - **Dates:** one `<select>` per audience (`aria-label` "Dates (Friends)" / "Dates (Public)"), options from `DATE_MODES` with the labels above.
+   - **Hidden card types:** per audience, one toggle `Chip` per `TYPES` entry with `aria-pressed` (pressed = hidden) and `aria-label` `` `Hide ${type.label} cards (${audienceLabel})` ``. Caption: "Hidden cards aren't shown at all."
+   - **Save:** the draft (`edited ?? baseline`, baseline = suggestions while `!saved`, else `sharing`) is saved with a Save button, disabled while unchanged and saved. While `!saved`: "Suggested. Not saved yet: friends and visitors see only the trip name until you save." After a save: a "Saved." status.
+3. **`ShareTripDialog`** gets `sharing?: SharingStore | null` and `onVisibility?(v: Visibility): void`. When `access.owner && sharing && onVisibility`, it renders `<TripAudienceSharing>` after the People list (with a divider) and isn't `narrow`. Otherwise it's exactly as now.
+4. **`TripPlanner`** takes `sharing?: SharingStore | null` next to `store`; `undefined` means `useSharingStore()`. It passes `sharing` and `onVisibility={(v) => void persist({ trips: data.trips.map((x) => (x.id === trip.id ? { ...x, visibility: v } : x)) })}` to `ShareTripDialog`.
+5. **Dev preview:** the trips preview passes `sharing={memorySharingStore({ tripFields: … })}` with the 17 fields of the S7a table (with `key`, so `lat` is `loc`), so `?c=trips` shows the section.
+
+**Don't**
+- Change S5's dialog, `VisibilityPicker`, the stores (beyond what S7b did) or the database.
+- Show the section to co-editors, or make the share dialog wider for them.
+- Write visibility with `setTripVisibility` or any path other than `persist`.
+- Import supabase-js or `getSupabase` in components (lint enforces it).
+- Add casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. `components/trips/TripAudienceSharing.test.tsx` (memory sharing store):
+   - while not saved, the suggestions are ticked (friends: status, priority, tags, …; public: tags, region, country, duration, day, subtitle, cover), friends dates "Exact dates", public "Month only", Lodging pressed for both;
+   - choosing Friends while not saved saves the draft (both audiences' rules and settings in the store) before `onVisibility("friends")`;
+   - when that save fails, `onVisibility` isn't called;
+   - editing a checkbox, a date select and a type chip, then Save, stores exactly that; Save is disabled again afterwards;
+   - a saved trip with no rules ("share nothing but the name") shows nothing ticked and no "Suggested" line;
+   - private profile shows the note; public profile doesn't.
+3. `components/trips/TripPlanner.test.tsx`: the owner's share dialog shows "Friends and visitors"; with `people` making the user an editor, it doesn't. Choosing Public in the owner's dialog writes the trip with `visibility: "public"` to the memory trip store.
+4. `npm run verify -- --url http://localhost:3000 trips` and `--mobile`, with the share dialog open (the main session also checks it on `dev:local` as owner and editor).
+
+#### S7d: a Trips tab on the profile page ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 478 tests, lint baseline `{}`. `verify profile` passes on desktop and `--mobile`.
+- **Choices the plan left open:** `sharedTripDates` takes an optional locale (the unit test pins `en-US`) and turns ICU's thin spaces into plain ones; the cover uses `next/image` (`unoptimized`, lazy, `no-referrer`) since lint bans `<img>`; a source is a link only when it starts with http(s); `exact`/`month` with no dates shows no date line; unknown card types go under "Other"; a trip with no visible cards says "No cards shared."
+- **Deviation:** the `?c=profile` dev preview has no owner view (no viewer, no sharing store), so only the visitor half of change 7 was added; the owner preview is covered by `ProfilePage.test.tsx` and the browser check.
+- **Fixed in review:** `shapeTripDates` dropped both dates when one was missing; it now shapes each date on its own, as the view's CASEs do (new unit case).
+- **Browser (`dev:local`, owner with a public profile, one public trip, an accepted friend):** signed out: "May 2027 · 10 days", region, no Map link, lodging hidden. Friend: "May 3 – 12, 2027 · 10 days", the Map link and a "Friends" badge. Owner: "Preview as" Friend and Visitor match those two pages exactly; at 375px nothing overflows.
+
+**Goal:** the profile page (S6) shows the trips the owner shares with the viewer, read-only, next to games, books and movies. The owner's "Preview as" shows the same, built in the browser.
+
+**Survey (2026-12-18)**
+- `ProfilePage` (`components/profile/ProfilePage.tsx`): `useSharedProfile(reader, handle, viewerId, reloadKey)` loads the profile and `sharedItems` for the three collections. For the owner, `useOwnPreview` loads their items and rules, and `previewShared` (`lib/sharing/preview.ts`) builds what each audience would see. `Ready` shows a tab per collection with items and applies that collection's palette (`<Theme>`, `useCollectionTheme(LibraryKey)`; `trips` is a `LibraryKey`).
+- S7b gives `ProfileReader.sharedTrips(ownerId)` → `{ audience, dateMode, trip, cards }[]` and, for the owner, `tripShareableFields`, `tripSharing` and the trip store's `load()` (trips, cards and `people`).
+- A trip is the user's own when `people` has no `owner` row for it, or that row is the user (`TripPlanner`'s `access`). Trips shared with the owner by someone else must not show on the owner's profile.
+- `lib/trips/model.ts`: `TYPES` (label, color), `STATUSES`, `PRIOS`, `fmtRange` (no year, so not reused). `components/trips/cardBits.tsx`: `sourceShort`.
+
+**Decisions**
+- **No map**, as planned. A shared location becomes a small "Map" link to OpenStreetMap (`https://www.openstreetmap.org/?mlat=<lat>&mlon=<lng>#map=15/<lat>/<lng>`), opened in a new tab with `rel="noopener noreferrer"`.
+- **Dates per `dateMode`**, with the year, through `Intl.DateTimeFormat#formatRange` (`dateFormat` from `lib/intl`):
+  - `exact`: `{ year: "numeric", month: "short", day: "numeric" }` → "May 3 – 12, 2027 · 10 days";
+  - `month`: `{ year: "numeric", month: "long" }` over the two first-of-months → "May 2027 · 10 days" (or "May – June 2027 · …");
+  - `duration`: "10 days" ("1 day");
+  - `hidden`, or no dates where they'd be needed: nothing.
+- **Cards grouped by day** when any shown card has `day`: "Day 1", "Day 2"…, then "Not scheduled". Otherwise grouped by type in `TYPES` order with the type label. Inside a group, by `order`, then title.
+- **The owner's preview** builds trips like the views: `previewSharedTrips` in `lib/sharing/preview.ts`, unit-tested against the S7a cases. Its date logic lives in one exported helper used only there (others get dates already shaped by the view).
+- **One trip open at a time**, the first one open by default; the others show name, dates and card count.
+
+**Files**
+- `lib/sharing/preview.ts` (+ `preview.test.ts`): `previewSharedTrips`, `shapeTripDates`.
+- `lib/sharing/tripDates.ts` (+ test): `sharedTripDates(trip, dateMode)`, the date line.
+- `lib/sharing/useSharing.ts`: `useSharedProfile` and `useOwnPreview` load trips.
+- `components/profile/SharedTrips.tsx`: new.
+- `components/profile/ProfilePage.tsx`: the Trips tab, trips in the owner preview, the route passes the trip store.
+- `components/profile/ProfilePage.test.tsx`, `app/dev/preview/page.dev.tsx`.
+
+**Changes**
+1. **`shapeTripDates(trip: Trip, mode: DateMode): Trip`** (`preview.ts`): returns a copy with `start`, `end` and `dayCount` set as `trips_shared` does: `exact` keeps the dates; `month` sets both to `YYYY-MM-01` of their month; `duration` drops the dates; `hidden` drops all three. Unless `hidden`, `dayCount` is the stored one, else `end − start + 1` days when both dates exist.
+2. **`previewSharedTrips(trips: Trip[], cards: TripCard[], fields: Record<TripScope, ShareableField[]>, sharing: Record<string, TripSharing>, audience: Audience, profilePublic: boolean): SharedTrip[]`** (`preview.ts`), the counterpart of `previewShared`:
+   - public with a private profile → `[]`;
+   - a trip is seen when its `visibility` is `friends` or `public` (friends audience) or `public` (public audience);
+   - trip keys: `name` plus the keys of that trip's `trips` rules for the audience (`subtitle`, `cover`); then `shapeTripDates` with the audience's `dateMode`;
+   - card keys: `trip`, `title`, `type`, `order` (locked) plus the keys of the `trip_cards` rules (so `lat` → `loc`); a card whose `type` is in `hiddenCardTypes` is dropped;
+   - a trip without an entry in `sharing` is treated as `!saved` (no rules, default settings);
+   - order: trips by name, cards by `order` then title.
+3. **`sharedTripDates(trip: Trip, mode: DateMode): string`** (`lib/sharing/tripDates.ts`): the date line in **Decisions**, with "day"/"days".
+4. **Loading:**
+   - `SharedProfileState` ready gains `trips: SharedTrip[]`; `useSharedProfile` loads `reader.sharedTrips(profile.userId)` with the three collections.
+   - `useOwnPreview(store, items, active, trips?: TripStore | null)` also loads, when `trips` is given, `trips.load()`, `tripShareableFields` for both scopes, and `tripSharing(id)` for each trip the user owns (per the survey's rule). `data` gains `trips: { trips: Trip[]; cards: TripCard[]; fields: Record<TripScope, ShareableField[]>; sharing: Record<string, TripSharing> } | null` (null without a trip store). Same tagging, `live` flag and no setState in the effect body.
+   - `ProfileRoute` passes `useTripStore()`; `ProfilePage` gets a `trips?: TripStore | null` prop (tests and the preview pass a memory one).
+5. **`SharedTrips({ trips }: { trips: SharedTrip[] })`** (`components/profile/SharedTrips.tsx`), using the app's tokens like `SharedLibrary`:
+   - Each trip is a bordered card; its header is a `button` with `aria-expanded`: name (bold), subtitle (muted, when shown), the date line, "N cards". The first is open.
+   - A cover (when shown) is a 16:5 image on top of the open trip (`<img loading="lazy" referrerPolicy="no-referrer" alt="">`).
+   - Open: the card groups (**Decisions**) with a small heading each. A card row shows the type dot and label (`TYPES` color), the title, then whatever was shared, on one wrapping line: status label (`STATUSES`), priority (`PRIOS`), region and the country in upper case, start time, duration, tags as chips, a source link (`sourceShort`, new tab, `rel="noopener noreferrer"`), the Map link; notes, when shared, on a second line.
+   - Nothing is editable, and nothing links into the Trip Planner.
+6. **`Ready`** (`ProfilePage.tsx`):
+   - It gets `trips: SharedTrip[]` (from `state.trips`, or for the owner `previewSharedTrips(...)` with the preview's audience and `profile.isPublic`; `[]` when `own.data.trips` is null).
+   - A "Trips" tab after the collections when `trips.length > 0`, with the count, showing `<SharedTrips>` and the `trips` palette.
+   - "Shared with friends" also counts trips with `audience === "friends"`. "Nothing shared yet." needs trips to be empty too.
+   - Picking state widens to `SharedCollection | "trips"`.
+7. **Dev preview (`?c=profile`):** the memory reader gets one shared trip (friends, `exact`, three cards over two days, one with a location), and the owner preview a memory trip store with the same trip, so both views show the tab.
+
+**Don't**
+- Add a map, Leaflet or tiles to the profile page.
+- Read trips anywhere but `sharedTrips` (others) and the owner's own trip store (preview).
+- Show trips shared with the owner by someone else on the owner's profile.
+- Change the views, the stores (beyond the hook and preview code above) or the Trip Planner.
+- Add casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. `lib/sharing/preview.test.ts`: the S7a db cases, in the browser version — private trip unseen; friends trip with no settings → no dates, lodging hidden, friends fields only; the four date modes on 2027-05-03 → 2027-05-12 (`month` → `2027-05-01` / `2027-05-01`, `dayCount` 10); a stored `dayCount` wins; `hiddenCardTypes: []` shows lodging; public with a private profile → `[]`; public fields for the public audience.
+3. `lib/sharing/tripDates.test.ts`: each mode's line, including a month range across two months and "1 day". Pin the locale the way other `lib/intl` tests do.
+4. `components/profile/ProfilePage.test.tsx`: a visitor sees the Trips tab with the trip, its date line and its cards grouped by day, and no tab when no trips are shared; the owner's Friend / Visitor preview switches what the trip shows; a trip shared with the owner by someone else isn't in their preview.
+5. `npm run verify -- --url http://localhost:3000 profile` and `--mobile`; the main session checks it on `dev:local` as owner, friend and visitor.

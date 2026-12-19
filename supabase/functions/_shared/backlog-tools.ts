@@ -3,7 +3,7 @@
 // Plain TypeScript with no runtime imports besides collections.json and rows.ts, so both can
 // load it; storage comes in as a `Rows`, already scoped to the signed-in user.
 import collections from "./collections.json" with { type: "json" };
-import { columnOf, fromObj, loadPlatforms, selectList, toObj, type Row, type RowCtx, type Table } from "./rows.ts";
+import { columnOf, fromObj, loadPlatforms, selectList, splitByVisibility, toObj, type Row, type RowCtx, type Table } from "./rows.ts";
 
 export type Item = Record<string, unknown> & { id: string };
 
@@ -106,7 +106,10 @@ export function supabaseRows(sb: Sb, uid: string): Rows {
       const x = await ctx(c);
       const owner = shared(c) ? { added_by: uid } : { user_id: uid };
       const rows = items.map((g) => ({ ...fromObj(table(c), g, x), ...owner }));
-      check(await sb.from(c).upsert(rows, { onConflict: shared(c) ? "id" : "user_id,id" }));
+      // Rows that set `visibility` and rows that don't go in separate requests (see splitByVisibility).
+      for (const group of splitByVisibility(rows)) {
+        check(await sb.from(c).upsert(group, { onConflict: shared(c) ? "id" : "user_id,id" }));
+      }
     },
     async remove(c, ids) {
       if (!ids.length) return;

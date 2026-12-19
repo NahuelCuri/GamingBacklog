@@ -46,6 +46,20 @@ describe("supabaseTripStore", () => {
     expect(log.slice(2)).toEqual([["from", "trips"], ["delete"], ["in", "id", ["t1"]]]);
   });
 
+  it("upserts trips with and without visibility in separate requests, cards in one", async () => {
+    const { sb, log } = fakeSupabase();
+    const s = supabaseTripStore(sb, "u1");
+    await s.upsert("trips", [{ id: "a", name: "A" }, { id: "b", name: "B", visibility: "friends" }, { id: "c", name: "C", visibility: "public" }]);
+    const upserts = log.filter((l) => l[0] === "upsert").map((l) => l[1] as Record<string, unknown>[]);
+    expect(upserts).toHaveLength(2);
+    expect(upserts[0].map((r) => r.visibility)).toEqual(["friends", "public"]);
+    expect(upserts[1]).toHaveLength(1);
+    expect(upserts[1][0]).not.toHaveProperty("visibility");
+    log.length = 0;
+    await s.upsert("cards", [card("c1"), card("c2")]);
+    expect(log.filter((l) => l[0] === "upsert")).toHaveLength(1);
+  });
+
   it("load maps both tables' rows and throws on error", async () => {
     const row = { id: "c1", trip_id: "t1", title: "c1", type: "place", status: "idea", start_time: "09:30:00", lat: 1, lng: 2, sort_order: 4, extra: {} };
     const ok = supabaseTripStore(fakeSupabase({ data: [row] }).sb, "u1");
