@@ -12,6 +12,7 @@ describe("VisibilityPicker", () => {
     expect(radios.map((r) => r.textContent)).toEqual(["Only me", "Friends", "Public"]);
     expect(radios.every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
     expect(screen.getByText("Uses the library default.")).toBeTruthy();
+    expect(screen.getByText("What friends and visitors see is set in Settings → Sharing.")).toBeTruthy();
   });
 
   it("calls onChange with the clicked visibility and checks the value", () => {

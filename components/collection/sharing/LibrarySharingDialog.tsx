@@ -5,6 +5,7 @@ import { useShell } from "@/components/shell/ShellProvider";
 import { LIBRARIES } from "@/config/libraries";
 import { Eyebrow, Modal } from "@/components/ui/Modal";
 import { accentButton, secondaryButton } from "@/components/ui/Pills";
+import { sameRules, suggestedRules } from "@/lib/sharing/rules";
 import { useLibrarySharing } from "@/lib/sharing/useSharing";
 import { SHARED_COLLECTIONS, SHARING_VISIBILITY_LABELS, type Audience, type SharingStore, type Visibility } from "@/lib/sharing/store";
 import { useCollectionCtx } from "../CollectionContext";
@@ -16,9 +17,6 @@ const AUDIENCES: Audience[] = ["friends", "public"];
 const VISIBILITIES: Visibility[] = ["private", "friends", "public"];
 
 type Checks = Record<Audience, string[]>;
-
-const sameChecks = (a: Checks, b: Checks) =>
-  AUDIENCES.every((au) => a[au].length === b[au].length && a[au].every((f) => b[au].includes(f)));
 
 export function LibrarySharingDialog({ store, onClose }: { store: SharingStore; onClose(): void }) {
   const { cfg, collection, items, actions } = useCollectionCtx();
@@ -40,13 +38,9 @@ export function LibrarySharingDialog({ store, onClose }: { store: SharingStore; 
   // Locked fields the form has no label for (igdb_id, cover_id) aren't shown anywhere, so they aren't listed.
   const locked = fields?.filter((f) => f.locked && labels.has(f.key)) ?? [];
 
-  const baseline: Checks = !sharing
-    ? { friends: [], public: [] }
-    : unsaved
-      ? { friends: editable.filter((f) => f.defaultFriends).map((f) => f.field), public: editable.filter((f) => f.defaultPublic).map((f) => f.field) }
-      : sharing.rules;
+  const baseline: Checks = !sharing ? { friends: [], public: [] } : unsaved ? suggestedRules(fields ?? []) : sharing.rules;
   const checks = edited ?? baseline;
-  const dirty = !!sharing && !sameChecks(checks, sharing.rules);
+  const dirty = !!sharing && !sameRules(checks, sharing.rules);
 
   const toggle = (audience: Audience, field: string) => {
     setSaved(false);

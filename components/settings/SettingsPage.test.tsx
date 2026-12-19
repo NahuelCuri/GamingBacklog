@@ -46,12 +46,12 @@ describe("settings page", () => {
   it("shows the sections and a nav link for each", async () => {
     renderPage();
     await act(async () => {});
-    expect(headings()).toEqual(["Account", "Profile", "Friends", "Appearance", "Libraries"]);
-    expect(navLinks()).toEqual(["Account", "Profile", "Friends", "Appearance", "Libraries"]);
+    expect(headings()).toEqual(["Account", "Profile", "Friends", "Sharing", "Appearance", "Libraries"]);
+    expect(navLinks()).toEqual(["Account", "Profile", "Friends", "Sharing", "Appearance", "Libraries"]);
     expect(screen.getAllByText("me@example.com").length).toBeGreaterThan(0);
   });
 
-  it("hides Profile and Friends without a sharing store", () => {
+  it("hides Profile, Friends and Sharing without a sharing store", () => {
     renderPage(false);
     expect(headings()).toEqual(["Account", "Appearance", "Libraries"]);
     expect(navLinks()).toEqual(["Account", "Appearance", "Libraries"]);

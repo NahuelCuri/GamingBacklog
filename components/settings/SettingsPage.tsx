@@ -14,6 +14,7 @@ import { FriendsSection } from "./FriendsSection";
 import { LibrariesSection } from "./LibrariesSection";
 import { ProfileSection } from "./ProfileSection";
 import { SettingsNav } from "./SettingsNav";
+import { SharingSection } from "./SharingSection";
 import { SETTINGS_SECTIONS, SettingsSection, type SettingsKey } from "./SettingsSection";
 
 const rise = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -24,7 +25,7 @@ export function SettingsPage({ sharing }: { sharing: SharingStore | null }) {
   const { settingsReturn } = useShell();
   const { user } = useAuth();
   const admin = isAdmin(user?.id);
-  const sections = SETTINGS_SECTIONS.filter((s) => (s.key === "profile" || s.key === "friends" ? !!sharing : s.key === "admin" ? admin : true));
+  const sections = SETTINGS_SECTIONS.filter((s) => (s.key === "profile" || s.key === "friends" || s.key === "sharing" ? !!sharing : s.key === "admin" ? admin : true));
   const [hashKey, setHashKey] = useState<SettingsKey | null>(() => (typeof location === "undefined" ? null : keyFromHash(location.hash)));
   const current = sections.find((s) => s.key === hashKey)?.key ?? sections[0].key;
   const keys = sections.map((s) => s.key).join(",");
@@ -86,6 +87,11 @@ export function SettingsPage({ sharing }: { sharing: SharingStore | null }) {
           {sharing && (
             <SettingsSection id="friends" title="Friends" description="Friends see what you share with them. Add someone by their handle.">
               <FriendsSection store={sharing} />
+            </SettingsSection>
+          )}
+          {sharing && (
+            <SettingsSection id="sharing" title="Sharing" description="What friends and visitors see in each library, and who new items are visible to.">
+              <SharingSection store={sharing} />
             </SettingsSection>
           )}
           <SettingsSection id="appearance" title="Appearance" description="How the app looks on this device.">

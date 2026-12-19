@@ -1812,6 +1812,12 @@ Run them in order: S9b deletes the dialog that S9a stops using from the menu, an
 
 #### S9a: Settings → Sharing
 
+✅ 2026-12-19. Done as planned. Fixes made in review:
+- **Fast clicks:** the page keeps what it last chose as a local draft, shown at once, and saves one at a time. Before this, a second quick toggle started from the rules before the first save and wiped the first change.
+- **Unticking every box:** the draft also stops this from bringing the suggestions back (empty rules count as `unsaved`). After a reload, empty rules show the suggestions with the "not saved yet" note again. That's accurate: friends see only titles.
+
+A test covers each fix, and both fail on the old code. `npm run check`: 562.
+
 **Goal:** what friends and visitors see, and the default for new items, are set per library in **Settings → Sharing**, saving as they change. The ⋯ menu's Sharing entry opens that section on the current library.
 
 **Files**
