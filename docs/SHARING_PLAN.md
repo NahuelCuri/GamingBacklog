@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 expanded, not started.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 in progress. S6 expanded, not started.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -769,12 +769,178 @@ The first share never looks empty.
    - `npm run dev:local` with two local users: the owner opens ⋯ → Sharing, saves rules, makes an item Friends, and the friend sees it through the store (until S6's page exists, check it with the reader in a db test or the console).
    - `npm run verify -- --db games books movies`.
 
-### S6–S7
+### S6: profile page
 
-Expanded when their turn comes. Notes for them:
-- **S6:**
-  - Static export: one route `/u/`, which reads `?h=` in the browser.
-  - No FAB, no editing, no import.
+**Goal:** `/u/?h=<handle>` shows someone's shared games, books and movies, read-only:
+- A visitor (signed out, or not a friend) sees what the owner made public.
+- A friend sees what's shared with friends.
+- The owner sees their own page as a friend or as a visitor would ("Preview as").
+
+**Depends on S5** (`ShareableField.key`). Start it after S5 is committed.
+
+**Survey (2026-12-18)**
+- **Routes:**
+  - Every page except `/oauth/consent` is wrapped in `AuthGate`. `/u/` must not be, so visitors can open it.
+  - `ShellProvider` works signed out: `libraryFromPath("/u/")` is null, and it renders no chrome of its own.
+  - `TopBar` assumes a signed-in user: it shows their email and a Sign out button.
+- **`useSearchParam`** follows full loads and back/forward only. So links to a profile are plain `<a href={withBase(…)}>`, not `next/link`, and opening another profile from the page reloads it.
+- **The reader:**
+  - `profileByHandle` returns null both for a missing handle and for a private profile the viewer may not read (RLS). The page shows one message for both, so a handle's existence doesn't leak.
+  - The views return every column, null for a field that isn't shared. `toObj` leaves null columns out of the item, though a few readers turn null into an empty value (tags → `[]`). So in an item, "not shared" and "empty" look the same. The page therefore decides which columns to show from the data: a column is shown only if at least one item has a non-empty value for it.
+- **The owner and the views:** `viewer_audience` never gives the owner `friends` (S2 rule 2 excludes them). They'd see only their public items, labelled `public`, and only when their profile is public. So the owner's preview is built in the browser from their own items (`CollectionStore.load()`) and their rules (`librarySharing` + `shareableFields`), the way S2's Don't planned.
+- **Rendering helpers:**
+  - `ItemTable` is bound to `CollectionContext`, which brings editing, the dock and sharing cards, so the page doesn't use it.
+  - The pure helpers in `lib/collection/library.ts` (`cellValue`, `detailRows`, `reviewOf`, `statusMeta`) work on any item.
+  - `cellValue` on a `status` column with no value falls back to the default status ("Backlog"). That would invent a status for a hidden field, so the page doesn't call it for a column it doesn't show, and renders an empty cell for an item with no value.
+- **Covers aren't rendered anywhere** in the app yet. `cover_id` stays unused here too.
+- **`/dev/preview`** takes `?c=`. A `?c=profile` case can feed the page a `memoryProfileReader`.
+
+**Files**
+- `app/u/page.tsx`: new, metadata title "Profile · Backlog".
+- `lib/sharing/preview.ts` + `preview.test.ts`: new, pure.
+- `lib/sharing/useSharing.ts`: `useSharedProfile`, `useOwnPreview`.
+- `components/profile/ProfilePage.tsx`: new (the route body, its header, states).
+- `components/profile/SharedLibrary.tsx`: new (one collection's read-only list).
+- `components/profile/ProfilePage.test.tsx`: new.
+- `components/settings/ProfileSection.tsx`: a "View profile" link.
+- `components/settings/FriendsSection.tsx`: accepted friends' handles become links.
+- Tests for both Settings sections, extended.
+- `app/dev/preview/page.dev.tsx`: `?c=profile`.
+- `scripts/verify.mjs`: `profile` in `PREVIEW_PAGES`.
+
+**Changes**
+
+1. **`lib/sharing/preview.ts`** (no React, no Supabase):
+   ```ts
+   /** What `audience` would see of the owner's own items, built like the `*_shared` views. */
+   export function previewShared(
+     items: Item[],
+     fields: ShareableField[],
+     sharing: LibrarySharing,
+     audience: Audience,
+     profilePublic: boolean,
+   ): SharedItem[]
+   ```
+   - **Visibility:** an item's `visibility`, when it isn't one of the three values, counts as `private`.
+     - For `friends`, keep items that are `friends` or `public`.
+     - For `public`, keep `public` items, and only if `profilePublic`. Otherwise return `[]`.
+   - **Fields:** each kept item becomes `{ audience, item }`. The item holds `id`, the `key` of every locked field, and the `key` of every field in `sharing.rules[audience]`, looked up through `fields` (a rule field with no entry in `fields` is skipped). It holds no other key.
+   - **Order:** the input order.
+
+2. **Hooks** (`lib/sharing/useSharing.ts`), in the S4 pattern: results tagged with their inputs, state set only in `.then`, a `live` flag, no setState in an effect body.
+   ```ts
+   export type SharedProfileState =
+     | { status: "loading" }
+     | { status: "missing" } // no such handle, or not visible to this viewer
+     | { status: "error"; error: string }
+     | { status: "ready"; profile: Profile; items: Record<SharedCollection, SharedItem[]> };
+
+   /** `viewerId` is part of the key: signing in or out changes what the views return. */
+   export function useSharedProfile(reader: ProfileReader | null, handle: string | null, viewerId: string | null): SharedProfileState
+   ```
+   - It loads `profileByHandle(handle)`. On null it returns `missing`. Otherwise it loads `sharedItems(c, profile.userId)` for the three collections together.
+   - A null `reader` or `handle` gives `missing`, and an invalid handle (`normalizeHandle` null) too, without calling the reader.
+   ```ts
+   export interface OwnPreviewApi {
+     /** Null until loaded. */
+     data: Record<SharedCollection, { items: Item[]; fields: ShareableField[]; sharing: LibrarySharing }> | null;
+     error: string | null;
+   }
+   /** The owner's own items and rules, for `previewShared`. Loads nothing while `active` is false. */
+   export function useOwnPreview(store: SharingStore | null, items: Record<SharedCollection, CollectionStore | null>, active: boolean): OwnPreviewApi
+   ```
+   - For each collection it loads `items[c].load()`, `store.shareableFields(c)` and `store.librarySharing(c)`, all together. A missing store gives `error`.
+
+3. **`app/u/page.tsx`**: a server file with `metadata` and `<ProfileRoute />`. Not wrapped in `AuthGate`.
+
+4. **`ProfileRoute` / `ProfilePage`** (`components/profile/ProfilePage.tsx`):
+   - `ProfileRoute` reads `useSearchParam("h")`, `useAuth()`, `useProfileReader()`, `useSharingStore()` and `useStore` for the three collections, then renders `ProfilePage`. Nothing renders while the handle is `undefined` or auth is `loading`, so the first query already knows the viewer.
+   - `ProfilePage({ handle, reader, viewerId, sharing, stores })` holds the UI, so tests and the preview pass memory stores.
+   - **Header:**
+     - Signed in: `TopBar` with kicker `// profile`.
+     - Signed out: the brand ("Backlog", linking to `withBase("/")`) on the left and a "Sign in" link to `withBase("/")` on the right, in `TopBar`'s spacing. Don't change `TopBar`.
+   - **Profile block:** display name (or `@handle` when there's none) as the heading, `@handle` under it in mono, and one line on what the viewer sees:
+     - "Shared with friends" when any item came with `audience: "friends"`;
+     - "Public profile" otherwise.
+   - **Friend button** (signed in, not the owner). It uses `useFriends(sharing)` and finds the owner by `userId`:
+     - no entry: "Add friend" → `request(handle)`;
+     - outgoing pending: "Request sent" (disabled);
+     - incoming pending: "Accept" → `respond(userId, true)`;
+     - accepted: "Friends" (disabled, as a badge).
+     - After a change, reload the page's data (bump a key passed into `useSharedProfile`'s tag), since being friends changes what the views return.
+   - **Owner** (`viewerId === profile.userId`):
+     - A segmented control "Preview as": Friend / Visitor, Friend first, in the Settings theme toggle's style (`aria-pressed`).
+     - The items come from `previewShared` over `useOwnPreview(…, true)`, not from the reader.
+     - Visitor with a private profile: "Your profile is private, so visitors see nothing. Make it public in Settings." with an "Open Settings" button (`useShell().openSettings`).
+     - A "Copy link" button copies `location.origin + withBase("/u/?h=" + handle)`, then reads "Copied" for 2 s.
+   - **Collections:**
+     - Tabs Games / Books / Movies with counts (`role="tablist"`). A collection with 0 items gets no tab. The first one with items is selected, and `useCollectionTheme(selected)` applies its palette.
+     - With no items at all: "Nothing shared yet."
+   - **States:**
+     - `missing`: "No profile here. It may not exist, or it isn't shared with you." Plus a link home.
+     - `error`: the red box (S4's style).
+     - `loading`: the `AuthGate` loading line's look.
+     - Supabase unconfigured (`reader` null): "Profiles need Supabase." in a muted line.
+
+5. **`SharedLibrary({ collection, items })`** (`components/profile/SharedLibrary.tsx`):
+   - `cfg = COLLECTIONS[collection]`.
+   - **Columns:** `cfg.table.columns` minus every column whose `key` (and `of`, for `pair`) is empty in all items. Empty means `isEmpty` from `lib/collection/format.ts`, plus an empty array for tags. The primary column always stays. On mobile, `hideMobile` columns are dropped too (`useIsMobile`).
+   - **Rows:**
+     - Sorted by `cfg.defaultSort` when every item has a value for its key, else by title A–Z (`localeCompare`).
+     - A cell whose value is empty renders empty. Otherwise it renders `cellValue(cfg, col, item)`, drawn like `ItemTable` draws each `Cell` kind: the title in the text colour, tags as small chips, status as a dot plus label, values in their colour. Keep the markup simple: a CSS grid using the columns' `width` / `mobileWidth`.
+   - **Expanding a row** (button row, `aria-expanded`) shows:
+     - `detailRows(cfg, item)` without rows whose field is empty in that item;
+     - `reviewOf(cfg, item)` when present.
+
+     No links, no edit, share or delete controls.
+   - **Filter:** a title search box (the `textInput` style), shown only when there are more than 12 items.
+
+6. **Entry points:**
+   - `ProfileSection`: under the handle, a link "View profile" → `withBase("/u/?h=" + profile.handle)` (plain `<a>`), shown once the profile has loaded.
+   - `FriendsSection`: on accepted rows, the `@handle` is a link to that friend's profile. Pending rows stay plain text.
+
+7. **Preview** (`app/dev/preview/page.dev.tsx`), `?c=profile`:
+   - A `memoryProfileReader` with one public profile `preview_friend` ("Preview Friend") and items for the three collections, made from each collection's starter seed (the same one `?c=games` uses), with a few fields per item.
+   - Render `ProfilePage` with `handle` from `?h=` (default `preview_friend`), `viewerId` null, `sharing` null.
+   - `scripts/verify.mjs`: add `profile: "/dev/preview/?c=profile"` to `PREVIEW_PAGES`.
+
+**Don't**
+- Wrap `/u/` in `AuthGate`, or add a dynamic route (`/u/[handle]`): the export is static.
+- Use `next/link` for profile links (see the survey).
+- Reuse `ItemTable` or `CollectionContext`, or show edit, share, FAB, import or export controls.
+- Read the base tables for anyone but the owner, or call the views for the owner's preview.
+- Show anything for expenses or trips.
+- Change migrations, RLS, `rows.ts`, `lib/db/types.ts` or `TopBar`.
+- Set state in an effect body, or add `eslint-disable`, casts or `any`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. **`lib/sharing/preview.test.ts`** (games fields: locked `title` with key `title`; `score`; `hours`; `release_date` with key `releaseDate`. Rules: friends `["score", "hours", "release_date"]`, public `["score"]`. Items: one each of `private`, `friends`, `public`, and one with no `visibility`):
+   - `friends`: the friends and public items, each with exactly `id`, `title`, `score`, `hours`, `releaseDate`.
+   - `public` with `profilePublic`: only the public item, with exactly `id`, `title`, `score`.
+   - `public` with a private profile: `[]`.
+   - The item with no `visibility` never appears.
+   - A rule field missing from `fields` is skipped.
+3. **`ProfilePage.test.tsx`** (`memoryProfileReader`, `memorySharingStore`, memory collection stores):
+   - An unknown handle and an invalid one both show "No profile here".
+   - A visitor sees the tabs only for collections with items, with counts, and no friend button.
+   - A column is hidden when no item has a value for it. Status is absent when the items have none, and no "Backlog" label appears.
+   - Expanding a row shows the review when the item has one.
+   - Signed in, not friends: "Add friend" sends the request, then reads "Request sent".
+   - The owner sees "Preview as". Friend shows friends-visible items. Visitor with a private profile shows the notice and no items.
+   - More than 12 items shows the search box, and typing filters by title.
+4. **Settings tests:** "View profile" has `href` `/GamingBacklog/u/?h=<handle>`. An accepted friend's handle is a link, and a pending one isn't.
+5. **Main session, browser:**
+   - `npm run verify -- profile` (preview), dark and light, desktop and `--mobile`.
+   - `npm run dev:local` with two local users:
+     - the owner shares a few items (S5's dialog), makes the profile public, opens "View profile", and switches the preview;
+     - the friend opens the owner's page from Friends and sees the friends fields;
+     - signed out, the same URL shows only public items, or "No profile here" once the profile is private again.
+   - `npm run verify -- --db --path "/u/?h=<verify user's handle>"`.
+
+### S7: trips
+
+Expanded when its turn comes. Notes for it:
 - **S7:**
   - `trip_share_rules` / `trip_share_settings` and seeding `shareable_fields` for `trips` / `trip_cards`.
   - Co-editors (`trip_shares`) keep full access.
