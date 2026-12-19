@@ -41,6 +41,7 @@ export function PersonCard({ cfg, name, handle, href, card, label }: Props) {
           {name && <span className="block truncate font-mono text-xs text-dim">@{handle}</span>}
         </span>
       </div>
+      {!featured && stats.length === 0 && <p className="m-0 text-xs text-dim">Nothing shared yet</p>}
       {featured && (
         <div className="min-w-0">
           <div className="text-[10.5px] font-semibold tracking-[.06em] text-dim uppercase">{status}</div>

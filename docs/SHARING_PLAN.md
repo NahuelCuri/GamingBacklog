@@ -1874,6 +1874,18 @@ A test covers each fix, and both fail on the old code. `npm run check`: 562.
 
 #### S9b: the People tab owns your card and visibility
 
+✅ 2026-12-19. Done as planned, and `LibrarySharingDialog` is gone. Notes:
+- "Nothing shared yet" is tested on a friend's card, because your own card always has its default stats.
+- `ShareStatus` shows `lib.error` even before the data loads.
+- The test stubs `actions` with `as never`, like the other collection tests.
+
+`npm run check`: 567. Checked on `dev:local` as the seeded demo user:
+- "Friends see 28 of your 40 games" (24 friends + 4 public).
+- The private-profile line shows.
+- Edit card opens in place.
+- "Change all" shows the breakdown and the three buttons.
+- Eli's card reads "Nothing shared yet".
+
 **Goal:** "How friends see you" on the People tab is where you check and fix what friends see in this library:
 - your card, edited in place;
 - a line that says how many items friends and visitors actually see, with a one-click fix when it's none;

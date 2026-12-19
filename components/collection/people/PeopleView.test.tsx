@@ -81,6 +81,35 @@ describe("PeopleView", () => {
     expect(you.getAttribute("href")).toBe("/GamingBacklog/u/?h=me_user&t=games");
   });
 
+  it("edits your card in place: Edit card opens the editor, Done closes it, no dialog", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit card" }));
+    await screen.findByRole("button", { name: "Save card" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Done" }).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("button", { name: "Save card" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit card" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("updates your own card after saving a stat change", async () => {
+    setup();
+    const you = await screen.findByRole("link", { name: /You/ });
+    expect(within(you).queryByText("Total games")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit card" }));
+    await screen.findByText("Stats on your card");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Total games" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save card" }));
+    await waitFor(() => expect(within(screen.getByRole("link", { name: /You/ })).getByText("Total games")).toBeTruthy());
+  });
+
+  it("says Nothing shared yet on a card with nothing to show", async () => {
+    setup({ friends: [friend(alice)] }, memoryProfileReader({ profiles: [alice], items: { all: [] } }));
+    const a = await screen.findByRole("link", { name: /Alice A/ });
+    expect(within(a).getByText("Nothing shared yet")).toBeTruthy();
+    expect(within(screen.getByRole("link", { name: /You/ })).queryByText("Nothing shared yet")).toBeNull();
+  });
+
   it("puts a friend with a featured item first, names it, and shows the card's chosen stats", async () => {
     const reader = memoryProfileReader({
       profiles: [alice, bob],

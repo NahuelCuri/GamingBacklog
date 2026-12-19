@@ -1,16 +1,18 @@
 "use client";
 
-// The People tab: your own card as friends see it, your friends' cards, and a search for
-// public profiles. Read-only except Add friend / Accept. See docs/SHARING_PLAN.md, S8.
+// The People tab: your own card as friends see it (edited in place, with what friends actually
+// see and "Change all"), your friends' cards, and a search for public profiles. Friends can be
+// added or accepted here. See docs/SHARING_PLAN.md, S8 and S9.
 import { useMemo, useState, type FormEvent } from "react";
 import { accentButton, secondaryButton } from "@/components/ui/Pills";
 import { withBase } from "@/lib/paths";
 import { buildCard } from "@/lib/sharing/cards";
 import { SHARED_COLLECTIONS, type Friend, type ProfileReader, type SharedCollection, type SharingStore } from "@/lib/sharing/store";
-import { useFriends, useOwnCard, type FriendsApi, usePeople, useProfile, useProfileSearch } from "@/lib/sharing/useSharing";
+import { useFriends, useLibrarySharing, useOwnCard, type FriendsApi, usePeople, useProfile, useProfileSearch } from "@/lib/sharing/useSharing";
 import { useCollectionCtx } from "../CollectionContext";
-import { LibrarySharingDialog } from "../sharing/LibrarySharingDialog";
+import { CardEditor } from "../sharing/CardEditor";
 import { PersonCard } from "./PersonCard";
+import { ShareStatus } from "./ShareStatus";
 
 const errorBox = "rounded-[9px] border border-neg/25 bg-neg/8 px-3 py-2.5 text-xs text-neg";
 const heading = "m-0 mb-3 text-[13px] font-semibold tracking-[.04em] text-muted uppercase";
@@ -29,6 +31,7 @@ const profileHref = (handle: string, c: SharedCollection) => withBase(`/u/?h=${h
 function People({ store, reader, c }: { store: SharingStore; reader: ProfileReader; c: SharedCollection }) {
   const { cfg, items } = useCollectionCtx();
   const [editing, setEditing] = useState(false);
+  const lib = useLibrarySharing(store, c);
   const friendsApi = useFriends(store);
   const { profile, error: profileError } = useProfile(store);
   const own = useOwnCard(store, c, items);
@@ -70,9 +73,17 @@ function People({ store, reader, c }: { store: SharingStore; reader: ProfileRead
               <div className="min-w-0 flex-1 basis-[290px] sm:max-w-[420px]">
                 <PersonCard cfg={cfg} name={profile.displayName} handle={profile.handle} href={profileHref(profile.handle, c)} card={ownCard} label="You" />
               </div>
-              <button type="button" onClick={() => setEditing(true)} className={secondaryButton + small}>
-                Edit
+              <button type="button" aria-expanded={editing} onClick={() => setEditing((e) => !e)} className={secondaryButton + small}>
+                {editing ? "Done" : "Edit card"}
               </button>
+            </div>
+            {editing && lib.fields && lib.sharing && (
+              <div className="mt-3 rounded-xl border border-wd bg-card px-4 py-3.5 sm:max-w-[420px]">
+                <CardEditor store={store} c={c} cfg={cfg} items={items} fields={lib.fields} rulesFriends={lib.sharing.rules.friends} onSaved={own.reload} />
+              </div>
+            )}
+            <div className="mt-3">
+              <ShareStatus store={store} c={c} lib={lib} />
             </div>
           </section>
 
@@ -97,15 +108,6 @@ function People({ store, reader, c }: { store: SharingStore; reader: ProfileRead
 
           <FindPeople reader={reader} friendsApi={friendsApi} c={c} selfId={profile.userId} />
         </>
-      )}
-      {editing && (
-        <LibrarySharingDialog
-          store={store}
-          onClose={() => {
-            setEditing(false);
-            own.reload();
-          }}
-        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
 import type { Item } from "@/lib/collection/types";
 import { memorySharingStore, type MemorySharingState, type ShareableField } from "@/lib/sharing/store";
@@ -17,9 +17,9 @@ const items: Item[] = [
   { id: "g3", title: "Alpha", status: "playing", visibility: "public" },
 ];
 
-function setup(init: Partial<MemorySharingState> = {}, rulesFriends = ["score", "hours"], list = items) {
+function setup(init: Partial<MemorySharingState> = {}, rulesFriends = ["score", "hours"], list = items, onSaved?: () => void) {
   const store = memorySharingStore(init);
-  render(<CardEditor store={store} c="games" cfg={COLLECTIONS.games} items={list} fields={fields} rulesFriends={rulesFriends} />);
+  render(<CardEditor store={store} c="games" cfg={COLLECTIONS.games} items={list} fields={fields} rulesFriends={rulesFriends} onSaved={onSaved} />);
   return store;
 }
 
@@ -79,7 +79,23 @@ describe("CardEditor", () => {
     screen.getByText(/Automatic: what you're playing now: Alpha/);
   });
 
-  it("warns about a featured private item", async () => {
+  it("calls onSaved after a successful save, not after not_found", async () => {
+    const onSaved = vi.fn();
+    const store = setup({}, undefined, items, onSaved);
+    await screen.findByText("Stats on your card");
+    fireEvent.click(box("Total games"));
+    fireEvent.click(saveButton());
+    await screen.findByRole("status");
+    expect(onSaved).toHaveBeenCalledTimes(1);
+
+    store.setCard = async () => "not_found";
+    fireEvent.click(box("Hours tracked"));
+    fireEvent.click(saveButton());
+    await screen.findByText("That item no longer exists.");
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns about a featured private item",async () => {
     setup({ cards: { games: { featuredId: "g1", stats: [] } } });
     await screen.findByText("Featured: Secret");
     screen.getByText("Only you can see this item, so friends see the automatic pick instead.");
