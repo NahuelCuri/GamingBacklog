@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Eyebrow } from "@/components/ui/Modal";
 import { accentButton, dangerButton, secondaryButton, textInput } from "@/components/ui/Pills";
+import { withBase } from "@/lib/paths";
 import { useFriends } from "@/lib/sharing/useSharing";
 import type { Friend, SharingStore } from "@/lib/sharing/store";
 
@@ -38,7 +39,13 @@ export function FriendsSection({ store }: { store: SharingStore }) {
   const who = (f: Friend) => (
     <div className="min-w-0 flex-1">
       {f.displayName && <div className="truncate text-sm font-semibold">{f.displayName}</div>}
-      <div className="truncate font-mono text-[11.5px] text-dim">@{f.handle}</div>
+      {f.status === "accepted" ? (
+        <a href={withBase("/u/?h=" + f.handle)} className="block truncate font-mono text-[11.5px] text-dim hover:text-accent hover:underline">
+          @{f.handle}
+        </a>
+      ) : (
+        <div className="truncate font-mono text-[11.5px] text-dim">@{f.handle}</div>
+      )}
       {f.status === "pending" && <div className="text-[11.5px] text-muted">{f.incoming ? "Wants to be friends" : "Request sent"}</div>}
     </div>
   );

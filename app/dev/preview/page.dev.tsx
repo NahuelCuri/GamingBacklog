@@ -3,14 +3,16 @@
 // Development-only: a collection UI running on its starter seed in memory,
 // without signing in or touching Supabase. /dev/preview/?c=books
 // (?c=trips shows the Trip Planner on its example trip; ?c=home the library
-// picker with sample numbers.)
+// picker with sample numbers; ?c=profile a public profile page, ?h= picks the handle.)
 import { useEffect, useState } from "react";
 import { CollectionBody } from "@/components/collection/CollectionPage";
+import { ProfilePage } from "@/components/profile/ProfilePage";
 import { useCollectionTheme } from "@/components/shell/useCollectionTheme";
-import { isCollectionKey } from "@/config/collections";
-import type { CollectionKey } from "@/lib/collection/types";
+import { COLLECTIONS, isCollectionKey } from "@/config/collections";
+import type { CollectionKey, Item } from "@/lib/collection/types";
 import { memoryStore, type CollectionStore } from "@/lib/data/store";
 import { memoryGoalStore } from "@/lib/goals";
+import { memoryProfileReader, SHARED_COLLECTIONS, type ProfileReader, type SharedCollection, type SharedItem } from "@/lib/sharing/store";
 import { withBase } from "@/lib/paths";
 import { LibraryPicker } from "@/components/home/LibraryPicker";
 import { TripPlanner } from "@/components/trips/TripPlanner";
@@ -26,10 +28,11 @@ const IS_DEV = process.env.NODE_ENV === "development";
 export default function PreviewPage() {
   // Nothing until the URL is read on the client; then ?c=, games by default.
   const c = useSearchParam("c");
-  const key: CollectionKey | "trips" | "home" | null = c === undefined ? null : c === "trips" || c === "home" || (c !== null && isCollectionKey(c)) ? c : "games";
+  const key: CollectionKey | "trips" | "home" | "profile" | null = c === undefined ? null : c === "trips" || c === "home" || c === "profile" || (c !== null && isCollectionKey(c)) ? c : "games";
   if (!IS_DEV) return <p className="p-8 text-muted">Only available in development.</p>;
   if (key === "trips") return <TripsPreview />;
   if (key === "home") return <HomePreview />;
+  if (key === "profile") return <ProfilePreview />;
   return key ? <Preview collection={key} /> : null;
 }
 
@@ -51,6 +54,51 @@ function HomePreview() {
       <LibraryPicker />
     </PreviewAuthProvider>
   ) : null;
+}
+
+const PREVIEW_OWNER = "preview-owner";
+const PREVIEW_SIZE: Record<SharedCollection, number> = { games: 14, books: 6, movies: 5 };
+
+/** The item with only the `keep` fields. */
+function pick(item: Item, keep: Set<string>): Item {
+  const out: Item = { id: item.id };
+  for (const [k, v] of Object.entries(item)) if (keep.has(k)) out[k] = v;
+  return out;
+}
+
+/** A public profile built from each starter seed, keeping a few fields per item. */
+function ProfilePreview() {
+  const h = useSearchParam("h");
+  const [reader, setReader] = useState<ProfileReader | null>(null);
+  useEffect(() => {
+    Promise.all(
+      SHARED_COLLECTIONS.map((c) =>
+        fetch(withBase(`/seeds/${c}.json`))
+          .then((r) => r.json())
+          .then((list: Item[]) => {
+            const cfg = COLLECTIONS[c];
+            const keep = new Set(["id", cfg.detail.reviewField, ...cfg.table.columns.flatMap((col) => (col.of ? [col.key, col.of] : [col.key]))]);
+            return list.slice(0, PREVIEW_SIZE[c]).map((item): SharedItem & { ownerId: string; collection: SharedCollection } => ({
+              audience: "public",
+              ownerId: PREVIEW_OWNER,
+              collection: c,
+              item: pick(item, keep),
+            }));
+          }),
+      ),
+    )
+      .then((lists) =>
+        setReader(
+          memoryProfileReader({
+            profiles: [{ userId: PREVIEW_OWNER, handle: "preview_friend", displayName: "Preview Friend", isPublic: true }],
+            items: { all: lists.flat() },
+          }),
+        ),
+      )
+      .catch((e: unknown) => console.error("Could not load the seeds", e)); // fails npm run verify
+  }, []);
+  if (!reader || h === undefined) return null;
+  return <ProfilePage handle={h ?? "preview_friend"} reader={reader} viewerId={null} sharing={null} stores={{ games: null, books: null, movies: null }} />;
 }
 
 function TripsPreview() {

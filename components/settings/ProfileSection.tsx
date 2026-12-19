@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Eyebrow, Switch } from "@/components/ui/Modal";
 import { textInput } from "@/components/ui/Pills";
+import { withBase } from "@/lib/paths";
 import { useProfile } from "@/lib/sharing/useSharing";
 import { normalizeHandle, type SharingStore } from "@/lib/sharing/store";
 
@@ -84,6 +85,9 @@ export function ProfileSection({ store }: { store: SharingStore }) {
             ) : (
               <div className="text-[11.5px] text-dim">3–20 lowercase letters, numbers or _</div>
             )}
+            <a href={withBase("/u/?h=" + profile.handle)} className="text-[11.5px] text-accent hover:underline">
+              View profile
+            </a>
           </div>
           <div className={row + " flex-col items-stretch gap-1.5"}>
             <label className="text-[11.5px] text-muted" htmlFor="profile-name">

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import type { Item } from "@/lib/collection/types";
+import type { CollectionStore } from "@/lib/data/store";
 import { errorMessage, getSupabase } from "@/lib/supabase";
 import {
   normalizeHandle,
@@ -16,8 +18,10 @@ import {
   type ProfileUpdateResult,
   type ShareableField,
   type SharedCollection,
+  type SharedItem,
   type SharingStore,
   type Visibility,
+  SHARED_COLLECTIONS,
 } from "./store";
 
 /** The signed-in user's sharing store, or null while signed out or unconfigured. */
@@ -279,4 +283,83 @@ export function useLibrarySharing(store: SharingStore | null, c: SharedCollectio
     () => ({ fields, sharing, profile, unsaved, error, setDefaultVisibility, saveRules }),
     [fields, sharing, profile, unsaved, error, setDefaultVisibility, saveRules],
   );
+}
+
+export type SharedProfileState =
+  | { status: "loading" }
+  | { status: "missing" } // no such handle, or not visible to this viewer
+  | { status: "error"; error: string }
+  | { status: "ready"; profile: Profile; items: Record<SharedCollection, SharedItem[]> };
+
+type Loaded = Exclude<SharedProfileState, { status: "loading" }>;
+
+/**
+ * Someone's profile and what they share with this viewer. `viewerId` is part of the key: signing in
+ * or out changes what the views return. Bumping `reloadKey` loads again, keeping the old data meanwhile.
+ */
+export function useSharedProfile(reader: ProfileReader | null, handle: string | null, viewerId: string | null, reloadKey = 0): SharedProfileState {
+  const h = handle === null ? null : normalizeHandle(handle);
+  const [entry, setEntry] = useState<{ reader: ProfileReader; handle: string; viewerId: string | null; state: Loaded } | null>(null);
+
+  useEffect(() => {
+    if (!reader || !h) return;
+    let live = true;
+    const load = async (): Promise<Loaded> => {
+      const profile = await reader.profileByHandle(h);
+      if (!profile) return { status: "missing" };
+      const [games, books, movies] = await Promise.all(SHARED_COLLECTIONS.map((c) => reader.sharedItems(c, profile.userId)));
+      return { status: "ready", profile, items: { games, books, movies } };
+    };
+    load().then(
+      (state) => live && setEntry({ reader, handle: h, viewerId, state }),
+      (e) => live && setEntry({ reader, handle: h, viewerId, state: { status: "error", error: errorMessage(e) } }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [reader, h, viewerId, reloadKey]);
+
+  if (!reader || !h) return { status: "missing" };
+  return entry && entry.reader === reader && entry.handle === h && entry.viewerId === viewerId ? entry.state : { status: "loading" };
+}
+
+export interface OwnPreviewApi {
+  /** Null until loaded. */
+  data: Record<SharedCollection, { items: Item[]; fields: ShareableField[]; sharing: LibrarySharing }> | null;
+  error: string | null;
+}
+
+type OwnData = NonNullable<OwnPreviewApi["data"]>;
+
+/** The owner's own items and rules, for `previewShared`. Loads nothing while `active` is false. */
+export function useOwnPreview(store: SharingStore | null, items: Record<SharedCollection, CollectionStore | null>, active: boolean): OwnPreviewApi {
+  const games = items.games;
+  const books = items.books;
+  const movies = items.movies;
+  const [entry, setEntry] = useState<{ store: SharingStore; stores: (CollectionStore | null)[]; data: OwnData | null; error: string | null } | null>(null);
+  const ready = !!store && !!games && !!books && !!movies;
+
+  useEffect(() => {
+    if (!active || !store || !games || !books || !movies) return;
+    let live = true;
+    const stores = [games, books, movies];
+    const by: Record<SharedCollection, CollectionStore> = { games, books, movies };
+    Promise.all(
+      SHARED_COLLECTIONS.map(async (c) => {
+        const [list, fields, sharing] = await Promise.all([by[c].load(), store.shareableFields(c), store.librarySharing(c)]);
+        return [c, { items: list, fields, sharing }] as const;
+      }),
+    ).then(
+      (pairs) => live && setEntry({ store, stores, data: { games: pairs[0][1], books: pairs[1][1], movies: pairs[2][1] }, error: null }),
+      (e) => live && setEntry({ store, stores, data: null, error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [active, store, games, books, movies]);
+
+  if (!active) return { data: null, error: null };
+  if (!ready) return { data: null, error: "Sign in to preview your profile." };
+  const current = entry && entry.store === store && entry.stores[0] === games && entry.stores[1] === books && entry.stores[2] === movies ? entry : null;
+  return { data: current?.data ?? null, error: current?.error ?? null };
 }

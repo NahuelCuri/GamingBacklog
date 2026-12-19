@@ -21,6 +21,11 @@ describe("ProfileSection", () => {
     expect(handle.value).toBe("me_user");
   });
 
+  it("links to the public profile page", async () => {
+    await setup();
+    expect(screen.getByRole("link", { name: "View profile" }).getAttribute("href")).toBe("/GamingBacklog/u/?h=me_user");
+  });
+
   it("rejects an invalid handle and leaves the profile alone", async () => {
     const { store, handle } = await setup();
     fireEvent.change(handle, { target: { value: "Bad Handle!" } });

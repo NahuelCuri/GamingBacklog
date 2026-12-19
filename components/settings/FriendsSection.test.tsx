@@ -33,6 +33,14 @@ describe("FriendsSection", () => {
     expect(screen.getByText("Request sent")).toBeTruthy();
   });
 
+  it("links an accepted friend's handle to their profile, and no pending one", async () => {
+    await setup();
+    const bob = await screen.findByRole("link", { name: "@bob" });
+    expect(bob.getAttribute("href")).toBe("/GamingBacklog/u/?h=bob");
+    expect(screen.queryByRole("link", { name: "@anna" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "@cara" })).toBeNull();
+  });
+
   it("accepts an incoming request", async () => {
     const store = await setup();
     fireEvent.click(await screen.findByLabelText("Accept @anna"));

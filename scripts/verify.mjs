@@ -32,6 +32,7 @@ const PREVIEW_PAGES = {
   movies: "/dev/preview/?c=movies",
   expenses: "/dev/preview/?c=expenses",
   trips: "/dev/preview/?c=trips",
+  profile: "/dev/preview/?c=profile",
 };
 const DB_PAGES = {
   home: "/",

@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 in progress. S7 split into S7a–d; S7a (database) expanded.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a (database) expanded.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -785,7 +785,19 @@ The first share never looks empty.
    - `npm run dev:local` with two local users: the owner opens ⋯ → Sharing, saves rules, makes an item Friends, and the friend sees it through the store (until S6's page exists, check it with the reader in a db test or the console).
    - `npm run verify -- --db games books movies`.
 
-### S6: profile page
+### S6: profile page ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 447 tests, `test:db` 103, lint baseline `{}`.
+- **Choices the plan left open:**
+  - `useSharedProfile` takes a `reloadKey`; reloading keeps the old data instead of flashing "loading".
+  - The palette is applied by a small `<Theme>` component, so a page with nothing shared gets none.
+  - Tab labels come from `LIBRARIES`.
+- **Fixed in review:** the `?c=profile` preview built items with an `as Item` cast. It now copies fields into an `Item` (`pick`).
+- **Browser:**
+  - `verify -- profile` passed on desktop and `--mobile` (dark).
+  - On `dev:local` with S5's users (owner's profile made public), the owner's preview as Friend showed 3 games with status, hours and score; as Visitor, only the public Celeste with status and score.
+  - Signed out, the real page matched the Visitor preview exactly. The friend's view matched the Friend preview, with a "Friends" badge.
+  - An unknown handle shows "No profile here". The only console error came from signing out with a session ended by a password reset, not from the page.
 
 **Goal:** `/u/?h=<handle>` shows someone's shared games, books and movies, read-only:
 - A visitor (signed out, or not a friend) sees what the owner made public.
