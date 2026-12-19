@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a (database) expanded.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet).
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -985,6 +985,16 @@ It's split in four, because the database part is [opus] and the rest is the same
 | S7d | UI: a Trips tab on the profile page (S6), read-only, no map | implementer |
 
 S7a is expanded below. S7b–d are expanded just before each is done; their notes are at the end.
+
+**S7a ✅ (2026-12-18, local only).** Done by the main session. Migration `20261219020642_trip_sharing.sql`; `tests/db/trip-sharing.db.test.ts` has 19 cases. `npm run check` 447 tests, `test:db` 122, lint baseline `{}`.
+- **Beyond the plan:**
+  - Locked rows get both defaults (`default_friends` / `default_public` true), as the S1 seed does.
+  - A check that every seeded trip field is a real column, as in S1.
+  - The new tables get `revoke all … from public, anon, authenticated` before the four grants, because Supabase's default privileges also give `authenticated` TRUNCATE, TRIGGER and REFERENCES.
+  - `trips_keep_owner` now sets `search_path = ''`.
+  - Extra tests: a stored `day_count` wins over the date range; hidden types never drop an untyped card; public settings don't leak into the friends view; anon is denied the new tables and the function.
+- **Checked:** both views report `is_updatable = NO`; dropping the visibility guard from `trips_keep_owner` makes the editor test fail.
+- **Production:** not pushed. Needs the user's go-ahead, then `scripts/backup-db.ps1`, then `npx supabase db push --linked`, then the read-only checks in Verify 3.
 
 **Survey (2026-12-18, local)**
 - **`trips`:**
