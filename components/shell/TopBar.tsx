@@ -2,14 +2,18 @@
 
 // Simple page header for routes without a collection toolbar (Trips):
 // brand + kicker, back to the picker, settings and sign out.
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { GearIcon } from "@/components/icons";
 import { useShell } from "@/components/shell/ShellProvider";
 import { useAuth } from "@/lib/auth";
+import { SETTINGS_PATH, withSlash } from "@/lib/paths";
 
 export function TopBar({ kicker, children }: { kicker: string; children?: ReactNode }) {
-  const { navigate, openSettings } = useShell();
+  const { navigate } = useShell();
   const { user, signOut } = useAuth();
+  const onSettings = withSlash(usePathname() ?? "") === SETTINGS_PATH;
   const chip = "cursor-pointer rounded-[7px] border border-wd bg-topchip px-2.5 py-[7px] text-xs text-muted hover:text-text";
   return (
     <header className="flex flex-wrap items-center gap-2.5 px-[22px] py-[18px]">
@@ -19,10 +23,16 @@ export function TopBar({ kicker, children }: { kicker: string; children?: ReactN
       </button>
       {children}
       <div className="flex-1" />
-      <button type="button" onClick={openSettings} title="Settings" className={chip + " flex max-w-[230px] items-center gap-[7px] font-mono text-[11px]"}>
+      <Link
+        href="/settings/"
+        title="Settings"
+        aria-label="Settings"
+        aria-current={onSettings ? "page" : undefined}
+        className={chip + " flex max-w-[230px] items-center gap-[7px] font-mono text-[11px]" + (onSettings ? " border-accent text-text" : "")}
+      >
         <GearIcon />
         <span className="truncate">{user?.email}</span>
-      </button>
+      </Link>
       <button type="button" onClick={signOut} className={chip}>
         Sign out
       </button>

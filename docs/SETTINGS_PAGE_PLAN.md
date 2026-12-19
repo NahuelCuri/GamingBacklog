@@ -1,6 +1,6 @@
 # Plan: Settings as a page
 
-Status: P1 done (2026-12-19, not released). P2 next.
+Status: P1 and P2 done (2026-12-19, not released).
 
 Settings is a modal today (`components/settings/SettingsModal.tsx`, rendered by `ShellProvider` while `settingsOpen`). It has grown (theme, profile, friends, libraries, admin usage) and no longer fits a 470px dialog. It becomes its own route, `/settings/`, and the modal goes away.
 
@@ -93,7 +93,7 @@ Match the home picker and the profile page: neutral palette (no `data-collection
 - **Don't:** touch `ShellProvider`, the headers or the "Open Settings" callers (that's P2). Don't add new colour tokens or CSS to `globals.css`; use existing utilities. Don't import supabase anything into components (lint enforces it).
 - **Verify:** `npm run check`; `npm run verify -- settings home` and `npm run verify -- --mobile settings`; open both settings screenshots and compare against home/profile for spacing and colours.
 
-### P2: switch over and delete the modal
+### P2: switch over and delete the modal ✅ (2026-12-19)
 
 - **Goal:** every way into Settings lands on `/settings/`; the modal is gone.
 - **Files:** `components/shell/ShellProvider.tsx`, `components/shell/TopBar.tsx`, `components/home/LibraryPicker.tsx`, `components/collection/CollectionHeader.tsx`, `components/trips/TripsHome.tsx`, `components/profile/ProfilePage.tsx`, `components/trips/TripAudienceSharing.tsx`, `components/collection/sharing/LibrarySharingDialog.tsx`, `components/settings/SettingsPage.tsx`; delete `components/settings/SettingsModal.tsx`; tests `components/shell/shell.test.tsx`, `components/settings/SettingsPage.test.tsx`, and the mocks in `header.test.tsx`, `LibrarySharingDialog.test.tsx`, `ProfilePage.test.tsx`, `TripAudienceSharing.test.tsx`, `TripPlanner.test.tsx` (add `settingsReturn` only where a component now reads it).

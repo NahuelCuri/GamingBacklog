@@ -2,6 +2,7 @@
 
 // Sticky collection top bar: brand (back to picker), view tabs, add, settings
 // and an overflow menu with backup export/import and sign out.
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import { COLLECTION_KEYS } from "@/config/collections";
 import { LIBRARIES } from "@/config/libraries";
@@ -83,7 +84,7 @@ export function CollectionHeader() {
       : []),
     { label: "Export", title: "Export backup (JSON)", disabled: !ready, onSelect: onExport },
     { label: "Import", title: "Import JSON", disabled: !ready, onSelect: onPickImport },
-    ...(isMobile ? [{ label: "Settings", onSelect: openSettings }] : []),
+    ...(isMobile ? [{ label: "Settings", onSelect: () => openSettings() }] : []),
     { label: "Sign out", separated: true, onSelect: signOut },
   ];
 
@@ -156,16 +157,15 @@ export function CollectionHeader() {
   
           <div className={"flex items-center gap-2" + (isMobile ? "" : " ml-[2px] border-l border-wf pl-3")}>
             {!isMobile && (
-              <button
-                type="button"
-                onClick={openSettings}
-                title="Settings & admin"
-                aria-label="Settings and admin"
+              <Link
+                href="/settings/"
+                title="Settings"
+                aria-label="Settings"
                 className={chipButton + " flex max-w-[190px] items-center gap-1.5 py-1.5 font-mono text-[11px] not-disabled:hover:border-accent"}
               >
                 <GearIcon size={12.5} />
                 <span className="truncate">{user?.email}</span>
-              </button>
+              </Link>
             )}
             <OverflowMenu entries={menu} />
             <input

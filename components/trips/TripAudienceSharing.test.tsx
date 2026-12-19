@@ -129,7 +129,7 @@ describe("TripAudienceSharing", () => {
   it("shows the notice for a private profile only", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Open Settings" }));
-    expect(openSettings).toHaveBeenCalled();
+    expect(openSettings).toHaveBeenCalledWith("profile");
     cleanup();
     setup({ profile: { userId: "me", handle: "me_user", displayName: null, isPublic: true } });
     await screen.findByText(/Not saved yet/);

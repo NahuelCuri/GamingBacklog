@@ -99,6 +99,24 @@ describe("settings page", () => {
     expect(screen.getByText("1.0 MB")).toBeTruthy();
   });
 
+  it("links back to the page the user came from", () => {
+    renderPage(false);
+    const back = screen.getByRole("link", { name: /Back to/ });
+    expect(back.textContent).toBe("← Back to libraries");
+    expect(back.getAttribute("href")).toBe("/");
+  });
+
+  it("scrolls to the section in the URL hash once rendered", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    window.history.replaceState(null, "", "/settings/#libraries");
+    renderPage(false);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(document.getElementById("libraries"));
+    expect(within(screen.getAllByRole("navigation", { name: "Settings sections" })[0]).getByRole("link", { name: "Libraries" }).getAttribute("aria-current")).toBe("true");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("signs out", () => {
     renderPage(false);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));

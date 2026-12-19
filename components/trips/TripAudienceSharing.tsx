@@ -146,7 +146,7 @@ export function TripAudienceSharing({ store, trip, onVisibility }: { store: Shar
           {!profile.isPublic && (
             <div className="mb-3 flex flex-wrap items-center gap-2.5 rounded-xl border border-wd bg-card px-3 py-2.5 text-xs text-muted">
               <span className="min-w-0 flex-1">Your profile is private: only friends see this trip, even if it’s Public.</span>
-              <Button size="sm" onClick={openSettings}>
+              <Button size="sm" onClick={() => openSettings("profile")}>
                 Open Settings
               </Button>
             </div>

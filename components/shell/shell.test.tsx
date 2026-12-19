@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN_UID } from "@/config/libraries";
 
 // ---- mocks: router, auth and supabase
 const router = { push: vi.fn(), replace: vi.fn() };
@@ -16,15 +15,24 @@ const auth = {
 };
 vi.mock("@/lib/auth", () => ({ useAuth: () => auth }));
 
-const rpc = vi.fn(async () => ({ data: { total_bytes: 1024 * 1024, users: [{ user_id: ADMIN_UID, email: "admin@x", bytes: 1024 }] }, error: null }));
-vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({ rpc }), errorMessage: (e: { message?: string }) => e?.message ?? "err" }));
+vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({}), errorMessage: (e: { message?: string }) => e?.message ?? "err" }));
 
 const { ShellProvider, useShell, libraryFromPath } = await import("./ShellProvider");
 const { LibraryPicker } = await import("@/components/home/LibraryPicker");
 
 function Opener() {
   const { openSettings } = useShell();
-  return <button onClick={openSettings}>open-settings</button>;
+  return (
+    <>
+      <button onClick={() => openSettings()}>open-settings</button>
+      <button onClick={() => openSettings("profile")}>open-profile</button>
+    </>
+  );
+}
+
+function ReturnProbe() {
+  const { settingsReturn } = useShell();
+  return <span data-testid="ret">{settingsReturn.href + "|" + settingsReturn.label}</span>;
 }
 
 function HomeLink() {
@@ -185,79 +193,71 @@ describe("per-user libraries", () => {
   });
 });
 
-describe("theme", () => {
-  const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
-
-  it("shows the theme saved on this device", () => {
-    localStorage.setItem("backlog:theme", "light");
+describe("settings navigation", () => {
+  it("opens /settings/ as a plain route change, with no wipe", () => {
     renderPicker();
     fireEvent.click(screen.getByText("open-settings"));
-    expect(pressed("Light")).toBe("true");
-    expect(pressed("Dark")).toBe("false");
+    expect(router.push).toHaveBeenCalledWith("/settings/");
+    expect(document.querySelector<HTMLElement>('[style*="z-wipe"]')!.style.pointerEvents).toBe("none");
   });
 
-  it("follows a change made in another tab", () => {
+  it("opens a section with a hash", () => {
     renderPicker();
-    fireEvent.click(screen.getByText("open-settings"));
-    expect(pressed("Dark")).toBe("true");
-    act(() => {
-      localStorage.setItem("backlog:theme", "light");
-      window.dispatchEvent(new StorageEvent("storage", { key: "backlog:theme", newValue: "light" }));
-    });
-    expect(pressed("Light")).toBe("true");
+    fireEvent.click(screen.getByText("open-profile"));
+    expect(router.push).toHaveBeenCalledWith("/settings/#profile");
   });
 
-  it("shows a theme picked in Settings", () => {
+  it("links the header chip to /settings/", () => {
     renderPicker();
-    fireEvent.click(screen.getByText("open-settings"));
-    fireEvent.click(screen.getByRole("button", { name: "Light" }));
-    expect(pressed("Light")).toBe("true");
-  });
-});
-
-describe("settings", () => {
-  it("toggles libraries, persists them with the legacy key, and keeps at least one", () => {
-    renderPicker();
-    fireEvent.click(screen.getByText("open-settings"));
-    const dialog = screen.getByRole("dialog", { name: "Settings" });
-    for (const name of ["Books", "Movies", "Expenses", "Trips"]) {
-      fireEvent.click(within(dialog).getByRole("switch", { name: new RegExp("^" + name) }));
-    }
-    expect(JSON.parse(localStorage.getItem("backlog:libs:someone")!)).toEqual(["games"]);
-    expect(within(dialog).getByText("At least one library must stay visible.")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("switch", { name: /^Games/ }));
-    expect(JSON.parse(localStorage.getItem("backlog:libs:someone")!)).toEqual(["games"]);
-    expect(cardNames()).toEqual([expect.stringMatching(/^Games/)]);
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toMatch(/^\/settings\/?$/); // next.config adds the slash
   });
 
-  it("switches theme using the shared legacy key", () => {
-    renderPicker();
-    fireEvent.click(screen.getByText("open-settings"));
-    fireEvent.click(screen.getByRole("button", { name: "Light" }));
-    expect(localStorage.getItem("backlog:theme")).toBe("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
+  it("returns to the last route that wasn't Settings", () => {
+    const tree = () => (
+      <ShellProvider>
+        <ReturnProbe />
+      </ShellProvider>
+    );
+    pathname = "/games/";
+    const { rerender } = render(tree());
+    expect(screen.getByTestId("ret").textContent).toBe("/games/|Games");
+    pathname = "/settings/";
+    rerender(tree());
+    expect(screen.getByTestId("ret").textContent).toBe("/games/|Games");
+    pathname = "/u/";
+    window.history.replaceState(null, "", "/u/?h=bob");
+    rerender(tree());
+    expect(screen.getByTestId("ret").textContent).toBe("/u/?h=bob|profile");
+    pathname = "/settings/";
+    rerender(tree());
+    expect(screen.getByTestId("ret").textContent).toBe("/u/?h=bob|profile");
+    window.history.replaceState(null, "", "/");
   });
 
-  it("closes on Escape", () => {
-    renderPicker();
-    fireEvent.click(screen.getByText("open-settings"));
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+  it("treats paths without the trailing slash the same", () => {
+    const tree = () => (
+      <ShellProvider>
+        <ReturnProbe />
+      </ShellProvider>
+    );
+    pathname = "/u";
+    window.history.replaceState(null, "", "/u?h=bob");
+    const { rerender } = render(tree());
+    expect(screen.getByTestId("ret").textContent).toBe("/u/?h=bob|profile");
+    pathname = "/settings";
+    rerender(tree());
+    expect(screen.getByTestId("ret").textContent).toBe("/u/?h=bob|profile");
+    window.history.replaceState(null, "", "/");
   });
 
-  it("shows storage usage only to the admin", async () => {
-    renderPicker();
-    fireEvent.click(screen.getByText("open-settings"));
-    expect(screen.queryByText("Administration")).toBeNull();
-    cleanup();
-
-    auth.user = { id: ADMIN_UID, email: "admin@x" };
-    renderPicker();
-    fireEvent.click(screen.getByText("open-settings"));
-    await act(async () => {});
-    expect(rpc).toHaveBeenCalledWith("admin_usage");
-    expect(screen.getByText("Administration")).toBeTruthy();
-    expect(screen.getByText("1.0 MB")).toBeTruthy();
+  it("falls back to the libraries when there was no previous page", () => {
+    pathname = "/settings/";
+    render(
+      <ShellProvider>
+        <ReturnProbe />
+      </ShellProvider>,
+    );
+    expect(screen.getByTestId("ret").textContent).toBe("/|libraries");
   });
 });
 

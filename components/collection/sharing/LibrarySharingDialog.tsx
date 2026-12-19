@@ -98,7 +98,7 @@ export function LibrarySharingDialog({ store, onClose }: { store: SharingStore; 
             ) : (
               <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-wd bg-card px-[14px] py-3 text-muted">
                 <span className="min-w-0 flex-1">Your profile is private: only friends see your shared items, even ones marked Public.</span>
-                <button type="button" onClick={openSettings} className={secondaryButton + " px-3 py-1.5 text-[12.5px]"}>
+                <button type="button" onClick={() => openSettings("profile")} className={secondaryButton + " px-3 py-1.5 text-[12.5px]"}>
                   Open Settings
                 </button>
               </div>
