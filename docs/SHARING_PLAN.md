@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b done (client data layer, not released). S7c (Trip Planner UI) expanded.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b done (client data layer, not released). S7c (Trip Planner UI) and S7d (profile Trips tab) expanded.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -1360,8 +1360,71 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 453 tes
 3. `components/trips/TripPlanner.test.tsx`: the owner's share dialog shows "Friends and visitors"; with `people` making the user an editor, it doesn't. Choosing Public in the owner's dialog writes the trip with `visibility: "public"` to the memory trip store.
 4. `npm run verify -- --url http://localhost:3000 trips` and `--mobile`, with the share dialog open (the main session also checks it on `dev:local` as owner and editor).
 
-**Notes for S7d** (expanded later)
-- **S7d (profile page):**
-  - A Trips tab when the owner shares any trip: each trip with its dates written per `date_mode`, and its cards grouped by `day` (else by type), read-only.
-  - No map: Leaflet and tiles are heavy, and exact pins are often hidden anyway.
-  - The owner's preview builds it from their own trips, as S6 does.
+#### S7d: a Trips tab on the profile page
+
+**Goal:** the profile page (S6) shows the trips the owner shares with the viewer, read-only, next to games, books and movies. The owner's "Preview as" shows the same, built in the browser.
+
+**Survey (2026-12-18)**
+- `ProfilePage` (`components/profile/ProfilePage.tsx`): `useSharedProfile(reader, handle, viewerId, reloadKey)` loads the profile and `sharedItems` for the three collections. For the owner, `useOwnPreview` loads their items and rules, and `previewShared` (`lib/sharing/preview.ts`) builds what each audience would see. `Ready` shows a tab per collection with items and applies that collection's palette (`<Theme>`, `useCollectionTheme(LibraryKey)`; `trips` is a `LibraryKey`).
+- S7b gives `ProfileReader.sharedTrips(ownerId)` → `{ audience, dateMode, trip, cards }[]` and, for the owner, `tripShareableFields`, `tripSharing` and the trip store's `load()` (trips, cards and `people`).
+- A trip is the user's own when `people` has no `owner` row for it, or that row is the user (`TripPlanner`'s `access`). Trips shared with the owner by someone else must not show on the owner's profile.
+- `lib/trips/model.ts`: `TYPES` (label, color), `STATUSES`, `PRIOS`, `fmtRange` (no year, so not reused). `components/trips/cardBits.tsx`: `sourceShort`.
+
+**Decisions**
+- **No map**, as planned. A shared location becomes a small "Map" link to OpenStreetMap (`https://www.openstreetmap.org/?mlat=<lat>&mlon=<lng>#map=15/<lat>/<lng>`), opened in a new tab with `rel="noopener noreferrer"`.
+- **Dates per `dateMode`**, with the year, through `Intl.DateTimeFormat#formatRange` (`dateFormat` from `lib/intl`):
+  - `exact`: `{ year: "numeric", month: "short", day: "numeric" }` → "May 3 – 12, 2027 · 10 days";
+  - `month`: `{ year: "numeric", month: "long" }` over the two first-of-months → "May 2027 · 10 days" (or "May – June 2027 · …");
+  - `duration`: "10 days" ("1 day");
+  - `hidden`, or no dates where they'd be needed: nothing.
+- **Cards grouped by day** when any shown card has `day`: "Day 1", "Day 2"…, then "Not scheduled". Otherwise grouped by type in `TYPES` order with the type label. Inside a group, by `order`, then title.
+- **The owner's preview** builds trips like the views: `previewSharedTrips` in `lib/sharing/preview.ts`, unit-tested against the S7a cases. Its date logic lives in one exported helper used only there (others get dates already shaped by the view).
+- **One trip open at a time**, the first one open by default; the others show name, dates and card count.
+
+**Files**
+- `lib/sharing/preview.ts` (+ `preview.test.ts`): `previewSharedTrips`, `shapeTripDates`.
+- `lib/sharing/tripDates.ts` (+ test): `sharedTripDates(trip, dateMode)`, the date line.
+- `lib/sharing/useSharing.ts`: `useSharedProfile` and `useOwnPreview` load trips.
+- `components/profile/SharedTrips.tsx`: new.
+- `components/profile/ProfilePage.tsx`: the Trips tab, trips in the owner preview, the route passes the trip store.
+- `components/profile/ProfilePage.test.tsx`, `app/dev/preview/page.dev.tsx`.
+
+**Changes**
+1. **`shapeTripDates(trip: Trip, mode: DateMode): Trip`** (`preview.ts`): returns a copy with `start`, `end` and `dayCount` set as `trips_shared` does: `exact` keeps the dates; `month` sets both to `YYYY-MM-01` of their month; `duration` drops the dates; `hidden` drops all three. Unless `hidden`, `dayCount` is the stored one, else `end − start + 1` days when both dates exist.
+2. **`previewSharedTrips(trips: Trip[], cards: TripCard[], fields: Record<TripScope, ShareableField[]>, sharing: Record<string, TripSharing>, audience: Audience, profilePublic: boolean): SharedTrip[]`** (`preview.ts`), the counterpart of `previewShared`:
+   - public with a private profile → `[]`;
+   - a trip is seen when its `visibility` is `friends` or `public` (friends audience) or `public` (public audience);
+   - trip keys: `name` plus the keys of that trip's `trips` rules for the audience (`subtitle`, `cover`); then `shapeTripDates` with the audience's `dateMode`;
+   - card keys: `trip`, `title`, `type`, `order` (locked) plus the keys of the `trip_cards` rules (so `lat` → `loc`); a card whose `type` is in `hiddenCardTypes` is dropped;
+   - a trip without an entry in `sharing` is treated as `!saved` (no rules, default settings);
+   - order: trips by name, cards by `order` then title.
+3. **`sharedTripDates(trip: Trip, mode: DateMode): string`** (`lib/sharing/tripDates.ts`): the date line in **Decisions**, with "day"/"days".
+4. **Loading:**
+   - `SharedProfileState` ready gains `trips: SharedTrip[]`; `useSharedProfile` loads `reader.sharedTrips(profile.userId)` with the three collections.
+   - `useOwnPreview(store, items, active, trips?: TripStore | null)` also loads, when `trips` is given, `trips.load()`, `tripShareableFields` for both scopes, and `tripSharing(id)` for each trip the user owns (per the survey's rule). `data` gains `trips: { trips: Trip[]; cards: TripCard[]; fields: Record<TripScope, ShareableField[]>; sharing: Record<string, TripSharing> } | null` (null without a trip store). Same tagging, `live` flag and no setState in the effect body.
+   - `ProfileRoute` passes `useTripStore()`; `ProfilePage` gets a `trips?: TripStore | null` prop (tests and the preview pass a memory one).
+5. **`SharedTrips({ trips }: { trips: SharedTrip[] })`** (`components/profile/SharedTrips.tsx`), using the app's tokens like `SharedLibrary`:
+   - Each trip is a bordered card; its header is a `button` with `aria-expanded`: name (bold), subtitle (muted, when shown), the date line, "N cards". The first is open.
+   - A cover (when shown) is a 16:5 image on top of the open trip (`<img loading="lazy" referrerPolicy="no-referrer" alt="">`).
+   - Open: the card groups (**Decisions**) with a small heading each. A card row shows the type dot and label (`TYPES` color), the title, then whatever was shared, on one wrapping line: status label (`STATUSES`), priority (`PRIOS`), region and the country in upper case, start time, duration, tags as chips, a source link (`sourceShort`, new tab, `rel="noopener noreferrer"`), the Map link; notes, when shared, on a second line.
+   - Nothing is editable, and nothing links into the Trip Planner.
+6. **`Ready`** (`ProfilePage.tsx`):
+   - It gets `trips: SharedTrip[]` (from `state.trips`, or for the owner `previewSharedTrips(...)` with the preview's audience and `profile.isPublic`; `[]` when `own.data.trips` is null).
+   - A "Trips" tab after the collections when `trips.length > 0`, with the count, showing `<SharedTrips>` and the `trips` palette.
+   - "Shared with friends" also counts trips with `audience === "friends"`. "Nothing shared yet." needs trips to be empty too.
+   - Picking state widens to `SharedCollection | "trips"`.
+7. **Dev preview (`?c=profile`):** the memory reader gets one shared trip (friends, `exact`, three cards over two days, one with a location), and the owner preview a memory trip store with the same trip, so both views show the tab.
+
+**Don't**
+- Add a map, Leaflet or tiles to the profile page.
+- Read trips anywhere but `sharedTrips` (others) and the owner's own trip store (preview).
+- Show trips shared with the owner by someone else on the owner's profile.
+- Change the views, the stores (beyond the hook and preview code above) or the Trip Planner.
+- Add casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. `lib/sharing/preview.test.ts`: the S7a db cases, in the browser version — private trip unseen; friends trip with no settings → no dates, lodging hidden, friends fields only; the four date modes on 2027-05-03 → 2027-05-12 (`month` → `2027-05-01` / `2027-05-01`, `dayCount` 10); a stored `dayCount` wins; `hiddenCardTypes: []` shows lodging; public with a private profile → `[]`; public fields for the public audience.
+3. `lib/sharing/tripDates.test.ts`: each mode's line, including a month range across two months and "1 day". Pin the locale the way other `lib/intl` tests do.
+4. `components/profile/ProfilePage.test.tsx`: a visitor sees the Trips tab with the trip, its date line and its cards grouped by day, and no tab when no trips are shared; the owner's Friend / Visitor preview switches what the trip shows; a trip shared with the owner by someone else isn't in their preview.
+5. `npm run verify -- --url http://localhost:3000 profile` and `--mobile`; the main session checks it on `dev:local` as owner, friend and visitor.
