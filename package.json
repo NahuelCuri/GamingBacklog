@@ -10,6 +10,7 @@
     "docker:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-docker.ps1",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
+    "db:seed": "vite-node --config vitest.config.mts scripts/seed-local/index.ts",
     "db:types": "supabase gen types typescript --local > lib/db/types.ts",
     "build": "next build",
     "preview": "next build && node scripts/preview.mjs",
