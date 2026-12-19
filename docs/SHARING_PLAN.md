@@ -1544,7 +1544,13 @@ create trigger profile_cards_set_updated_at before update on public.profile_card
 2. `npm run check`.
 3. Mutation check: drop the trigger, and the "F's game id" case must fail.
 
-#### S8b: client data layer
+#### S8b: client data layer ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 503 tests (17 new), `test:db` 137 (4 new), lint baseline `{}`.
+- **Fixed in review:**
+  - `sharedItems` called `this.sharedItemsOf`, which breaks if the method is taken off the reader. `sharedItemsOf` is now a local function both use.
+  - `buildCard` sorted current items by `title` instead of `cfg.modal.titleField`.
+
 
 **Goal:** everything S8c and S8d read or write goes through `lib/sharing/store.ts`, and the card's content (featured item, stats) is decided by one pure, tested module. No UI.
 
