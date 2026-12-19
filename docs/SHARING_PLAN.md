@@ -1666,6 +1666,78 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 503 tes
 5. `ProfilePage.test.tsx`: `t=books` opens Books when the owner shares books; `t=movies` with no movies falls back to the first tab.
 6. `npm run verify -- --db --path "/games/?view=people"` and with `--mobile`. The main session then checks it on `dev:local` with two friends (one featured item, one automatic) and a public stranger to search for.
 
-#### S8d: the card editor (outline)
-- Sharing dialog: "Your card" section, up to four stat checkboxes (from `cardStats`), the featured item with Clear, or "Automatic: what you're playing now".
-- Item form: "Feature on my card" (saved items only, sharing store present), with a hint when the item is Only me: only people who can see it will see it featured.
+#### S8d: the card editor
+
+**Goal:** a person decides what their card shows. In the library's ⋯ → Sharing dialog, a **Your card** section picks up to four stats and shows (or clears) the featured item. In an item's form, **Feature on my card** makes that item the featured one. The People tab's own card reflects it after the dialog closes (S8c's `own.reload()`).
+
+**Depends on S8b** (`myCard`, `setCard`, `cardStats`, `CARD_DEFAULTS`) and **S8c** (the Edit button already opens the dialog).
+
+**Survey (2026-12-19)**
+- **The dialog** (`components/collection/sharing/LibrarySharingDialog.tsx`) uses `useLibrarySharing(store, c)` for `fields`, `sharing` (saved rules), `profile`. Sections are `<div className="mb-5"><Eyebrow>…</Eyebrow>…</div>`; the rules section has its own Save button with a "Saved." status. The card section follows that pattern.
+- **Which fields friends see:** locked fields plus `sharing.rules.friends` (saved rules, by `field` column). `cardStats(cfg, fields)` takes `ShareableField[]` and matches on `key`, so pass `fields.filter((f) => f.locked || sharing.rules.friends.includes(f.field))`.
+- **The item form** (`components/collection/ItemModal.tsx`) shows "Visible to" (`VisibilityPicker`) for shared collections, using `draftVisibility`. `isEdit` is true for saved items. It doesn't use the sharing store yet; `useSharingStore()` is null on `/dev/preview` and signed out.
+- **The featured item must exist in the database** (S8a's trigger, `23503` → `setCard` returns `"not_found"`). An item in edit mode is saved, but its first sync may still be in flight right after adding.
+- **Status labels:** `cfg.statuses` is `StatusDef[]` (`value`, `label`); the current one is `CARD_DEFAULTS[c].current`.
+
+**Files**
+- `lib/sharing/useSharing.ts`
+- `components/collection/sharing/CardEditor.tsx` (new), `CardEditor.test.tsx` (new)
+- `components/collection/sharing/LibrarySharingDialog.tsx`, `LibrarySharingDialog.test.tsx`
+- `components/collection/ItemModal.tsx`, `components/collection/collection.test.tsx` (or a new `ItemModal.feature.test.tsx` beside it, if the existing harness can't provide a sharing store)
+
+**Changes**
+
+`useSharing.ts`, new hook:
+- `useMyCard(store: SharingStore | null, c: SharedCollection | null): { card: ProfileCard | null; loaded: boolean; error: string | null; save(card: ProfileCard): Promise<"ok" | "not_found" | "error"> }`.
+  - Loads `store.myCard(c)` (same tagging / `live` pattern as `useLibrarySharing`). `card` null = never saved.
+  - `save` calls `store.setCard(c, card)`. `"ok"` → local `card` becomes a copy of it, `error` cleared. `"not_found"` → returned as is, state unchanged. A throw → `error` set, returns `"error"`.
+  - Null store or collection → `loaded: false`, no calls.
+
+`CardEditor({ store, c, cfg, items, fields, rulesFriends })` (new, rendered by the dialog once `fields` and `sharing` are loaded; `rulesFriends = sharing.rules.friends`):
+- Uses `useMyCard(store, c)`. While not loaded: "Loading your card…". Error: the dialog's `errorBox` style.
+- **Stats:**
+  - Options = `cardStats(cfg, fields.filter((f) => f.locked || rulesFriends.includes(f.field)))`.
+  - Ticked = local edit state, else `card.stats` when non-empty, else `CARD_DEFAULTS[c].stats` (only those present in the options).
+  - One checkbox per option, labelled by its `label`, in a 2-column grid (1 column under 420px). At four ticked, the unticked boxes are disabled. Hint under the grid: "Up to four. Stats only count items friends can see."
+  - Nothing ticked → hint "None picked: your card shows the defaults." and saving stores `stats: []`.
+  - A saved key that isn't among the options (a field was unshared since) is dropped from the ticked set without a message; saving then removes it.
+  - Saved order is the options' order, not the click order.
+- **Featured:**
+  - `card.featuredId` set and that item is in `items`: "Featured: <title>" (title by `cfg.modal.titleField`, truncated) with a **Clear** button.
+    - If that item's `visibility` is neither `"friends"` nor `"public"`: a dim warning "Only you can see this item, so friends see the automatic pick instead."
+  - `card.featuredId` set but not in `items` (deleted): treat as automatic.
+  - Otherwise: "Automatic: what you're <status label, lowercased> now" followed by ": <title>" of `buildCard`'s auto pick over `items` filtered to `friends` / `public` visibility, or ", nothing right now" when none. Hint: "To feature an item, open it and choose Feature on my card."
+- **Save** button (`accentButton`, like the rules Save): enabled when the ticked stats differ from the saved ones, or after Clear. Saves `{ featuredId, stats }` in one `save` call; Clear sets `featuredId: null` in the pending edit (not saved until Save). On `"ok"`: "Saved." status like the rules section. `"not_found"` can't happen from here except a race; show "That item no longer exists." and reset the featured edit.
+
+`LibrarySharingDialog.tsx`:
+- Render `<CardEditor … />` as a new section, Eyebrow **Your card**, between "What they see" and "All items", only when `c` is set and `loaded`.
+- No other change to the dialog's behaviour.
+
+`ItemModal.tsx`:
+- `const sharing = useSharingStore();` `const c = SHARED_COLLECTIONS.find((x) => x === cfg.key) ?? null;` `const myCard = useMyCard(isEdit ? sharing : null, c);` (no request for new items or without a store).
+- Under "Visible to", only when `isEdit && sharing && c && myCard.loaded`:
+  - Not featured: a `secondaryButton`-style small button **Feature on my card**. Click → `myCard.save({ featuredId: draft.id, stats: myCard.card?.stats ?? [] })`.
+  - Featured (`myCard.card?.featuredId === draft.id`): text "Featured on your card" and a small **Remove** button → save with `featuredId: null`, same stats.
+  - Below either, when `draftVisibility` is not `"friends"` / `"public"`: dim hint "Only you can see this item. Friends see your card's automatic pick until you share it."
+  - `"not_found"` → inline hint "Save the item first, then try again." `"error"` → `myCard.error` in `text-neg`.
+- The feature button saves immediately (it isn't part of the item's Save) and doesn't close the form or mark the draft dirty.
+
+**Don't**
+- Change `store.ts`, `cards.ts`, the database or any config.
+- Put card fields into the item draft or `itemFromDraft`.
+- Show any of this in `/dev/preview` / signed out (no sharing store), for new items, or for expenses / trips.
+- Use casts, `any`, `!` on possibly-null values or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `CardEditor.test.tsx` (memory store, games config, `fields` from `memorySharingStore`'s defaults):
+   - No saved card: the default stats are ticked; Save is disabled.
+   - Ticking a fifth is impossible (unticked boxes disabled at four).
+   - Without `hours` in `rulesFriends`: "Hours tracked" isn't offered.
+   - Ticking and saving stores the keys in options order; "Saved." shows; `myCard` returns them.
+   - A saved featured item shows "Featured: <title>"; Clear + Save stores `featuredId: null` and keeps the stats.
+   - A featured private item shows the "Only you can see this item" warning.
+   - No featured item, a friends-visible Playing game → "Automatic: what you're playing now: <title>"; none → ", nothing right now".
+3. `LibrarySharingDialog.test.tsx`: the "Your card" section renders after loading.
+4. Item form test: editing a saved game with a sharing store shows **Feature on my card**; clicking it saves the card with that id and the button turns to "Featured on your card" / Remove; a private item shows the hint; adding a new item shows neither; without a sharing store neither shows.
+5. `npm run verify -- --db --path "/games/?view=people"` (desktop and `--mobile`): open Edit → the dialog shows Your card without overflow at 375px. The main session then checks on `dev:local`: feature a game from its form, see it on the People tab's own card and on a friend's view of it.
