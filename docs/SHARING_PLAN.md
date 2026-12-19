@@ -1544,13 +1544,61 @@ create trigger profile_cards_set_updated_at before update on public.profile_card
 2. `npm run check`.
 3. Mutation check: drop the trigger, and the "F's game id" case must fail.
 
-#### S8b: client data layer (outline, expanded before delegating)
-- `lib/sharing/store.ts`:
-  - `ProfileCard { collection; featuredId: string | null; stats: string[] }`.
-  - `SharingStore.myCard(c)`, `setCard(c, card)` (upsert; `23503` → returns `"not_found"`).
-  - `ProfileReader.cards(c, ownerIds)`, `sharedItemsOf(c, ownerIds): Map<ownerId, SharedItem[]>` (one query), `searchProfiles(q)` (public profiles, `handle` or `display_name` `ilike`, `%`/`_` escaped, min 2 chars, limit 20, not self).
-  - Memory versions of all.
-- `lib/sharing/cards.ts` (pure): `CARD_DEFAULTS` per collection (`current` status, default stat keys: games Played / Playing / Avg score; books Finished / Reading / Avg rating; movies Completed / Watching / Avg rating); `statKey(spec)` (`kind:field-or-status`, stable); `cardStats(cfg, fields)` (summary specs whose every field is shareable and not money); `buildCard(cfg, card | null, items)` → `{ featured: { item, auto } | null, stats: Metric[] }`, showing a stat only if every field it reads is present on at least one item, and the featured item only if it's in `items`.
+#### S8b: client data layer
+
+**Goal:** everything S8c and S8d read or write goes through `lib/sharing/store.ts`, and the card's content (featured item, stats) is decided by one pure, tested module. No UI.
+
+**Files**
+- `lib/sharing/store.ts`, `lib/sharing/store.test.ts`
+- `lib/sharing/cards.ts` (new), `lib/sharing/cards.test.ts` (new)
+- `tests/db/sharing-store.db.test.ts`
+
+**Changes**
+
+`lib/sharing/store.ts`:
+- `export interface ProfileCard { featuredId: string | null; stats: string[] }`.
+- `SharingStore`:
+  - `myCard(c: SharedCollection): Promise<ProfileCard | null>`: the caller's `profile_cards` row for `c`, or null when never saved.
+  - `setCard(c: SharedCollection, card: ProfileCard): Promise<"ok" | "not_found">`: upsert `{ user_id: uid, collection: c, featured_id, stats }` with `onConflict: "user_id,collection"`. Postgres `23503` (featured item isn't the caller's) → `"not_found"`; any other error throws.
+- `ProfileReader`:
+  - `cards(c, ownerIds: string[]): Promise<Map<string, ProfileCard>>`: one query, `.eq("collection", c).in("user_id", ownerIds)`. Empty `ownerIds` → empty map, no query. An owner with no row (or whose card RLS hides) is just missing from the map.
+  - `sharedItemsOf(c, ownerIds: string[]): Promise<Map<string, SharedItem[]>>`: one query on `VIEW[c]` with `.in("user_id", ownerIds)`. The map has every requested id, with `[]` for owners who share nothing. Empty `ownerIds` → empty map, no query. Move the row → item loop of `sharedItems` into a helper both use; `sharedItems(c, id)` becomes `(await sharedItemsOf(c, [id])).get(id) ?? []`. Load platforms once per call, as now.
+  - `searchProfiles(q: string): Promise<Profile[]>`: public profiles only (`.eq("is_public", true)`). Trim `q`; fewer than 2 characters → `[]` with no query. Escape `\`, `%` and `_` with a backslash, then two queries, `.ilike("handle", `%${q}%`)` and `.ilike("display_name", `%${q}%`)`, each `.limit(20)`. Don't use `.or()`: user text with commas or parentheses breaks its syntax. Merge by `userId`, sort by handle, cap at 20. It doesn't drop the caller or their friends; the UI does.
+- Memory versions:
+  - `MemorySharingState.cards: Partial<Record<SharedCollection, ProfileCard>>` (default `{}`). `myCard` returns a copy or null; `setCard` stores a copy and returns `"ok"` (no item check: the memory store isn't a model of the database).
+  - `memoryProfileReader` init gains `cards?: (ProfileCard & { ownerId: string; collection: SharedCollection })[]`. `cards`, `sharedItemsOf` and `searchProfiles` behave like the Supabase versions over `profiles` / `items` / `cards` (search: public profiles whose handle or display name contains `q`, case-insensitive, same 2-character minimum and cap).
+
+`lib/sharing/cards.ts` (pure; imports only types, `metric` from `lib/collection/stats` and `SharedCollection` / `ShareableField` / `ProfileCard` types from `./store`):
+- `CARD_DEFAULTS: Record<SharedCollection, { current: string; stats: string[] }>`:
+  - games: `current: "playing"`, `stats: ["statusCount:played", "statusCount:playing", "avg:score"]`
+  - books: `current: "reading"`, `stats: ["statusCount:finished", "statusCount:reading", "avg:score"]`
+  - movies: `current: "watching"`, `stats: ["statusCount:completed", "statusCount:watching", "avg:rating"]`
+- `statKey(spec: MetricSpec): string`: `` `${spec.kind}:${"status" in spec ? spec.status : "field" in spec ? spec.field ?? "" : ""}` `` (so `"count:"`, `"statusCount:played"`, `"sum:hltb"`). Write it without casts.
+- `specFields(cfg, spec): string[]`: the item keys a spec reads: `cfg.statusField` for `statusCount` / `completion`; `field`, `over`, `per`, `vs`, `perDays.from` / `.to`, and `match.field` when `match` is an object; `[]` for `count`.
+- `MONEY_KINDS`: `moneySum`, `net`, `savingsRate`, `avgPerDay`, `maxAmount`, `accountSum`. A spec is **card-eligible** when its kind isn't one of these, it isn't `perUnit` with `money: true`, and every key in `specFields` is the `key` of a non-locked or locked `ShareableField` (or the status field, which is shareable in all three).
+- `cardStats(cfg, fields: ShareableField[]): { key: string; label: string }[]`: the eligible specs of `cfg.stats.summary`, in config order. For S8d's editor.
+- `buildCard(c, cfg, card: ProfileCard | null, items: Item[]): BuiltCard`, with `interface BuiltCard { featured: { item: Item; auto: boolean } | null; stats: { key: string; label: string; value: string }[] }`:
+  - **featured:** `card.featuredId`'s item when it's in `items` (`auto: false`); otherwise the items whose status field is `CARD_DEFAULTS[c].current`, first by title (`localeCompare`), `auto: true`; otherwise null.
+  - **stats:** keys = `card.stats` if non-empty, else `CARD_DEFAULTS[c].stats`. Each key maps to the `cfg.stats.summary` spec with that `statKey`; skip unknown keys and money kinds. Keep a stat only when every key in `specFields` has a non-empty value (not `undefined`, `null`, `""` or `[]`) on at least one item: a friend who doesn't share hours mustn't show "0 hours". `count` always stays. Value = `metric(cfg, items, spec).value`, label = `spec.label`.
+
+**Don't**
+- Add hooks, components or UI (S8c / S8d).
+- Import `SPECS`, `toObj` or supabase-js in `cards.ts`.
+- Change `metric`, `cfg.stats` or any config file.
+- Use `.or()` for the search, casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `lib/sharing/cards.test.ts`, with the real `games` / `books` / `movies` configs:
+   - `statKey` is unique within each library's `stats.summary`, and every `CARD_DEFAULTS` key matches a summary spec.
+   - `cardStats` for games with all games shareable fields: has Played / Hours tracked / Avg score, lacks Owned and Cost / hour. For books: includes Pages / day. Without `hours` in the fields: lacks Hours tracked and Pace vs HLTB.
+   - `buildCard`: a chosen featured item in `items` → `auto: false`; a chosen id not in `items` → falls back to the current item (`auto: true`); two playing games → the first by title; nothing current → null.
+   - Stats: `card` null → the defaults; unknown keys skipped; a stat whose field is absent from every item is dropped; `count:` always kept; values match `metric`.
+3. `lib/sharing/store.test.ts`: memory `myCard` / `setCard` round-trip (and returned objects are copies); memory reader `cards`, `sharedItemsOf` (every requested id present) and `searchProfiles` (public only, handle and display name, 1 character → `[]`).
+4. `tests/db/sharing-store.db.test.ts` (`npm run db:start` first, then `npm run test:db`):
+   - `setCard` / `myCard` round-trip; `myCard` null before any save; `setCard` with another user's game id → `"not_found"`.
+   - `reader.cards` returns a friend's card; `reader.sharedItemsOf` with two owners returns both in one call and `[]` for an owner who shares nothing.
+   - `searchProfiles`: finds a public profile by a handle fragment and by display name; doesn't find a private one; `"%"` and `"_"`-containing queries don't match everything (e.g. `"a%"` finds nothing when no handle contains `a%`).
 
 #### S8c: the People tab (outline)
 - `CollectionView` gains `"people"`; tab shown when the sharing store exists.
