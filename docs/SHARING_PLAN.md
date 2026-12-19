@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b (client data layer) and S7c (Trip Planner UI) expanded.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b done (client data layer, not released). S7c (Trip Planner UI) expanded.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -1216,7 +1216,12 @@ S7a is expanded below. S7b–d are expanded just before each is done; their note
    - both views are `SELECT`-only for anon / authenticated;
    - the one trip is still `private`, so the views return nothing.
 
-#### S7b: client data layer for trip sharing
+#### S7b: client data layer for trip sharing ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 453 tests, `test:db` 126, lint baseline `{}`.
+- **Plan gaps fixed during the step:** `tests/rows.test.ts` asserted trips never have `visibility`; it now checks trips round-trip a valid value and drop a missing or invalid one.
+- **Added in review (for S7c):** `TripSharing.saved`, true when the trip has any rule or settings row, so a trip saved with nothing but the name isn't mistaken for one never set up. Unit and db cases cover it.
+- **Note:** the MCP's `list_trips` now returns `visibility` too (shared `rows.ts`); it changes nothing until the Edge Function is redeployed.
 
 **Goal:** the app can read and write everything S7a stores, behind `lib/sharing/store.ts` and `lib/trips/store.ts`, with memory versions for component tests. No UI.
 

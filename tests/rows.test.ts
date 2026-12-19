@@ -90,9 +90,20 @@ describe("row mapping", () => {
       }
     });
 
-    it("expenses and trips never have it", () => {
+    it("expenses never have it", () => {
       expect(fromObj("expenses", { id: "x", title: "X", visibility: "public" })).not.toHaveProperty("visibility");
-      expect(fromObj("trips", { id: "x", name: "X", visibility: "public" })).not.toHaveProperty("visibility");
+    });
+
+    it("trips: a valid value is written and read back; missing or invalid is left out", () => {
+      const row = fromObj("trips", { id: "x", name: "X", visibility: "public" });
+      expect(row.visibility).toBe("public");
+      expect(toObj("trips", row)).toHaveProperty("visibility", "public");
+      expect(selectList("trips")).toContain("visibility");
+      for (const o of [{ id: "x", name: "X" }, { id: "x", name: "X", visibility: "secret" }, { id: "x", name: "X", visibility: null }]) {
+        const r = fromObj("trips", o);
+        expect(r).not.toHaveProperty("visibility");
+        expect(r.extra).not.toHaveProperty("visibility");
+      }
     });
 
     it("splitByVisibility groups rows with and without it, in order", () => {

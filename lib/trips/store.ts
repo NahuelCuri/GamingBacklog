@@ -4,7 +4,7 @@
 // trips the user owns or was invited to (supabase/migrations). A
 // realtime channel follows edits by the others in a trip.
 import { asInsert, type DB } from "@/lib/supabase";
-import { fromObj, selectList, toObj, type Row } from "@/supabase/functions/_shared/rows";
+import { fromObj, selectList, splitByVisibility, toObj, type Row } from "@/supabase/functions/_shared/rows";
 import { writeJSON } from "@/lib/storage";
 import type { Trip, TripCard, TripData } from "./model";
 
@@ -74,10 +74,13 @@ export function supabaseTripStore(sb: DB, uid: string): TripStore {
       if (!list.length) return;
       // No owner_id: a new trip gets the writer as owner (column default), an existing one keeps its owner.
       // updated_at is stamped by the database.
-      const { error } = await sb
-        .from(TABLE[kind])
-        .upsert(asInsert(TABLE[kind], list.map((x) => ({ ...fromObj(TABLE[kind], x), added_by: uid }))), { onConflict: "id" });
-      fail(error);
+      // A trip saved without `visibility` keeps the stored one (rows are grouped so none is sent as DEFAULT);
+      // an editor's `visibility` is ignored by the `trips_keep_owner` trigger.
+      const rows = list.map((x) => ({ ...fromObj(TABLE[kind], x), added_by: uid }));
+      for (const group of splitByVisibility(rows)) {
+        const { error } = await sb.from(TABLE[kind]).upsert(asInsert(TABLE[kind], group), { onConflict: "id" });
+        fail(error);
+      }
     },
     async remove(kind, ids) {
       if (!ids.length) return;

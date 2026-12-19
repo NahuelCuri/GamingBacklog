@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { supabaseStore } from "@/lib/data/store";
+import type { Trip } from "@/lib/trips/model";
+import { supabaseTripStore } from "@/lib/trips/store";
 import { supabaseProfileReader, supabaseSharingStore, type SharingStore } from "@/lib/sharing/store";
 import { admin, anon, createUser, deleteUsers, runId, tid, type TestUser } from "./helpers";
 
 describe("sharing store", () => {
-  let A: TestUser, F: TestUser;
+  let A: TestUser, F: TestUser, E: TestUser;
   let sA: SharingStore, sF: SharingStore;
   let games: ReturnType<typeof supabaseStore>;
   let g1: string, g2: string, g3: string;
@@ -19,6 +21,7 @@ describe("sharing store", () => {
   beforeAll(async () => {
     A = await createUser("sst-a");
     F = await createUser("sst-f");
+    E = await createUser("sst-e");
     sA = supabaseSharingStore(A.client, A.id);
     sF = supabaseSharingStore(F.client, F.id);
     games = supabaseStore(A.client, "games", A.id);
@@ -29,7 +32,7 @@ describe("sharing store", () => {
   });
 
   afterAll(async () => {
-    await deleteUsers([A, F]);
+    await deleteUsers([A, F, E]);
   });
 
   it("visibility survives saves", async () => {
@@ -125,5 +128,100 @@ describe("sharing store", () => {
     expect(friendsView?.audience).toBe("friends");
     expect(friendsView?.item).toMatchObject({ title: "Two", score: 7 });
     expect(friendsView?.item).not.toHaveProperty("hours");
+  });
+
+  describe("trips", () => {
+    let T: string;
+    let base: Trip;
+    let sE: SharingStore;
+    let tripsA: ReturnType<typeof supabaseTripStore>;
+    let tripsE: ReturnType<typeof supabaseTripStore>;
+
+    const tripRow = async () => {
+      const r = await admin().from("trips").select("visibility,name").eq("id", T).single();
+      expect(r.error).toBeNull();
+      return r.data;
+    };
+
+    beforeAll(async () => {
+      T = tid("t");
+      base = { id: T, name: "Japan", start: "2027-05-03", end: "2027-05-12", budget: 900, currency: "USD", subtitle: "Spring" };
+      sE = supabaseSharingStore(E.client, E.id);
+      tripsA = supabaseTripStore(A.client, A.id);
+      tripsE = supabaseTripStore(E.client, E.id);
+    });
+
+    it("visibility survives saves", async () => {
+      await tripsA.upsert("trips", [base]);
+      expect((await tripRow())?.visibility).toBe("private");
+      await sA.setTripVisibility(T, "friends");
+      await tripsA.upsert("trips", [{ ...base, name: "Japan 2" }]);
+      expect((await tripRow())?.visibility).toBe("friends");
+      const T2 = tid("t");
+      await tripsA.upsert("trips", [{ ...base, visibility: "friends" }, { id: T2, name: "Peru", visibility: "public" }, { id: tid("t"), name: "Chile" }]);
+      expect((await tripRow())?.visibility).toBe("friends");
+      const r2 = await admin().from("trips").select("visibility").eq("id", T2).single();
+      expect(r2.data?.visibility).toBe("public");
+      await tripsA.remove("trips", [T2]);
+    });
+
+    it("only the owner changes visibility", async () => {
+      const share = await admin().from("trip_shares").insert({ trip_id: T, user_id: E.id, role: "editor" });
+      expect(share.error).toBeNull();
+      await tripsE.upsert("trips", [{ ...base, name: "Japan edited", visibility: "public" }]);
+      expect(await tripRow()).toEqual({ visibility: "friends", name: "Japan edited" });
+      await expect(sE.setTripVisibility(T, "public")).rejects.toThrow("Only the trip's owner");
+      expect((await tripRow())?.visibility).toBe("friends");
+    });
+
+    it("rules and settings", async () => {
+      const fields = await sA.tripShareableFields("trip_cards");
+      expect(fields.find((f) => f.field === "lat")?.key).toBe("loc");
+      expect(fields.some((f) => f.field === "price")).toBe(false);
+      expect(fields.find((f) => f.field === "title")?.locked).toBe(true);
+
+      const fresh = tid("t");
+      await tripsA.upsert("trips", [{ id: fresh, name: "Fresh" }]);
+      const defaults = { dateMode: "hidden", hiddenCardTypes: ["lodging"] };
+      expect(await sA.tripSharing(fresh)).toEqual({
+        saved: false,
+        rules: { friends: { trips: [], trip_cards: [] }, public: { trips: [], trip_cards: [] } },
+        settings: { friends: defaults, public: defaults },
+      });
+      // Rules all empty but a settings row: saved (the owner shares only the name).
+      await sA.setTripShareRules(fresh, "friends", "trip_cards", []);
+      expect((await sA.tripSharing(fresh)).saved).toBe(false);
+      await sA.setTripShareSettings(fresh, "friends", { dateMode: "hidden", hiddenCardTypes: ["lodging"] });
+      expect((await sA.tripSharing(fresh)).saved).toBe(true);
+      await tripsA.remove("trips", [fresh]);
+
+      await sA.setTripShareRules(T, "friends", "trips", ["subtitle", "name"]);
+      await sA.setTripShareRules(T, "friends", "trip_cards", ["region", "lat", "title"]);
+      await sA.setTripShareRules(T, "public", "trip_cards", ["region"]);
+      await sA.setTripShareSettings(T, "friends", { dateMode: "month", hiddenCardTypes: [] });
+      const got = await sA.tripSharing(T);
+      expect(got.saved).toBe(true);
+      expect(got.rules.friends.trips).toEqual(["subtitle"]);
+      expect([...got.rules.friends.trip_cards].sort()).toEqual(["lat", "region"]);
+      expect(got.rules.public).toEqual({ trips: [], trip_cards: ["region"] });
+      expect(got.settings).toEqual({ friends: { dateMode: "month", hiddenCardTypes: [] }, public: defaults });
+    });
+
+    it("reader", async () => {
+      await tripsA.upsert("cards", [
+        { id: tid("c"), trip: T, title: "Temple", type: "place", status: "idea", region: "Kyoto", price: 5, notes: "n", loc: { lat: 35, lng: 135 }, order: 1 },
+        { id: tid("c"), trip: T, title: "Hotel", type: "lodging", status: "idea", order: 2 },
+      ]);
+      await sA.setTripShareSettings(T, "friends", { dateMode: "exact", hiddenCardTypes: ["lodging"] });
+
+      const mine = (await supabaseProfileReader(F.client).sharedTrips(A.id)).find((x) => x.trip.id === T);
+      expect(mine).toMatchObject({ audience: "friends", dateMode: "exact", trip: { id: T, subtitle: "Spring", start: "2027-05-03", end: "2027-05-12", dayCount: 10 } });
+      for (const k of ["budget", "companions", "currency", "visibility"]) expect(mine?.trip).not.toHaveProperty(k);
+      expect(mine?.cards.map((c) => c.title)).toEqual(["Temple"]);
+      expect(mine?.cards[0]).toMatchObject({ region: "Kyoto", loc: { lat: 35, lng: 135 } });
+      for (const k of ["price", "notes"]) expect(mine?.cards[0]).not.toHaveProperty(k);
+
+      expect(await supabaseProfileReader(anon()).sharedTrips(A.id)).toEqual([]);
+    });
   });
 });

@@ -413,6 +413,7 @@ export const SPECS: Record<Table, Spec> = {
         },
         (r) => (Array.isArray(r.companions) ? r.companions : []),
       ),
+      visibility(),
     ],
     // An end before the start is kept aside, as the trigger did.
     post: (out) => (out.start_date && out.end_date && String(out.end_date) < String(out.start_date) ? (out.end_date = null, ["end"]) : []),

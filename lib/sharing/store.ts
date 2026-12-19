@@ -4,8 +4,9 @@
 // database's allow-list of what an audience may see). See docs/SHARING_PLAN.md, S3.
 import type { TablesUpdate } from "@/lib/db/types";
 import type { Item } from "@/lib/collection/types";
+import type { Trip, TripCard } from "@/lib/trips/model";
 import type { DB } from "@/lib/supabase";
-import { loadPlatforms, SPECS, toObj, type RowCtx } from "@/supabase/functions/_shared/rows";
+import { loadPlatforms, SPECS, toObj, type Row, type RowCtx } from "@/supabase/functions/_shared/rows";
 
 export type Visibility = "private" | "friends" | "public";
 export type Audience = "friends" | "public";
@@ -27,6 +28,20 @@ export interface ShareableField {
 }
 export interface LibrarySharing { defaultVisibility: Visibility; rules: Record<Audience, string[]> }
 export interface SharedItem { audience: Audience; item: Item }
+
+export type TripScope = "trips" | "trip_cards";
+export type DateMode = "exact" | "month" | "duration" | "hidden";
+export const DATE_MODES: readonly DateMode[] = ["exact", "month", "duration", "hidden"];
+export interface TripShareSettings { dateMode: DateMode; hiddenCardTypes: string[] }
+/** What a trip with no settings row gets (the database defaults). */
+export const DEFAULT_TRIP_SHARE_SETTINGS: TripShareSettings = { dateMode: "hidden", hiddenCardTypes: ["lodging"] };
+export interface TripSharing {
+  /** True once the trip has any rule or settings row: tells a saved "share only the name" from never set up. */
+  saved: boolean;
+  rules: Record<Audience, Record<TripScope, string[]>>;
+  settings: Record<Audience, TripShareSettings>;
+}
+export interface SharedTrip { audience: Audience; dateMode: DateMode; trip: Trip; cards: TripCard[] }
 
 /** Labels for the three visibilities, for the UI. */
 export const SHARING_VISIBILITY_LABELS: Record<Visibility, string> = { private: "Only me", friends: "Friends", public: "Public" };
@@ -62,6 +77,15 @@ export interface SharingStore {
   setShareRules(c: SharedCollection, audience: Audience, fields: string[]): Promise<void>;
   /** Bulk change, without rewriting the items. No-op for []. */
   setVisibility(c: SharedCollection, ids: string[], v: Visibility): Promise<void>;
+  /** Like `shareableFields`, for a trip's own fields or its cards'. */
+  tripShareableFields(scope: TripScope): Promise<ShareableField[]>;
+  /** Missing rules are []; a missing settings row gets DEFAULT_TRIP_SHARE_SETTINGS. */
+  tripSharing(tripId: string): Promise<TripSharing>;
+  /** Replaces that audience's list for the scope (rpc set_trip_share_rules; locked fields are skipped by the database). */
+  setTripShareRules(tripId: string, audience: Audience, scope: TripScope, fields: string[]): Promise<void>;
+  setTripShareSettings(tripId: string, audience: Audience, s: TripShareSettings): Promise<void>;
+  /** Owner only: throws when the caller doesn't own the trip. */
+  setTripVisibility(tripId: string, v: Visibility): Promise<void>;
 }
 
 /** What anyone (signed in or not) can read about other people. */
@@ -70,12 +94,37 @@ export interface ProfileReader {
   profileByHandle(handle: string): Promise<Profile | null>;
   /** Items the owner shares with the caller, through `<c>_shared`. */
   sharedItems(c: SharedCollection, ownerId: string): Promise<SharedItem[]>;
+  /** Trips the owner shares with the caller, with their cards, through `trips_shared` / `trip_cards_shared`. */
+  sharedTrips(ownerId: string): Promise<SharedTrip[]>;
 }
 
 // ---------------------------------------------------------------- guards
 
 const isVisibility = (s: unknown): s is Visibility => s === "private" || s === "friends" || s === "public";
 const isAudience = (s: unknown): s is Audience => s === "friends" || s === "public";
+const isTripScope = (s: unknown): s is TripScope => s === "trips" || s === "trip_cards";
+const toDateMode = (s: unknown): DateMode => DATE_MODES.find((m) => m === s) ?? "hidden";
+
+const defaultTripSettings = (): TripShareSettings => ({ dateMode: DEFAULT_TRIP_SHARE_SETTINGS.dateMode, hiddenCardTypes: [...DEFAULT_TRIP_SHARE_SETTINGS.hiddenCardTypes] });
+const emptyTripRules = (): Record<TripScope, string[]> => ({ trips: [], trip_cards: [] });
+const emptyTripSharing = (): TripSharing => ({
+  saved: false,
+  rules: { friends: emptyTripRules(), public: emptyTripRules() },
+  settings: { friends: defaultTripSettings(), public: defaultTripSettings() },
+});
+
+/** A shareable field with the item key the form uses for it, in display order (locked first). */
+function toShareableFields(scope: SharedCollection | TripScope, data: { field: string; locked: boolean; default_friends: boolean; default_public: boolean }[]): ShareableField[] {
+  return data
+    .map((r) => ({
+      field: r.field,
+      key: SPECS[scope].cols.find((col) => col.cols.includes(r.field))?.f ?? r.field,
+      locked: r.locked,
+      defaultFriends: r.default_friends,
+      defaultPublic: r.default_public,
+    }))
+    .sort((a, b) => Number(b.locked) - Number(a.locked) || a.field.localeCompare(b.field));
+}
 
 /** The Postgres error code of a failed call, if it has one. */
 const codeOf = (e: unknown): string | undefined => (e && typeof e === "object" && "code" in e && typeof e.code === "string" ? e.code : undefined);
@@ -145,15 +194,42 @@ export function supabaseSharingStore(sb: DB, uid: string): SharingStore {
     async shareableFields(c) {
       const { data, error } = await sb.from("shareable_fields").select("field,locked,default_friends,default_public").eq("scope", c);
       if (error) throw error;
-      return (data ?? [])
-        .map((r) => ({
-          field: r.field,
-          key: SPECS[c].cols.find((col) => col.cols.includes(r.field))?.f ?? r.field,
-          locked: r.locked,
-          defaultFriends: r.default_friends,
-          defaultPublic: r.default_public,
-        }))
-        .sort((a, b) => Number(b.locked) - Number(a.locked) || a.field.localeCompare(b.field));
+      return toShareableFields(c, data ?? []);
+    },
+    async tripShareableFields(scope) {
+      const { data, error } = await sb.from("shareable_fields").select("field,locked,default_friends,default_public").eq("scope", scope);
+      if (error) throw error;
+      return toShareableFields(scope, data ?? []);
+    },
+    async tripSharing(tripId) {
+      const [rules, settings] = await Promise.all([
+        sb.from("trip_share_rules").select("audience,scope,field").eq("trip_id", tripId),
+        sb.from("trip_share_settings").select("audience,date_mode,hidden_card_types").eq("trip_id", tripId),
+      ]);
+      if (rules.error) throw rules.error;
+      if (settings.error) throw settings.error;
+      const out = emptyTripSharing();
+      out.saved = !!rules.data?.length || !!settings.data?.length;
+      for (const r of rules.data ?? []) if (isAudience(r.audience) && isTripScope(r.scope)) out.rules[r.audience][r.scope].push(r.field);
+      for (const s of settings.data ?? []) {
+        if (isAudience(s.audience)) out.settings[s.audience] = { dateMode: toDateMode(s.date_mode), hiddenCardTypes: [...s.hidden_card_types] };
+      }
+      return out;
+    },
+    async setTripShareRules(tripId, audience, scope, fields) {
+      const { error } = await sb.rpc("set_trip_share_rules", { p_trip: tripId, p_audience: audience, p_scope: scope, p_fields: fields });
+      if (error) throw error;
+    },
+    async setTripShareSettings(tripId, audience, s) {
+      const { error } = await sb
+        .from("trip_share_settings")
+        .upsert({ trip_id: tripId, audience, date_mode: s.dateMode, hidden_card_types: s.hiddenCardTypes }, { onConflict: "trip_id,audience" });
+      if (error) throw error;
+    },
+    async setTripVisibility(tripId, v) {
+      const { data, error } = await sb.from("trips").update({ visibility: v }).eq("id", tripId).eq("owner_id", uid).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Only the trip's owner can change who sees it.");
     },
     async librarySharing(c) {
       const [settings, rules] = await Promise.all([
@@ -211,6 +287,30 @@ export function supabaseProfileReader(sb: DB): ProfileReader {
       }
       return out;
     },
+    async sharedTrips(ownerId) {
+      const trips = await sb.from("trips_shared").select("*").eq("owner_id", ownerId).order("name");
+      if (trips.error) throw trips.error;
+      if (!trips.data?.length) return [];
+      const ids = trips.data.map((t) => t.id);
+      const cards = await sb.from("trip_cards_shared").select("*").in("trip_id", ids).order("sort_order", { nullsFirst: false }).order("title");
+      if (cards.error) throw cards.error;
+      const build = <T extends Trip | TripCard>(table: "trips" | "trip_cards", row: Row): T => {
+        const o = toObj<T>(table, row);
+        // A column the view doesn't have must not be invented (companions: [], currency…).
+        for (const col of SPECS[table].cols) if (!col.cols.every((k) => k in row)) delete o[col.f];
+        return o;
+      };
+      const out: SharedTrip[] = [];
+      const byId = new Map<string, SharedTrip>();
+      for (const row of trips.data) {
+        if (!isAudience(row.audience)) continue;
+        const shared: SharedTrip = { audience: row.audience, dateMode: toDateMode(row.date_mode), trip: build<Trip>("trips", row), cards: [] };
+        byId.set(row.id, shared);
+        out.push(shared);
+      }
+      for (const row of cards.data ?? []) byId.get(row.trip_id)?.cards.push(build<TripCard>("trip_cards", row));
+      return out;
+    },
   };
 }
 
@@ -226,6 +326,12 @@ export interface MemorySharingState {
   rules: Record<SharedCollection, Record<Audience, string[]>>;
   /** `"<collection>/<id>"` → visibility. */
   visibility: Record<string, Visibility>;
+  tripFields: Record<TripScope, ShareableField[]>;
+  /** trip id → audience → scope → fields. */
+  tripRules: Record<string, Record<Audience, Record<TripScope, string[]>>>;
+  tripSettings: Record<string, Partial<Record<Audience, TripShareSettings>>>;
+  /** trip id → visibility. */
+  tripVisibility: Record<string, Visibility>;
 }
 
 const emptyRules = (): Record<Audience, string[]> => ({ friends: [], public: [] });
@@ -240,6 +346,10 @@ export function memorySharingStore(init: Partial<MemorySharingState> = {}): Shar
     settings: {},
     rules: { games: emptyRules(), books: emptyRules(), movies: emptyRules() },
     visibility: {},
+    tripFields: { trips: [], trip_cards: [] },
+    tripRules: {},
+    tripSettings: {},
+    tripVisibility: {},
     ...init,
   };
   return {
@@ -300,13 +410,44 @@ export function memorySharingStore(init: Partial<MemorySharingState> = {}): Shar
     async setVisibility(c, ids, v) {
       for (const id of ids) state.visibility[`${c}/${id}`] = v;
     },
+    async tripShareableFields(scope) {
+      return [...state.tripFields[scope]].sort((a, b) => Number(b.locked) - Number(a.locked) || a.field.localeCompare(b.field));
+    },
+    async tripSharing(tripId) {
+      const out = emptyTripSharing();
+      out.saved = !!state.tripRules[tripId] || !!state.tripSettings[tripId];
+      for (const a of ["friends", "public"] as const) {
+        const rules = state.tripRules[tripId]?.[a];
+        if (rules) out.rules[a] = { trips: [...rules.trips], trip_cards: [...rules.trip_cards] };
+        const s = state.tripSettings[tripId]?.[a];
+        if (s) out.settings[a] = { dateMode: s.dateMode, hiddenCardTypes: [...s.hiddenCardTypes] };
+      }
+      return out;
+    },
+    async setTripShareRules(tripId, audience, scope, fields) {
+      const locked = new Set(state.tripFields[scope].filter((f) => f.locked).map((f) => f.field));
+      const byAudience = state.tripRules[tripId] ?? { friends: emptyTripRules(), public: emptyTripRules() };
+      byAudience[audience][scope] = [...new Set(fields)].filter((f) => !locked.has(f));
+      state.tripRules[tripId] = byAudience;
+    },
+    async setTripShareSettings(tripId, audience, s) {
+      state.tripSettings[tripId] = { ...state.tripSettings[tripId], [audience]: { dateMode: s.dateMode, hiddenCardTypes: [...s.hiddenCardTypes] } };
+    },
+    async setTripVisibility(tripId, v) {
+      state.tripVisibility[tripId] = v;
+    },
   };
 }
 
 export function memoryProfileReader(
-  init: { profiles?: Profile[]; items?: Record<string, (SharedItem & { ownerId: string; collection: SharedCollection })[]> } = {},
+  init: {
+    profiles?: Profile[];
+    items?: Record<string, (SharedItem & { ownerId: string; collection: SharedCollection })[]>;
+    trips?: (SharedTrip & { ownerId: string })[];
+  } = {},
 ): ProfileReader {
   const profiles = init.profiles ?? [];
+  const trips = init.trips ?? [];
   const items = Object.values(init.items ?? {}).flat();
   return {
     async profileByHandle(handle) {
@@ -315,6 +456,9 @@ export function memoryProfileReader(
     },
     async sharedItems(c, ownerId) {
       return items.filter((x) => x.collection === c && x.ownerId === ownerId).map(({ audience, item }) => ({ audience, item }));
+    },
+    async sharedTrips(ownerId) {
+      return trips.filter((x) => x.ownerId === ownerId).map(({ audience, dateMode, trip, cards }) => structuredClone({ audience, dateMode, trip, cards }));
     },
   };
 }

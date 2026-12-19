@@ -68,4 +68,48 @@ describe("memoryProfileReader", () => {
     expect(await r.sharedItems("games", "u1")).toEqual([{ audience: "public", item: { id: "g" } }]);
     expect(await r.sharedItems("books", "u1")).toEqual([]);
   });
+
+  it("sharedTrips filters by owner and drops ownerId", async () => {
+    const shared = { audience: "friends" as const, dateMode: "month" as const, trip: { id: "t", name: "Rome" }, cards: [] };
+    const r = memoryProfileReader({ trips: [{ ...shared, ownerId: "u1" }, { ...shared, trip: { id: "t2", name: "Oslo" }, ownerId: "u2" }] });
+    expect(await r.sharedTrips("u1")).toEqual([shared]);
+    expect(await r.sharedTrips("nobody")).toEqual([]);
+  });
+});
+
+describe("memorySharingStore trips", () => {
+  const lockedTitle = { field: "title", key: "title", locked: true, defaultFriends: false, defaultPublic: false };
+  const region = { field: "region", key: "region", locked: false, defaultFriends: true, defaultPublic: true };
+
+  it("tripSharing gives the defaults for a fresh trip", async () => {
+    const s = memorySharingStore();
+    expect(await s.tripSharing("t1")).toEqual({
+      saved: false,
+      rules: { friends: { trips: [], trip_cards: [] }, public: { trips: [], trip_cards: [] } },
+      settings: {
+        friends: { dateMode: "hidden", hiddenCardTypes: ["lodging"] },
+        public: { dateMode: "hidden", hiddenCardTypes: ["lodging"] },
+      },
+    });
+  });
+
+  it("setTripShareRules drops locked fields and tripSharing returns what was saved", async () => {
+    const s = memorySharingStore({ tripFields: { trips: [], trip_cards: [lockedTitle, region] } });
+    await s.setTripShareRules("t1", "friends", "trip_cards", ["title", "region"]);
+    await s.setTripShareSettings("t1", "friends", { dateMode: "exact", hiddenCardTypes: [] });
+    const got = await s.tripSharing("t1");
+    expect(got.saved).toBe(true);
+    expect(got.rules.friends.trip_cards).toEqual(["region"]);
+    expect(got.rules.public.trip_cards).toEqual([]);
+    expect(got.settings.friends).toEqual({ dateMode: "exact", hiddenCardTypes: [] });
+    expect(got.settings.public.dateMode).toBe("hidden");
+    await s.setTripVisibility("t1", "friends");
+    expect(s.state.tripVisibility).toEqual({ t1: "friends" });
+  });
+
+  it("a trip with only a settings row (sharing nothing but the name) counts as saved", async () => {
+    const s = memorySharingStore();
+    await s.setTripShareSettings("t2", "friends", { dateMode: "hidden", hiddenCardTypes: ["lodging"] });
+    expect((await s.tripSharing("t2")).saved).toBe(true);
+  });
 });
