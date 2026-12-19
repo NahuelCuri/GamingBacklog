@@ -1874,17 +1874,91 @@ A test covers each fix, and both fail on the old code. `npm run check`: 562.
 
 #### S9b: the People tab owns your card and visibility
 
-Expand fully before delegating. Outline:
-- **"How friends see you":**
-  - **Your card,** with **Edit card**, which opens `CardEditor` *in place* under the card. No dialog. Saving calls `own.reload()`.
-  - **A status line** built from the library's items and sharing:
-    - "Friends see N of M games." When N is 0 and M > 0, it reads "Friends see none of your M games: all are Only me." with **Share with friends** (inline confirm, then "Make all Friends", saving the suggested rules first when unsaved).
-    - While rules are unsaved: "Friends see only titles: choose what they see in Settings → Sharing" (link).
-    - A visitors line: "Visitors see K of M." when the profile is public, else "Your profile is private, so visitors see nothing" (link to Settings → Profile).
-  - **"Make all Only me / Friends / Public"**, moved from the dialog, with the same confirm, under a small "All games" row or disclosure.
-- **The empty-card line:** a `PersonCard` with no featured item and no stats shows "Nothing shared yet".
-- **Delete** `LibrarySharingDialog` and its test, after moving its still-relevant cases (bulk confirm, ensure-rules-before-share) to the People tests.
-- `CardEditor` takes `fields` and `rulesFriends` from `useLibrarySharing` in `PeopleView`.
+**Goal:** "How friends see you" on the People tab is where you check and fix what friends see in this library:
+- your card, edited in place;
+- a line that says how many items friends and visitors actually see, with a one-click fix when it's none;
+- "Make all…".
+
+`LibrarySharingDialog` is deleted.
+
+**Files**
+- `components/collection/people/PeopleView.tsx` and `PeopleView.test.tsx`
+- `components/collection/people/ShareStatus.tsx` (new) and `ShareStatus.test.tsx` (new)
+- `components/collection/people/PersonCard.tsx`
+- `components/collection/sharing/CardEditor.tsx` and `CardEditor.test.tsx`
+- Delete `components/collection/sharing/LibrarySharingDialog.tsx` and `LibrarySharingDialog.test.tsx`.
+
+**Changes**
+- **`PeopleView` (`People`):**
+  - Call `useLibrarySharing(store, c)` (call it `lib`).
+  - Remove the `editing` state, the dialog import and its render.
+- **"How friends see you" section**, top to bottom:
+  1. The `PersonCard` (as now) and an **Edit card** button (was "Edit") with `aria-expanded`. The button toggles the editor; when open, it reads **Done**.
+  2. When open: `<CardEditor store c cfg items fields={lib.fields} rulesFriends={lib.sharing.rules.friends} onSaved={own.reload} />` below the card, inside a `rounded-xl border border-wd bg-card px-4 py-3.5` box. Render it only once `lib.fields && lib.sharing`.
+  3. `<ShareStatus store={store} c={c} lib={lib} />` under the card (and editor).
+- **`CardEditor`:**
+  - Add an optional `onSaved?(): void`, called after a save returns `"ok"`.
+  - Update its doc comment ("Your card" on the People tab).
+  - Nothing else changes.
+- **`ShareStatus({ store, c, lib })`** (new file). It reads `cfg`, `items` and `actions` from `useCollectionCtx()` and `openSettings` from `useShell()`.
+  - **Counts:**
+    - M = `items.length`.
+    - `friendsSee` = items with visibility `friends` or `public`.
+    - `visitorsSee` = items with visibility `public`.
+    - Missing visibility counts as private, as the dialog did.
+    - Nouns: `cfg.noun` / `cfg.nounPlural` ("game" / "games").
+  - **Lines** (`text-[13px] text-muted`, each one a `<p>`):
+    - M = 0: "Nothing in this library yet." Nothing else is shown.
+    - Friends, N > 0: "Friends see N of your M games."
+    - Friends, N = 0: "Friends see none of your M games: all are Only me." Then a **Share with friends** button (accent). It shows an inline confirm in the dialog's confirm style: "Make all M games visible to Friends?" with Confirm and Cancel. Confirm runs `bulk("friends")`.
+    - While `lib.unsaved` and N > 0: "They see only titles: nothing else is chosen yet." Then a link-style button **Choose what they see**, which calls `openSettings("sharing")`.
+    - Visitors, public profile: "Visitors see K of your M games." (K can be 0.)
+    - Visitors, private profile: "Your profile is private, so visitors see nothing." Then a link-style button **Profile settings**, which calls `openSettings("profile")`.
+  - **"All games" disclosure:** a `<details>` whose `<summary>` is "Change all M games". It holds:
+    - the dialog's counts line ("M games: a only me · b friends · c public");
+    - the three **Make all Only me / Friends / Public** buttons;
+    - the same inline confirm and wording as the dialog. Reuse its `noun` logic, with `cfg.noun` / `cfg.nounPlural` in place of "item(s)".
+    - The buttons are disabled when `!actions`.
+  - **`bulk(v)`** (moved from the dialog):
+    1. When v isn't `private` and `lib.unsaved`, first `await lib.saveRules(suggestedRules(lib.fields))`. If that returns false, stop and change nothing (the error shows from `lib.error`).
+    2. Then `actions.setVisibility(ids, v, () => store.setVisibility(c, ids, v))`.
+    3. Clear the confirm either way.
+
+    The counts update from `items`, because the collection state changes.
+  - **Errors:** `lib.error`, in the error box style.
+  - While `lib.sharing` / `lib.profile` load, render nothing. The card already shows.
+- **`PersonCard`:** when `!featured && stats.length === 0`, show `<p className="m-0 text-xs text-dim">Nothing shared yet</p>` below the name row.
+- **Delete** `LibrarySharingDialog.tsx` and its test. Search the code for leftover imports or mentions, such as the `CardEditor` doc comment and the `PeopleView` header comment ("Read-only except Add friend / Accept"). Update them to describe the new layout.
+
+**Don't**
+- Change the friends list, Find people or `PersonAction` (S9c).
+- Change `useLibrarySharing`, `useOwnCard`, `lib/sharing/store.ts` or the database.
+- Add a field grid or new-item default to the People tab (they live in Settings → Sharing).
+- Portal `Modal` (separate follow-up).
+- Use casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `ShareStatus.test.tsx`:
+   - Render inside a `CollectionContext.Provider` like `PeopleView.test.tsx`, with `actions` as a stub whose `setVisibility` is a `vi.fn` that runs its third argument.
+   - N = 0 shows "Friends see none of your 3 games: all are Only me." Share with friends asks first; Cancel changes nothing.
+   - Confirm saves the suggested rules (store state) and calls `setVisibility` with every id and `"friends"`.
+   - When saving the suggested rules fails, `setVisibility` isn't called and the error shows (the old dialog test "changes nothing when saving the suggested rules fails").
+   - N > 0 shows "Friends see N of your M games." and no Share button.
+   - Unsaved rules with N > 0 show the titles-only line, and Choose what they see calls `openSettings("sharing")`.
+   - Public profile shows "Visitors see K of your M games."; private shows the line, and Profile settings calls `openSettings("profile")`.
+   - "Change all 3 games" → Make all Public → confirm wording → `setVisibility` called with `"public"` (the old bulk test).
+   - M = 0 shows "Nothing in this library yet." and no buttons.
+3. `PeopleView.test.tsx`:
+   - Edit card opens the editor in place (`CardEditor`'s "Save card" appears; no `role="dialog"`), and Done closes it.
+   - Saving a featured stat change updates your own card (call `own.reload` through `onSaved`).
+   - Your own card with nothing shared shows "Nothing shared yet".
+   - Existing tests still pass.
+4. `CardEditor.test.tsx`: `onSaved` is called after a successful save, and not after `not_found`.
+5. Run `MSYS_NO_PATHCONV=1 npm run verify -- --db --path "/games/?view=people"`, on desktop and with `--mobile`.
+   - `verify` signs in as its own user, so it has no friends. That's fine.
+   - The status lines render, Edit card opens in place, and nothing overflows at 390px.
+   - `MSYS_NO_PATHCONV` stops Git Bash from rewriting the path.
 
 #### S9c: friends live in the People tab
 
