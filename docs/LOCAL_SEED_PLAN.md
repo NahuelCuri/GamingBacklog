@@ -78,7 +78,24 @@ Email for everyone: `<handle>@seed.test`. "Libraries" lists games / books / movi
 
 ## Steps
 
-#### L1: the pure builder
+#### L1: the pure builder ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. 18 tests in `scripts/seed-local/build.test.ts`; `npm run check` 547.
+- **Shapes L2 relies on:**
+  - Simple tables come out as snake_case rows, ready to insert.
+  - Items are `{ userId, item }`.
+  - Trips are `{ ownerId, trip }`; trip cards are `{ ownerId, card }`, with `card.trip` set to the trip id.
+  - Trip and card ids are global (`seed-<owner>-<name>`, `<tripId>-c<n>`), since `trips` and `trip_cards` are keyed by `id` alone.
+- **Choices where the plan was silent:**
+  - Statuses are drawn from fixed weights per collection. Only completed items get a score (5–10); only played or playing games get hours (2–80).
+  - `dario` hides status in all three libraries.
+  - `except` touches friends rules only.
+  - Trip rules use the `shareable_fields` defaults: friends trips get friends rules, public trips get both. Settings rows exist only where a date mode is listed, with `hidden_card_types: ["lodging"]`.
+  - Every person gets a `library_settings` row per collection; the default visibility is their largest fraction.
+- **Fixed in review:**
+  - Tests swapped people by editing the exported `PEOPLE`. Now `buildSeed` takes an optional `people`.
+  - Everyone with the same count got the same first pool items. Now the whole pool is shuffled before picking.
+  - Completion dates from the starter seeds (`yearCompleted`, `finished`) stayed on items that aren't completed. They're now dropped, and a test covers it.
 
 **Goal:** one pure, tested function decides everything the seed writes. It does no I/O, so its rules (valid handles, ordered friendships, valid card keys, featured items that exist) are checked by unit tests rather than by running the seed.
 
@@ -152,9 +169,9 @@ Email for everyone: `<handle>@seed.test`. "Libraries" lists games / books / movi
 6. **Build:** call `buildSeed({ ids, fields, pools })`.
 7. **Insert, in this order, with the service-role client:**
    1. `profiles`, `friendships`, `library_settings`, `library_share_rules`;
-   2. `games`, `books` and `movies` as rows: `{ ...fromObj(table, obj, { platforms }), user_id }`, in batches of 200;
+   2. `games`, `books` and `movies` as rows: `{ ...fromObj(c, x.item, { platforms }), user_id: x.userId }`, in batches of 200;
    3. `profile_cards`;
-   4. `trips` (`owner_id` = `added_by` = owner), then `trip_cards`, `trip_share_rules`, `trip_share_settings`.
+   4. `trips` as `{ ...fromObj("trips", x.trip), owner_id: x.ownerId, added_by: x.ownerId }`; then `trip_cards` as `{ ...fromObj("trip_cards", x.card), added_by: x.ownerId }` (the table has no `owner_id`; check that `fromObj` maps `card.trip` to `trip_id`); then `trip_share_rules`, `trip_share_settings`.
 
    Any error stops the script with the table name and the Postgres message. No partial retries: running again starts over from step 3.
 8. **Print** a summary: people, friendships, items per collection, cards, trips. Then: "Sign in as demo@seed.test (password: see docs/LOCAL_TESTING.md)". Don't print the password.
