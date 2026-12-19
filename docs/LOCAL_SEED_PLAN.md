@@ -1,6 +1,6 @@
 # Plan: a populated local database
 
-Status: planned 2026-12-19. Local only: nothing here runs against production.
+Status: done 2026-12-19 (L1, L2). Local only: nothing here runs against production.
 
 **Goal:** `npm run db:seed` fills local Supabase with about 20 fake people, so sharing (People tab, profiles, search, cards) can be judged as if many people used the app. You sign in as a demo account that already has friends, pending requests and strangers to find.
 
@@ -146,7 +146,22 @@ Done by the `implementer`, reviewed by the main session. 18 tests in `scripts/se
 1. `npm run check` passes; lint baseline stays `{}`.
 2. `npx vitest run scripts/seed-local` passes.
 
-#### L2: the writer
+#### L2: the writer ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 547, `test:db` 137 after seeding (no isolation problem), `verify --db` passes. The seed prints 20 people, 14 friendships (11 accepted), 446 games / 76 books / 103 movies, 11 cards, 4 trips (34 cards), the same on every run.
+- **Checked on `dev:local` as `demo@seed.test`:**
+  - Carla's card has no Hours.
+  - Darío's has no current item and no status stats.
+  - Eli's card is empty.
+  - Gabi's private featured game falls back to the automatic pick.
+  - "ana" finds `ana_b`, `ana_g` (Friend) and `mateo_ana`; "pablo" finds nobody.
+  - Fede's profile lists 148 games.
+- **Deviations accepted:**
+  - `profiles` is upserted on `user_id`, because the `on_auth_user_created` trigger already makes a bare profile for each new user.
+  - `shareable_fields` and `platforms` are read by two typed helpers, not one generic select.
+- **Fixed in review:** old seeded users were deleted while paging through `listUsers`, which skips users once a deletion shifts the pages. The script now collects the ids first, then deletes.
+- **Note:** `docs/LOCAL_TESTING.md` is gitignored, so its new section stays on this machine. The password's default is also in `scripts/seed-local/index.ts` and `.env.example`.
+- **Seen while checking:** an empty card (Eli, who shares nothing) is a blank box. A line such as "Nothing shared yet" would read better. That's a People tab change, not a seed one.
 
 **Goal:** `npm run db:seed` writes `buildSeed`'s plan into local Supabase, safely and repeatably, and prints how to sign in.
 
