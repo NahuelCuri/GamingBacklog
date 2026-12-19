@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { byOrder, seedTrips } from "@/lib/trips/model";
+import { memorySharingStore } from "@/lib/sharing/store";
 import { memoryTripStore } from "@/lib/trips/store";
 import { TripPlanner } from "./TripPlanner";
 import { TOUR_KEY, TOUR_STEPS } from "./TripTour";
@@ -561,6 +562,36 @@ describe("TripPlanner", () => {
     await waitFor(() => expect(store.people.map((p) => p.user)).toEqual(["u9"]));
     await screen.findByText("Where to next?");
     expect(screen.queryByRole("dialog", { name: "Share trip" })).toBeNull();
+  });
+
+  it("the owner's share dialog has the friends and visitors section; Public is saved with the trip", async () => {
+    const store = memoryTripStore(seedTrips());
+    const sharing = memorySharingStore({ tripFields: { trips: [{ field: "subtitle", key: "subtitle", locked: false, defaultFriends: true, defaultPublic: true }], trip_cards: [] } });
+    render(<TripPlanner store={store} sharing={sharing} />);
+    await screen.findByText("Where to next?");
+    openJapan();
+    fireEvent.click(screen.getByRole("button", { name: "Share trip" }));
+    const share = screen.getByRole("dialog", { name: "Share trip" });
+    await within(share).findByText("Friends and visitors");
+    fireEvent.click(within(share).getByRole("radio", { name: "Public" }));
+    await waitFor(() => expect(store.data.trips.find((t) => t.id === "t1")?.visibility).toBe("public"));
+    expect(sharing.state.tripRules.t1?.public.trips).toEqual(["subtitle"]);
+    expect(errors).toEqual([]);
+  });
+
+  it("a co-editor's share dialog has no friends and visitors section", async () => {
+    const people = [
+      { trip: "t1", user: "u9", email: "owner@example.com", role: "owner" as const },
+      { trip: "t1", user: "u1", email: "me@example.com", role: "editor" as const },
+    ];
+    const store = memoryTripStore(seedTrips(), { people });
+    render(<TripPlanner store={store} sharing={memorySharingStore()} />);
+    await screen.findByText("Shared by owner@example.com");
+    openJapan();
+    fireEvent.click(screen.getByRole("button", { name: "Share trip, 1 guest" }));
+    const share = screen.getByRole("dialog", { name: "Share trip" });
+    expect(within(share).getByText("People")).toBeTruthy();
+    expect(within(share).queryByText("Friends and visitors")).toBeNull();
   });
 
   it("a new trip can invite people; it reports who couldn’t be invited", async () => {

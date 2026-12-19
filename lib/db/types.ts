@@ -241,6 +241,70 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "trips"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trip_cards_trip_fk"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips_shared"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"trip_share_rules": {
+                  Row: {
+                    "audience": string,"field": string,"scope": string,"trip_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "audience": string,"field": string,"scope": string,"trip_id": string
+                  }
+                  Update: {
+                    "audience"?: string,"field"?: string,"scope"?: string,"trip_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trip_share_rules_scope_field_fkey"
+      columns: ["scope","field"]
+isOneToOne: false
+      referencedRelation: "shareable_fields"
+      referencedColumns: ["scope","field"]
+    },{
+      foreignKeyName: "trip_share_rules_trip_id_fkey"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trip_share_rules_trip_id_fkey"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips_shared"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"trip_share_settings": {
+                  Row: {
+                    "audience": string,"date_mode": string,"hidden_card_types": (string)[],"trip_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "audience": string,"date_mode"?: string,"hidden_card_types"?: (string)[],"trip_id": string
+                  }
+                  Update: {
+                    "audience"?: string,"date_mode"?: string,"hidden_card_types"?: (string)[],"trip_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trip_share_settings_trip_id_fkey"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trip_share_settings_trip_id_fkey"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips_shared"
+      referencedColumns: ["id"]
     }
                   ]
                 },"trip_shares": {
@@ -260,6 +324,12 @@ isOneToOne: false
       columns: ["trip_id"]
 isOneToOne: false
       referencedRelation: "trips"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trip_shares_trip_id_fkey"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips_shared"
       referencedColumns: ["id"]
     }
                   ]
@@ -324,6 +394,34 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"trip_cards_shared": {
+                  Row: {
+                    "audience": string | null,"country": string | null,"day": number | null,"duration": string | null,"id": string,"lat": number | null,"lng": number | null,"notes": string | null,"priority": string | null,"region": string | null,"sort_order": number | null,"source": string | null,"start_time": string | null,"status": string | null,"tags": (string)[] | null,"title": string,"trip_id": string,"type": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "trip_cards_trip_fk"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "trip_cards_trip_fk"
+      columns: ["trip_id"]
+isOneToOne: false
+      referencedRelation: "trips_shared"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"trips_shared": {
+                  Row: {
+                    "audience": string | null,"cover": string | null,"date_mode": string | null,"day_count": number | null,"end_date": string | null,"id": string,"name": string,"owner_id": string,"start_date": string | null,"subtitle": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Functions: {
@@ -364,6 +462,9 @@ isOneToOne: false
                            },
 "set_share_rules":
 { Args: { "p_audience": string,"p_collection": string,"p_fields": (string)[] }; Returns: undefined
+                           },
+"set_trip_share_rules":
+{ Args: { "p_audience": string,"p_fields": (string)[],"p_scope": string,"p_trip": string }; Returns: undefined
                            },
 "share_trip":
 { Args: { "p_email": string,"p_trip": string }; Returns: string

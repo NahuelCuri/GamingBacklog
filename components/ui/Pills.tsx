@@ -140,3 +140,7 @@ export const closeButton =
 export const tagChip = (on: boolean) =>
   "cursor-pointer border transition-[color,background-color,border-color,transform] duration-200 active:scale-[.97] " +
   (on ? "border-muted bg-chip text-text" : "border-we bg-chip2 text-muted2 hover:border-wi hover:text-text");
+
+/** Text field used in settings forms. */
+export const textInput =
+  "w-full rounded-[9px] border border-wh bg-inset px-3 py-2.5 text-sm text-text outline-none transition-colors placeholder:text-dim hover:border-wl";
