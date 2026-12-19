@@ -16,11 +16,25 @@ export interface Profile { userId: string; handle: string; displayName: string |
 export interface Friend { userId: string; handle: string; displayName: string | null; status: "pending" | "accepted"; incoming: boolean }
 export type FriendRequestResult = "pending" | "accepted" | "not_found" | "self";
 export type ProfileUpdateResult = "ok" | "taken" | "invalid";
-export interface ShareableField { field: string; locked: boolean; defaultFriends: boolean; defaultPublic: boolean }
+export interface ShareableField {
+  /** The column name, as in `shareable_fields`. */
+  field: string;
+  /** The item field name (the form's `ModalField.key`); `field` itself when no spec column matches. */
+  key: string;
+  locked: boolean;
+  defaultFriends: boolean;
+  defaultPublic: boolean;
+}
 export interface LibrarySharing { defaultVisibility: Visibility; rules: Record<Audience, string[]> }
 export interface SharedItem { audience: Audience; item: Item }
 
+/** Labels for the three visibilities, for the UI. */
+export const SHARING_VISIBILITY_LABELS: Record<Visibility, string> = { private: "Only me", friends: "Friends", public: "Public" };
+
 const HANDLE = /^[a-z0-9_]{3,20}$/;
+
+/** Ids per `setVisibility` request. */
+const VISIBILITY_BATCH = 150;
 
 /** Lowercased, trimmed handle if it fits the database's CHECK, else null. */
 export function normalizeHandle(s: string): string | null {
@@ -132,7 +146,13 @@ export function supabaseSharingStore(sb: DB, uid: string): SharingStore {
       const { data, error } = await sb.from("shareable_fields").select("field,locked,default_friends,default_public").eq("scope", c);
       if (error) throw error;
       return (data ?? [])
-        .map((r) => ({ field: r.field, locked: r.locked, defaultFriends: r.default_friends, defaultPublic: r.default_public }))
+        .map((r) => ({
+          field: r.field,
+          key: SPECS[c].cols.find((col) => col.cols.includes(r.field))?.f ?? r.field,
+          locked: r.locked,
+          defaultFriends: r.default_friends,
+          defaultPublic: r.default_public,
+        }))
         .sort((a, b) => Number(b.locked) - Number(a.locked) || a.field.localeCompare(b.field));
     },
     async librarySharing(c) {
@@ -158,9 +178,11 @@ export function supabaseSharingStore(sb: DB, uid: string): SharingStore {
       if (error) throw error;
     },
     async setVisibility(c, ids, v) {
-      if (!ids.length) return;
-      const { error } = await sb.from(c).update({ visibility: v }).eq("user_id", uid).in("id", ids);
-      if (error) throw error;
+      // Batches keep the `in` list inside PostgREST's URL limit for big libraries.
+      for (let i = 0; i < ids.length; i += VISIBILITY_BATCH) {
+        const { error } = await sb.from(c).update({ visibility: v }).eq("user_id", uid).in("id", ids.slice(i, i + VISIBILITY_BATCH));
+        if (error) throw error;
+      }
     },
   };
 }

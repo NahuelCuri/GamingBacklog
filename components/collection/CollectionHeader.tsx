@@ -16,8 +16,11 @@ import { duplicateTitles } from "@/lib/collection/draft";
 import { canTransfer } from "@/lib/data/collection-state";
 import { storeFor } from "@/lib/data/useStore";
 import { buildExports, diffImport, downloadAll, parseImport } from "@/lib/data/transfer";
+import { SHARED_COLLECTIONS } from "@/lib/sharing/store";
+import { useSharingStore } from "@/lib/sharing/useSharing";
 import { errorMessage } from "@/lib/supabase";
 import { dockShift, useCollectionCtx } from "./CollectionContext";
+import { LibrarySharingDialog } from "./sharing/LibrarySharingDialog";
 
 export function CollectionHeader() {
   const { cfg, collection, data, actions, currency, isMobile, url, setUrl, openAdd } = useCollectionCtx();
@@ -26,6 +29,8 @@ export function CollectionHeader() {
   const [notice, setNotice] = useState("");
   const [pendingImport, setPendingImport] = useState<Item[] | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const sharing = useSharingStore();
   const fileInput = useRef<HTMLInputElement>(null);
   // Month-loaded libraries (expenses) read the rest of their rows before export or import.
   const ready = data.status === "ready";
@@ -73,6 +78,9 @@ export function CollectionHeader() {
   };
 
   const menu: MenuEntry[] = [
+    ...(sharing && (SHARED_COLLECTIONS as readonly string[]).includes(collection)
+      ? [{ label: "Sharing", title: "Who sees this library", disabled: !ready, onSelect: () => setSharingOpen(true) }]
+      : []),
     { label: "Export", title: "Export backup (JSON)", disabled: !ready, onSelect: onExport },
     { label: "Import", title: "Import JSON", disabled: !ready, onSelect: onPickImport },
     ...(isMobile ? [{ label: "Settings", onSelect: openSettings }] : []),
@@ -191,6 +199,7 @@ export function CollectionHeader() {
           }}
         />
       )}
+      {sharingOpen && sharing && <LibrarySharingDialog store={sharing} onClose={() => setSharingOpen(false)} />}
       {pendingImport && (
         <ImportDialog
           current={data.items}

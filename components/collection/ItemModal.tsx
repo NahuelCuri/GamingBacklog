@@ -13,7 +13,9 @@ import {
 import type { Item, ModalField } from "@/lib/collection/types";
 import { useDialog } from "@/lib/hooks/useDialog";
 import { applyLookup, cleanIsbn, lookupIsbn } from "@/lib/lookup";
+import { SHARED_COLLECTIONS } from "@/lib/sharing/store";
 import { useCollectionCtx } from "./CollectionContext";
+import { VisibilityPicker } from "./sharing/VisibilityPicker";
 
 export interface ModalState {
   mode: "add" | "edit";
@@ -82,6 +84,7 @@ export function ItemModal({
 
   const { draft } = modal;
   const titleKey = cfg.modal.titleField;
+  const draftVisibility = draft.visibility === "private" || draft.visibility === "friends" || draft.visibility === "public" ? draft.visibility : undefined;
   const valid = isDraftValid(cfg, draft);
   const isEdit = modal.mode === "edit";
   // "More details" starts open when editing something that already has some of them.
@@ -519,6 +522,12 @@ export function ItemModal({
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+          {(SHARED_COLLECTIONS as readonly string[]).includes(cfg.key) && (
+            <div>
+              <div className={lab}>Visible to</div>
+              <VisibilityPicker value={draftVisibility} onChange={(v) => set("visibility", v)} />
             </div>
           )}
         </div>

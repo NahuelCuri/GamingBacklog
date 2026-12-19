@@ -44,6 +44,17 @@ describe("memorySharingStore", () => {
     const s = memorySharingStore();
     expect(await s.librarySharing("games")).toEqual({ defaultVisibility: "private", rules: { friends: [], public: [] } });
   });
+
+  it("shareableFields returns the item field key", async () => {
+    const s = memorySharingStore({
+      fields: {
+        games: [{ field: "release_date", key: "releaseDate", locked: false, defaultFriends: true, defaultPublic: false }],
+        books: [],
+        movies: [],
+      },
+    });
+    expect(await s.shareableFields("games")).toMatchObject([{ field: "release_date", key: "releaseDate" }]);
+  });
 });
 
 describe("memoryProfileReader", () => {

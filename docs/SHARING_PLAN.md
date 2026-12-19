@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 in progress. S6 expanded, not started.
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 expanded, not started.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -624,7 +624,23 @@ Nothing about items or libraries changes here (S5).
    - Run a request → accept → remove round trip between the two users, and confirm there are no console errors.
    - Run `npm run verify -- --db` (home) to check nothing else broke.
 
-### S5: library sharing and item visibility
+### S5: library sharing and item visibility ✅ (2026-12-18)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 433 tests, `test:db` 103, lint baseline `{}`.
+- **Choices the plan left open:**
+  - The first-share rule runs only for Friends / Public, not for "Only me" (choosing private shares nothing).
+  - The bulk confirm for "Only me" reads "Make all N items private?".
+  - `VisibilityPicker` has a `hint` prop, which the dialog uses.
+- **Fixed in review:**
+  - `setVisibility` sent every id in one `in (…)` list, which can pass PostgREST's URL limit on a big library. It now sends batches of 150 (db test with 320 ids).
+  - `saveRules` swallowed its error, so a failed first save still let items become visible with no rules. It now returns false, and the dialog stops there (component test).
+  - The dialog's title used `cfg.brand` ("Backlog") instead of the library label ("Games").
+  - "Always shown" listed `cover_id` / `igdb_id`. It now lists only fields the form has a label for.
+- **Browser** (local, `dev:local`, two test users, made friends directly in the database):
+  - The owner saved the suggested rules, bulk-made 3 games Friends, then set one to Public in the item form. The database shows `friends` / `public` / `friends`.
+  - The friend reads all 3 through `games_shared` with the friends fields. Anon reads none, since the profile is private.
+  - Checked in light and dark, desktop and 375px: nothing overflows.
+  - `verify --db games books movies` OK.
 
 **Goal:** in games, books and movies the owner can:
 - choose which fields friends and visitors see;

@@ -7,12 +7,17 @@ import {
   normalizeHandle,
   supabaseProfileReader,
   supabaseSharingStore,
+  type Audience,
   type Friend,
   type FriendRequestResult,
+  type LibrarySharing,
   type Profile,
   type ProfileReader,
   type ProfileUpdateResult,
+  type ShareableField,
+  type SharedCollection,
   type SharingStore,
+  type Visibility,
 } from "./store";
 
 /** The signed-in user's sharing store, or null while signed out or unconfigured. */
@@ -182,4 +187,96 @@ export function useFriends(store: SharingStore | null): FriendsApi {
   );
 
   return useMemo(() => ({ friends, error, request, respond, remove }), [friends, error, request, respond, remove]);
+}
+
+export interface LibrarySharingApi {
+  /** Null until loaded. */
+  fields: ShareableField[] | null;
+  sharing: LibrarySharing | null;
+  profile: Profile | null;
+  /** True when neither audience has any rule saved: the dialog shows the suggested fields. */
+  unsaved: boolean;
+  error: string | null;
+  setDefaultVisibility(v: Visibility): Promise<void>;
+  /** Saves both audiences' lists (two setShareRules calls), then reloads `sharing`. False when it failed (see `error`). */
+  saveRules(rules: Record<Audience, string[]>): Promise<boolean>;
+}
+
+interface LibraryEntry {
+  store: SharingStore;
+  c: SharedCollection;
+  fields: ShareableField[] | null;
+  sharing: LibrarySharing | null;
+  profile: Profile | null;
+  error: string | null;
+}
+
+export function useLibrarySharing(store: SharingStore | null, c: SharedCollection | null): LibrarySharingApi {
+  const [entry, setEntry] = useState<LibraryEntry | null>(null);
+  const current = entry && entry.store === store && entry.c === c ? entry : null;
+  const fields = current?.fields ?? null;
+  const sharing = current?.sharing ?? null;
+  const profile = current?.profile ?? null;
+  const error = current?.error ?? null;
+
+  useEffect(() => {
+    if (!store || !c) return;
+    let live = true;
+    Promise.all([store.shareableFields(c), store.librarySharing(c), store.myProfile()]).then(
+      ([f, s, p]) => live && setEntry({ store, c, fields: f, sharing: s, profile: p, error: null }),
+      (e) => live && setEntry({ store, c, fields: null, sharing: null, profile: null, error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, c]);
+
+  const fail = useCallback(
+    (s: SharingStore, col: SharedCollection, e: unknown) => {
+      const message = errorMessage(e);
+      setEntry((prev) =>
+        prev && prev.store === s && prev.c === col ? { ...prev, error: message } : { store: s, c: col, fields: null, sharing: null, profile: null, error: message },
+      );
+    },
+    [],
+  );
+
+  const setDefaultVisibility = useCallback(
+    async (v: Visibility) => {
+      if (!store || !c) return;
+      try {
+        await store.setDefaultVisibility(c, v);
+        setEntry((prev) =>
+          prev && prev.store === store && prev.c === c && prev.sharing ? { ...prev, sharing: { ...prev.sharing, defaultVisibility: v }, error: null } : prev,
+        );
+      } catch (e) {
+        fail(store, c, e);
+      }
+    },
+    [store, c, fail],
+  );
+
+  const saveRules = useCallback(
+    async (rules: Record<Audience, string[]>) => {
+      if (!store || !c) return false;
+      try {
+        await store.setShareRules(c, "friends", rules.friends);
+        await store.setShareRules(c, "public", rules.public);
+        const s = await store.librarySharing(c);
+        setEntry((prev) => (prev && prev.store === store && prev.c === c ? { ...prev, sharing: s, error: null } : prev));
+        return true;
+      } catch (e) {
+        fail(store, c, e);
+        return false;
+      }
+    },
+    [store, c, fail],
+  );
+
+  const unsaved = !!sharing && sharing.rules.friends.length === 0 && sharing.rules.public.length === 0;
+
+  return useMemo(
+    () => ({ fields, sharing, profile, unsaved, error, setDefaultVisibility, saveRules }),
+    [fields, sharing, profile, unsaved, error, setDefaultVisibility, saveRules],
+  );
 }

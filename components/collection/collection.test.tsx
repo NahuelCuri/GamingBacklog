@@ -174,6 +174,21 @@ describe("item modal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("games: 'Visible to' saves the picked visibility; expenses have no picker", () => {
+    const g = seed("games")[0];
+    const { actions } = renderModal("games", { mode: "edit", draft: draftFromItem(COLLECTIONS.games, g) }, [g]);
+    const dialog = screen.getByRole("dialog", { name: "Edit game" });
+    expect(within(dialog).getByText("Visible to")).toBeTruthy();
+    fireEvent.click(within(within(dialog).getByRole("radiogroup", { name: "Who can see this" })).getByRole("radio", { name: "Friends" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(actions.save.mock.calls[0][0]).toMatchObject({ id: g.id, visibility: "friends" });
+    cleanup();
+
+    renderModal("expenses", { mode: "add", draft: blankDraft(COLLECTIONS.expenses) });
+    expect(screen.queryByText("Visible to")).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Who can see this" })).toBeNull();
+  });
+
   it("warns about duplicate titles", () => {
     const games = seed("games");
     renderModal("games", { mode: "add", draft: { ...blankDraft(COLLECTIONS.games), title: String(games[0].title).toUpperCase() } }, games);

@@ -52,6 +52,19 @@ describe("sharing store", () => {
     expect(loaded.find((g) => g.id === g2)?.visibility).toBe("public");
   });
 
+  it("setVisibility covers a big library in batches", async () => {
+    // F's movies, so the other cases' games are untouched. 320 ids is over two batches.
+    const movies = supabaseStore(F.client, "movies", F.id);
+    const ids = Array.from({ length: 320 }, () => tid("m"));
+    await movies.putAll(ids.map((id, i) => ({ id, title: `Movie ${i}` })));
+    await sF.setVisibility("movies", ids, "friends");
+    const r = await admin().from("movies").select("visibility").eq("user_id", F.id).in("id", ids.slice(0, 1)).single();
+    expect(r.data?.visibility).toBe("friends");
+    const all = await movies.load();
+    expect(all.filter((m) => ids.includes(m.id) && m.visibility === "friends")).toHaveLength(320);
+    await movies.delMany(ids);
+  });
+
   it("profile", async () => {
     expect(await sA.updateProfile({ handle: "taken one" })).toBe("invalid");
     expect(await sA.updateProfile({ handle: (await sF.myProfile()).handle })).toBe("taken");
@@ -83,6 +96,10 @@ describe("sharing store", () => {
     const fields = await sA.shareableFields("games");
     expect(fields.find((f) => f.field === "title")?.locked).toBe(true);
     expect(fields.some((f) => f.field === "price")).toBe(false);
+    const keyOf = (field: string) => fields.find((f) => f.field === field)?.key;
+    expect(keyOf("title")).toBe("title");
+    expect(keyOf("release_date")).toBe("releaseDate");
+    expect(keyOf("platform_id")).toBe("platform");
     expect(fields.findIndex((f) => !f.locked)).toBeGreaterThan(fields.map((f) => f.locked).lastIndexOf(true));
   });
 

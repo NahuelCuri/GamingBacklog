@@ -106,6 +106,13 @@ export function collectionActions(
       return write(() => store.delOne(id));
     },
 
+    /** Optimistic: sets `visibility` on those items in memory, then runs `save` (the sharing store's bulk update). */
+    setVisibility(ids: string[], visibility: string, save: () => Promise<void>) {
+      const set = new Set(ids);
+      dispatch({ type: "replace", items: getState().items.map((g) => (set.has(g.id) ? { ...g, visibility } : g)) });
+      return write(save);
+    },
+
     /** Legacy "Load starter": replaces the view with the seed and saves it. */
     async loadStarter() {
       const seed = (await deps.loadSeed()).map((g) => ({ ...g }));
