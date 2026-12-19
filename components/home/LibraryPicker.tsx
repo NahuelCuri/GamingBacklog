@@ -4,6 +4,7 @@
 // tile is the library opened last; every tile shows the numbers that library
 // saved on this device (lib/home). Hovering tints the page from the tile, and
 // opening one grows its colour from where you clicked.
+import Link from "next/link";
 import { useMemo, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { ArrowUpRightIcon, GearIcon, LIBRARY_ICON_COLOR, LibraryIcon } from "@/components/icons";
 import { useShell } from "@/components/shell/ShellProvider";
@@ -67,7 +68,7 @@ function moveFocus(e: KeyboardEvent<HTMLUListElement>) {
 }
 
 export function LibraryPicker() {
-  const { libs, navigate, openSettings } = useShell();
+  const { libs, navigate } = useShell();
   const { user, signOut } = useAuth();
   const [hover, setHover] = useState<LibraryKey | null>(null);
   // Where the hover wash grows from; starts mid-screen so the first one doesn't sweep in from a corner.
@@ -121,16 +122,16 @@ export function LibraryPicker() {
           Backlog
         </span>
         <div className="flex-1" />
-        <button
-          type="button"
-          onClick={openSettings}
-          title="Settings & admin"
+        <Link
+          href="/settings/"
+          title="Settings"
+          aria-label="Settings"
           className="max-[720px]:min-h-10 flex max-w-[230px] cursor-pointer items-center gap-[7px] rounded-lg border bg-topchip px-[11px] py-1.5 font-mono text-[11px] text-muted transition-[color,border-color,background] duration-250 hover:text-text"
           style={{ borderColor: chipBorder }}
         >
           <GearIcon />
           <span className="truncate">{user?.email}</span>
-        </button>
+        </Link>
         <button
           type="button"
           onClick={signOut}

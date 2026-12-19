@@ -131,7 +131,7 @@ describe("ProfilePage", () => {
       expect(screen.queryByText("Public one")).toBeNull();
       expect(screen.queryByRole("tab")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
-      expect(openSettings).toHaveBeenCalled();
+      expect(openSettings).toHaveBeenCalledWith("profile");
     });
   });
 

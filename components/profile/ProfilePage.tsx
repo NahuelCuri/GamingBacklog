@@ -203,7 +203,7 @@ function Ready({ profile, shared, trips, isOwner, mode, setMode, viewerId, shari
       {isOwner && mode === "visitor" && !profile.isPublic && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-wd bg-card px-[14px] py-3 text-[13px] text-text2">
           <span>Your profile is private, so visitors see nothing. Make it public in Settings.</span>
-          <button type="button" onClick={openSettings} className={accentButton + small}>
+          <button type="button" onClick={() => openSettings("profile")} className={accentButton + small}>
             Open Settings
           </button>
         </div>

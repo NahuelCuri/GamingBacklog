@@ -1,7 +1,7 @@
 "use client";
 
 // App shell state shared by the home picker and every collection page:
-// visible libraries, theme mode, the Settings modal, and page switching with
+// visible libraries, theme mode, the way into /settings/, and page switching with
 // the legacy colour-wipe transition.
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -10,8 +10,9 @@ import { LIBRARIES, LIBRARY_KEYS, type LibraryKey } from "@/config/libraries";
 import { useAuth } from "@/lib/auth";
 import { loadVisibleLibs, saveVisibleLibs, toggleLib as toggleLibPure } from "@/lib/prefs";
 import { rememberLast } from "@/lib/home";
+import { SETTINGS_PATH, withSlash } from "@/lib/paths";
 import { applyTheme, readTheme, subscribeTheme, type ThemeMode } from "@/lib/theme";
-import { SettingsModal } from "@/components/settings/SettingsModal";
+import type { SettingsKey } from "@/components/settings/SettingsSection";
 
 const WIPE_MS = 430;
 /** Back to home from a library: fade in its background, then close it into the library's home tile. */
@@ -31,9 +32,10 @@ interface ShellContextValue {
   toggleLib(key: LibraryKey): void;
   themeMode: ThemeMode;
   setThemeMode(m: ThemeMode): void;
-  settingsOpen: boolean;
-  openSettings(): void;
-  closeSettings(): void;
+  /** Go to /settings/ (optionally scrolled to a section). No wipe: that is the library-switch signature. */
+  openSettings(section?: SettingsKey): void;
+  /** Where Settings' back link leads: the last route that wasn't Settings. */
+  settingsReturn: { href: string; label: string };
   /** Go to a library (null = home) behind the wipe overlay; `from` makes it a circle grown from that point. */
   navigate(target: LibraryKey | null, from?: WipeOrigin): void;
 }
@@ -41,6 +43,17 @@ interface ShellContextValue {
 const ShellContext = createContext<ShellContextValue | null>(null);
 
 const hrefOf = (k: LibraryKey | null) => (k ? `/${k}/` : "/");
+
+const DEFAULT_RETURN = { href: "/", label: "libraries" };
+
+/** Where Settings' back link goes for a route: the library, the profile page, or home. */
+function returnFor(path: string, search: string): { href: string; label: string } {
+  const pathname = withSlash(path);
+  const lib = libraryFromPath(pathname);
+  if (lib) return { href: pathname + search, label: LIBRARIES.find((l) => l.key === lib)?.label ?? lib };
+  if (pathname === "/u/") return { href: pathname + search, label: "profile" };
+  return DEFAULT_RETURN;
+}
 
 export function libraryFromPath(pathname: string | null): LibraryKey | null {
   const seg = (pathname || "/").split("/").filter(Boolean)[0];
@@ -68,7 +81,13 @@ export function ShellProvider({ children }: { children: ReactNode }) {
     setUserLibs({ uid, libs });
   }
   const themeMode = useSyncExternalStore(subscribeTheme, readTheme, () => "dark" as const);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // The last route that wasn't Settings, for its back link (adjusted during render, like the libraries above;
+  // the server render has no location and keeps the default).
+  const [settingsReturn, setSettingsReturn] = useState(DEFAULT_RETURN);
+  if (pathname && withSlash(pathname) !== SETTINGS_PATH && typeof location !== "undefined") {
+    const next = returnFor(pathname, location.search);
+    if (next.href !== settingsReturn.href || next.label !== settingsReturn.label) setSettingsReturn(next);
+  }
   const [wipeState, setWipe] = useState<{ phase: WipePhase; target: LibraryKey | null; from?: WipeOrigin; into?: LibraryKey; pushed?: boolean }>({
     phase: null,
     target: null,
@@ -140,18 +159,16 @@ export function ShellProvider({ children }: { children: ReactNode }) {
       },
       themeMode,
       setThemeMode: applyTheme,
-      settingsOpen,
-      openSettings: () => setSettingsOpen(true),
-      closeSettings: () => setSettingsOpen(false),
+      openSettings: (section) => router.push(SETTINGS_PATH + (section ? "#" + section : "")),
+      settingsReturn,
       navigate,
     }),
-    [current, libs, uid, themeMode, settingsOpen, navigate],
+    [current, libs, uid, themeMode, settingsReturn, router, navigate],
   );
 
   return (
     <ShellContext.Provider value={value}>
       {children}
-      {settingsOpen && <SettingsModal />}
       <WipeOverlay phase={wipe.phase} target={wipe.target} from={wipe.from} into={wipe.into} light={themeMode === "light"} />
     </ShellContext.Provider>
   );
