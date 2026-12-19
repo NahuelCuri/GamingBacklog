@@ -1606,7 +1606,12 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 503 tes
    - `reader.cards` returns a friend's card; `reader.sharedItemsOf` with two owners returns both in one call and `[]` for an owner who shares nothing.
    - `searchProfiles`: finds a public profile by a handle fragment and by display name; doesn't find a private one; `"%"` and `"_"`-containing queries don't match everything (e.g. `"a%"` finds nothing when no handle contains `a%`).
 
-#### S8c: the People tab
+#### S8c: the People tab ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 516 tests (13 new), `test:db` 137, lint baseline `{}`. `verify --db` desktop and mobile pass; checked on `dev:local` with two friends (one featured, one automatic), a private own item (left out), a public stranger found by search, Add friend → Request sent, and `&t=games` opening the profile's Games tab.
+- **Deviations accepted:** `CollectionCtx.peopleAvailable` is optional (other hand-built test contexts would otherwise need edits); it also requires `useProfileReader()`; `useFriends` is called once in `People` and passed to the search, so Add friend / Accept update both.
+- **Fixed in review:** the whole view was gated on the friends' cards loading, so Accept (which changes the friend list and refetches them) unmounted the search and lost its results. Each section now waits for its own data; a test covers it.
+- **Note:** `verify` makes Next rewrite `tsconfig.json` (adds `.next-verify` types); revert it before committing.
 
 **Goal:** in Games, Books and Movies, signed in, a **People** tab shows your own card ("How friends see you"), your friends' cards, and a search for public profiles with Add friend. A card opens that person's profile on the same library's tab. Read-only except Add friend / Accept; editing your card is S8d.
 

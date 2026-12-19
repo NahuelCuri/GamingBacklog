@@ -68,6 +68,26 @@ describe("ProfilePage", () => {
     expect(screen.queryAllByText("Backlog").filter((n) => n.getAttribute("translate") !== "no")).toEqual([]);
   });
 
+  describe("t= picks the tab", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
+    const both = () => reader([shared("games", { id: "g1", title: "Hades" }), shared("books", { id: "b1", title: "Dune" })]);
+
+    it("opens Books when the owner shares books", async () => {
+      window.history.replaceState(null, "", "/u/?h=owner_x&t=books");
+      view(both());
+      expect(await screen.findByText("Dune")).toBeTruthy();
+      expect(screen.getByRole("tab", { name: /Books/ }).getAttribute("aria-selected")).toBe("true");
+      expect(screen.queryByText("Hades")).toBeNull();
+    });
+
+    it("falls back to the first tab when that tab has nothing", async () => {
+      window.history.replaceState(null, "", "/u/?h=owner_x&t=movies");
+      view(both());
+      expect(await screen.findByText("Hades")).toBeTruthy();
+      expect(screen.getByRole("tab", { name: /Games/ }).getAttribute("aria-selected")).toBe("true");
+    });
+  });
+
   it("shows the review when a row is expanded", async () => {
     view(reader([shared("games", { id: "g1", title: "Hades", review: "Great run after run." })]));
     const row = await screen.findByRole("button", { name: /Hades/ });

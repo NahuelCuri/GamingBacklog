@@ -285,6 +285,12 @@ describe("tabs a collection lacks", () => {
     expect(hasView(COLLECTIONS.expenses, "roulette")).toBe(false);
     expect(hasView(COLLECTIONS.games, "stats")).toBe(true);
   });
+
+  it("shows People only when sharing makes it available", () => {
+    expect(hasView(COLLECTIONS.games, "people")).toBe(false);
+    expect(hasView(COLLECTIONS.games, "people", true)).toBe(true);
+    expect(readUrlState("?view=people").view).toBe("people");
+  });
 });
 
 describe("display currency", () => {

@@ -24,7 +24,7 @@ import { dockShift, useCollectionCtx } from "./CollectionContext";
 import { LibrarySharingDialog } from "./sharing/LibrarySharingDialog";
 
 export function CollectionHeader() {
-  const { cfg, collection, data, actions, currency, isMobile, url, setUrl, openAdd } = useCollectionCtx();
+  const { cfg, collection, data, actions, currency, isMobile, peopleAvailable, url, setUrl, openAdd } = useCollectionCtx();
   const { navigate, openSettings, libs } = useShell();
   const { user, signOut } = useAuth();
   const [notice, setNotice] = useState("");
@@ -50,6 +50,7 @@ export function CollectionHeader() {
     { view: "stats", label: "Stats" },
     { view: "months", label: cfg.months?.label || "Months" },
     { view: "roulette", label: "Roulette" },
+    { view: "people", label: "People" },
   ];
 
   const onImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -112,7 +113,7 @@ export function CollectionHeader() {
   
           <PillGroup role="tablist" label="Views" style={{ flex: isMobile ? "1 1 100%" : "0 0 auto", order: isMobile ? 3 : 0 }}>
             {tabs
-              .filter((t) => hasView(cfg, t.view))
+              .filter((t) => hasView(cfg, t.view, peopleAvailable))
               .map((t) => (
                 <Pill
                   key={t.view}
