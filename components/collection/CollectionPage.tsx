@@ -22,12 +22,15 @@ import { useGoals, useGoalStore } from "@/lib/hooks/useGoals";
 import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import { hasView } from "@/lib/collection/url-state";
 import { useUrlState } from "@/lib/hooks/useUrlState";
+import { SHARED_COLLECTIONS } from "@/lib/sharing/store";
+import { useProfileReader, useSharingStore } from "@/lib/sharing/useSharing";
 import { CollectionContext, dockShift, type CollectionCtx } from "./CollectionContext";
 import { CollectionHeader } from "./CollectionHeader";
 import { ItemModal, type ModalState } from "./ItemModal";
 import { LibraryFab } from "./LibraryFab";
 import { LibraryView } from "./LibraryView";
 import { MonthsView } from "./MonthsView";
+import { PeopleView } from "./people/PeopleView";
 import { RouletteView } from "./RouletteView";
 import { ShareCardDialog } from "./share/ShareCardDialog";
 import { ShareImageDialog } from "./share/ShareImageDialog";
@@ -84,7 +87,13 @@ export function CollectionBody({
   const wide = !useIsMobile(`(max-width: ${DOCK_MIN - 1}px)`);
   const { money, toggle: currency } = useCurrency(cfg.currency);
   const [rawUrl, setUrl] = useUrlState();
-  const url = useMemo(() => (hasView(cfg, rawUrl.view) ? rawUrl : { ...rawUrl, view: "library" as const }), [cfg, rawUrl]);
+  const sharing = useSharingStore();
+  const reader = useProfileReader();
+  const peopleAvailable = !!sharing && !!reader && (SHARED_COLLECTIONS as readonly string[]).includes(collection);
+  const url = useMemo(
+    () => (hasView(cfg, rawUrl.view, peopleAvailable) ? rawUrl : { ...rawUrl, view: "library" as const }),
+    [cfg, rawUrl, peopleAvailable],
+  );
   const [modal, setModal] = useState<ModalState | null>(null);
   const [shareItem, setShareItem] = useState<Item | null>(null);
   const [statsImage, setStatsImage] = useState(false);
@@ -182,14 +191,14 @@ export function CollectionBody({
 
   const ctx = useMemo<CollectionCtx>(
     () => ({
-      collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem,
+      collection, cfg, data, items, actions, goals, money, currency, isMobile, peopleAvailable, url, setUrl, month, setMonth, openAdd, openEdit, removeItem,
       editingId,
       dockOpen: docked,
       setDockSlot: dockable ? setDockSlot : undefined,
       openShare: setShareItem,
       openStatsImage: () => setStatsImage(true),
     }),
-    [collection, cfg, data, items, actions, goals, money, currency, isMobile, url, setUrl, month, setMonth, openAdd, openEdit, removeItem, editingId, docked, dockable],
+    [collection, cfg, data, items, actions, goals, money, currency, isMobile, peopleAvailable, url, setUrl, month, setMonth, openAdd, openEdit, removeItem, editingId, docked, dockable],
   );
 
   return (
@@ -233,6 +242,7 @@ export function CollectionBody({
           {all && url.view === "stats" && <StatsView />}
           {all && url.view === "months" && <MonthsView />}
           {all && url.view === "roulette" && <RouletteView />}
+          {all && url.view === "people" && sharing && reader && <PeopleView store={sharing} reader={reader} />}
         </main>
         {form && (docked ? createPortal(form, dockSlot!) : form)}
         {statsImage && <ShareImageDialog onClose={() => setStatsImage(false)} />}

@@ -63,6 +63,13 @@ describe("LibrarySharingDialog", () => {
     expect(screen.getByText(/Not saved yet/)).toBeTruthy();
   });
 
+  it("shows the Your card section once loaded", async () => {
+    setup();
+    await screen.findByText("Your card");
+    await screen.findByText("Stats on your card");
+    screen.getByRole("button", { name: "Save card" });
+  });
+
   it("saves both audiences' rules", async () => {
     const { store } = setup();
     await screen.findByText(/Not saved yet/);
@@ -85,7 +92,7 @@ describe("LibrarySharingDialog", () => {
   it("shows the notice for a private profile only", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Open Settings" }));
-    expect(openSettings).toHaveBeenCalled();
+    expect(openSettings).toHaveBeenCalledWith("profile");
     cleanup();
     setup({ profile: { userId: "me", handle: "me_user", displayName: null, isPublic: true } });
     await screen.findByText("Your profile is public.");

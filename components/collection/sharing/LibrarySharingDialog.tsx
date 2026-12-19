@@ -8,6 +8,7 @@ import { accentButton, secondaryButton } from "@/components/ui/Pills";
 import { useLibrarySharing } from "@/lib/sharing/useSharing";
 import { SHARED_COLLECTIONS, SHARING_VISIBILITY_LABELS, type Audience, type SharingStore, type Visibility } from "@/lib/sharing/store";
 import { useCollectionCtx } from "../CollectionContext";
+import { CardEditor } from "./CardEditor";
 import { VisibilityPicker } from "./VisibilityPicker";
 
 const errorBox = "rounded-[9px] border border-neg/25 bg-neg/8 px-3 py-2.5 text-xs text-neg";
@@ -98,7 +99,7 @@ export function LibrarySharingDialog({ store, onClose }: { store: SharingStore; 
             ) : (
               <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-wd bg-card px-[14px] py-3 text-muted">
                 <span className="min-w-0 flex-1">Your profile is private: only friends see your shared items, even ones marked Public.</span>
-                <button type="button" onClick={openSettings} className={secondaryButton + " px-3 py-1.5 text-[12.5px]"}>
+                <button type="button" onClick={() => openSettings("profile")} className={secondaryButton + " px-3 py-1.5 text-[12.5px]"}>
                   Open Settings
                 </button>
               </div>
@@ -152,6 +153,13 @@ export function LibrarySharingDialog({ store, onClose }: { store: SharingStore; 
               )}
             </div>
           </div>
+
+          {c && (
+            <div className="mb-5">
+              <Eyebrow>Your card</Eyebrow>
+              <CardEditor store={store} c={c} cfg={cfg} items={items} fields={fields} rulesFriends={sharing.rules.friends} />
+            </div>
+          )}
 
           <div className="mb-1">
             <Eyebrow>All items</Eyebrow>

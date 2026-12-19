@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { CaretRightIcon, CloseIcon } from "@/components/icons";
 import { DatePicker } from "@/components/ui/DatePicker";
-import { accentButton, closeButton, dangerButton, neutralButton, toggleChip } from "@/components/ui/Pills";
+import { accentButton, closeButton, dangerButton, neutralButton, secondaryButton, toggleChip } from "@/components/ui/Pills";
 import {
   comboSuggestions, enumNext, fieldsHiddenBy, findDuplicate, groupVisible, isDraftValid, itemFromDraft, tagInputKey,
   tagSuggestions, withTag, withoutTag, type Draft,
@@ -14,6 +14,7 @@ import type { Item, ModalField } from "@/lib/collection/types";
 import { useDialog } from "@/lib/hooks/useDialog";
 import { applyLookup, cleanIsbn, lookupIsbn } from "@/lib/lookup";
 import { SHARED_COLLECTIONS } from "@/lib/sharing/store";
+import { useMyCard, useSharingStore } from "@/lib/sharing/useSharing";
 import { useCollectionCtx } from "./CollectionContext";
 import { VisibilityPicker } from "./sharing/VisibilityPicker";
 
@@ -95,6 +96,16 @@ export function ItemModal({
   const moreFields = moreGroups.flatMap((g) => g.fields);
   // Docked, a short number (score) leaves its group to sit beside the status buttons.
   const beside = docked ? mainGroups.flatMap((g) => g.fields).find((f) => f.dockBeside) : undefined;
+  const sharing = useSharingStore();
+  const c = SHARED_COLLECTIONS.find((x) => x === cfg.key) ?? null;
+  const draftId = typeof draft.id === "string" && draft.id ? draft.id : null;
+  const myCard = useMyCard(isEdit ? sharing : null, c);
+  const [featureMsg, setFeatureMsg] = useState<"not_found" | "error" | null>(null);
+  // Saves at once; it isn't part of the item's Save, doesn't close the form and leaves the draft clean.
+  const feature = async (featuredId: string | null) => {
+    const result = await myCard.save({ featuredId, stats: myCard.card?.stats ?? [] });
+    setFeatureMsg(result === "ok" ? null : result);
+  };
   const [more, setMore] = useState(() => isEdit && moreFields.some((f) => f.kind !== "toggle" && draft[f.key] != null && draft[f.key] !== ""));
 
   const patch = (fields: Record<string, unknown>) => setModal((m) => (m ? { ...m, draft: { ...m.draft, ...fields } } : m));
@@ -528,6 +539,29 @@ export function ItemModal({
             <div>
               <div className={lab}>Visible to</div>
               <VisibilityPicker value={draftVisibility} onChange={(v) => set("visibility", v)} />
+              {isEdit && sharing && c && draftId && myCard.loaded && (
+                <div className="mt-3">
+                  <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
+                    {myCard.card?.featuredId === draftId ? (
+                      <>
+                        <span className="text-text2">Featured on your card</span>
+                        <button type="button" onClick={() => void feature(null)} className={secondaryButton + " px-3 py-1 text-[12.5px]"}>
+                          Remove
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => void feature(draftId)} className={secondaryButton + " px-3 py-1 text-[12.5px]"}>
+                        Feature on my card
+                      </button>
+                    )}
+                  </div>
+                  {draftVisibility !== "friends" && draftVisibility !== "public" && (
+                    <div className="mt-1.5 text-[11.5px] text-dim">Only you can see this item. Friends see your card&apos;s automatic pick until you share it.</div>
+                  )}
+                  {featureMsg === "not_found" && <div className="mt-1.5 text-[11.5px] text-dim">Save the item first, then try again.</div>}
+                  {featureMsg === "error" && myCard.error && <div className="mt-1.5 text-[11.5px] text-neg">{myCard.error}</div>}
+                </div>
+              )}
             </div>
           )}
         </div>

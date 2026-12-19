@@ -130,6 +130,73 @@ describe("sharing store", () => {
     expect(friendsView?.item).not.toHaveProperty("hours");
   });
 
+  describe("profile cards and search", () => {
+    let O: TestUser;
+    let sO: SharingStore;
+    let oGame: string;
+
+    beforeAll(async () => {
+      O = await createUser("sst-o");
+      sO = supabaseSharingStore(O.client, O.id);
+      oGame = tid("g");
+      await supabaseStore(O.client, "games", O.id).putOne({ id: oGame, title: "Owned by O" });
+    });
+
+    afterAll(async () => {
+      await deleteUsers([O]);
+    });
+
+    it("setCard and myCard round-trip", async () => {
+      expect(await sO.myCard("games")).toBeNull();
+      expect(await sO.setCard("games", { featuredId: oGame, stats: ["count:", "avg:score"] })).toBe("ok");
+      expect(await sO.myCard("games")).toEqual({ featuredId: oGame, stats: ["count:", "avg:score"] });
+      expect(await sO.setCard("games", { featuredId: null, stats: [] })).toBe("ok");
+      expect(await sO.myCard("games")).toEqual({ featuredId: null, stats: [] });
+      expect(await sO.myCard("books")).toBeNull();
+    });
+
+    it("setCard with another user's game is not_found", async () => {
+      expect(await sO.setCard("games", { featuredId: g2, stats: [] })).toBe("not_found");
+    });
+
+    it("reader.cards returns a friend's card; sharedItemsOf takes several owners", async () => {
+      await sO.updateProfile({ isPublic: false });
+      expect(await sF.requestFriend((await sO.myProfile()).handle)).toBe("pending");
+      await sO.respondFriend(F.id, true);
+      await sO.setCard("games", { featuredId: oGame, stats: ["count:"] });
+      const reader = supabaseProfileReader(F.client);
+      const cards = await reader.cards("games", [O.id, E.id]);
+      expect(cards.get(O.id)).toEqual({ featuredId: oGame, stats: ["count:"] });
+      expect(cards.has(E.id)).toBe(false);
+      expect((await reader.cards("games", [])).size).toBe(0);
+
+      // A is public with g2 shared by the "reader" case above.
+      const both = await reader.sharedItemsOf("games", [A.id, O.id]);
+      expect([...both.keys()].sort()).toEqual([A.id, O.id].sort());
+      expect(both.get(A.id)?.map((x) => x.item.id)).toContain(g2);
+      expect(both.get(O.id)).toEqual([]);
+      expect((await reader.sharedItemsOf("games", [])).size).toBe(0);
+    });
+
+    it("searchProfiles finds public profiles only and escapes wildcards", async () => {
+      const reader = supabaseProfileReader(E.client);
+      const handleO = (await sO.myProfile()).handle;
+      const nameO = `Zorbulax ${runId}`;
+      await sO.updateProfile({ displayName: nameO, isPublic: true });
+      expect((await reader.searchProfiles(handleO.slice(1, -1))).map((p) => p.userId)).toContain(O.id);
+      expect((await reader.searchProfiles("zorbulax")).map((p) => p.userId)).toEqual([O.id]);
+      expect(await reader.searchProfiles("z")).toEqual([]);
+
+      await sO.updateProfile({ isPublic: false });
+      expect((await reader.searchProfiles("zorbulax")).map((p) => p.userId)).toEqual([]);
+      await sO.updateProfile({ isPublic: true });
+
+      expect(await reader.searchProfiles("zor%")).toEqual([]);
+      expect(await reader.searchProfiles("z_rbulax")).toEqual([]);
+      expect(await reader.searchProfiles("%%")).toEqual([]);
+    });
+  });
+
   describe("trips", () => {
     let T: string;
     let base: Trip;

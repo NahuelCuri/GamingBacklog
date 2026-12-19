@@ -2,6 +2,7 @@
 
 // Sticky collection top bar: brand (back to picker), view tabs, add, settings
 // and an overflow menu with backup export/import and sign out.
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import { COLLECTION_KEYS } from "@/config/collections";
 import { LIBRARIES } from "@/config/libraries";
@@ -23,7 +24,7 @@ import { dockShift, useCollectionCtx } from "./CollectionContext";
 import { LibrarySharingDialog } from "./sharing/LibrarySharingDialog";
 
 export function CollectionHeader() {
-  const { cfg, collection, data, actions, currency, isMobile, url, setUrl, openAdd } = useCollectionCtx();
+  const { cfg, collection, data, actions, currency, isMobile, peopleAvailable, url, setUrl, openAdd } = useCollectionCtx();
   const { navigate, openSettings, libs } = useShell();
   const { user, signOut } = useAuth();
   const [notice, setNotice] = useState("");
@@ -49,6 +50,7 @@ export function CollectionHeader() {
     { view: "stats", label: "Stats" },
     { view: "months", label: cfg.months?.label || "Months" },
     { view: "roulette", label: "Roulette" },
+    { view: "people", label: "People" },
   ];
 
   const onImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -83,7 +85,7 @@ export function CollectionHeader() {
       : []),
     { label: "Export", title: "Export backup (JSON)", disabled: !ready, onSelect: onExport },
     { label: "Import", title: "Import JSON", disabled: !ready, onSelect: onPickImport },
-    ...(isMobile ? [{ label: "Settings", onSelect: openSettings }] : []),
+    ...(isMobile ? [{ label: "Settings", onSelect: () => openSettings() }] : []),
     { label: "Sign out", separated: true, onSelect: signOut },
   ];
 
@@ -111,7 +113,7 @@ export function CollectionHeader() {
   
           <PillGroup role="tablist" label="Views" style={{ flex: isMobile ? "1 1 100%" : "0 0 auto", order: isMobile ? 3 : 0 }}>
             {tabs
-              .filter((t) => hasView(cfg, t.view))
+              .filter((t) => hasView(cfg, t.view, peopleAvailable))
               .map((t) => (
                 <Pill
                   key={t.view}
@@ -156,16 +158,15 @@ export function CollectionHeader() {
   
           <div className={"flex items-center gap-2" + (isMobile ? "" : " ml-[2px] border-l border-wf pl-3")}>
             {!isMobile && (
-              <button
-                type="button"
-                onClick={openSettings}
-                title="Settings & admin"
-                aria-label="Settings and admin"
+              <Link
+                href="/settings/"
+                title="Settings"
+                aria-label="Settings"
                 className={chipButton + " flex max-w-[190px] items-center gap-1.5 py-1.5 font-mono text-[11px] not-disabled:hover:border-accent"}
               >
                 <GearIcon size={12.5} />
                 <span className="truncate">{user?.email}</span>
-              </button>
+              </Link>
             )}
             <OverflowMenu entries={menu} />
             <input

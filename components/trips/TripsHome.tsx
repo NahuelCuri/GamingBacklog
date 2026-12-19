@@ -2,6 +2,7 @@
 
 // Trips home: every trip as a card with its cover, dates, counts, companions
 // and budget bar.
+import Link from "next/link";
 import { GearIcon, PencilIcon, PinIcon, PlusIcon } from "@/components/icons";
 import { useShell } from "@/components/shell/ShellProvider";
 import { useAuth } from "@/lib/auth";
@@ -11,7 +12,7 @@ import { Button, IconButton } from "./ui";
 
 export function TripsHome() {
   const { data, access, openTrip, newTrip, editTrip } = useTripCtx();
-  const { navigate, openSettings } = useShell();
+  const { navigate } = useShell();
   const { user, signOut } = useAuth();
   const n = data.trips.length;
 
@@ -26,10 +27,15 @@ export function TripsHome() {
             <span aria-hidden className="font-mono text-2xs text-muted">{"// trips"}</span>
           </button>
           <div className="flex-1" />
-          <Button size="sm" variant="secondary" onClick={openSettings} aria-label="Settings and admin" title="Settings & admin" className="max-w-[200px] font-mono font-normal">
+          <Link
+            href="/settings/"
+            aria-label="Settings"
+            title="Settings"
+            className="inline-flex h-8 max-w-[200px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-wh bg-surface px-3 font-mono text-xs font-normal whitespace-nowrap text-text2 transition-[background-color,border-color,color,filter,transform] duration-150 hover:border-wl hover:text-text active:translate-y-px pointer-coarse:h-10"
+          >
             <GearIcon size={13} />
             <span className="truncate">{user?.email}</span>
-          </Button>
+          </Link>
           <Button size="sm" variant="ghost" onClick={signOut}>
             Sign out
           </Button>

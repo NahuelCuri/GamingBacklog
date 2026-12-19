@@ -2,12 +2,13 @@
 // filtered view is linkable and survives refresh and the back button.
 import type { CollectionConfig } from "./types";
 
-export type CollectionView = "library" | "stats" | "months" | "roulette";
+export type CollectionView = "library" | "stats" | "months" | "roulette" | "people";
 
-export const VIEWS: CollectionView[] = ["library", "stats", "months", "roulette"];
+export const VIEWS: CollectionView[] = ["library", "stats", "months", "roulette", "people"];
 
-/** Does this collection have the tab? (`?view=months` on Games falls back to the library.) */
-export function hasView(cfg: CollectionConfig, view: CollectionView): boolean {
+/** Does this collection have the tab? (`?view=months` on Games falls back to the library.) `people` depends on sharing, not the config. */
+export function hasView(cfg: CollectionConfig, view: CollectionView, people = false): boolean {
+  if (view === "people") return people;
   if (view === "months") return !!cfg.months;
   if (view === "roulette") return !!cfg.roulette;
   return true;

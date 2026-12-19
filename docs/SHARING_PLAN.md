@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done (database, on production since 2026-12-19). S7b done (client data layer, not released). S7c done (Trip Planner UI, not released). S7d done (profile Trips tab, not released).
+Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People view and profile cards) planned 2026-12-19.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -43,6 +43,7 @@ The design (three layers: profile, item `visibility`, field rules; the tables; t
 | S5 | UI: per-library sharing settings (fields per audience, default visibility); visibility on the item modal and in bulk | implementer |
 | S6 | UI: read-only profile page `/u/?h=<handle>` built from the views; "Preview as friend / visitor" | implementer |
 | S7 | Trips: per-trip rules and settings, `trips_shared` / `trip_cards_shared` with date rounding (S7a–d, see S7) | [opus] for S7a, the DB part |
+| S8 | People: a People tab in each library listing friends as cards each person sets up; search public profiles (S8a–d, see S8) | [opus] for S8a, the DB part |
 
 Each step is expanded in full just before it is done. S1 is expanded below; the rest are one-liners until then.
 
@@ -1439,3 +1440,313 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 478 tes
 3. `lib/sharing/tripDates.test.ts`: each mode's line, including a month range across two months and "1 day". Pin the locale the way other `lib/intl` tests do.
 4. `components/profile/ProfilePage.test.tsx`: a visitor sees the Trips tab with the trip, its date line and its cards grouped by day, and no tab when no trips are shared; the owner's Friend / Visitor preview switches what the trip shows; a trip shared with the owner by someone else isn't in their preview.
 5. `npm run verify -- --url http://localhost:3000 profile` and `--mobile`; the main session checks it on `dev:local` as owner, friend and visitor.
+
+### S8: People
+
+**Goal:** in Games, Books and Movies, a **People** tab lists the user's friends, one card per person. Each person decides what their card shows: a featured item and up to four stats. Below the friends, a search finds public profiles by handle or name, with Add friend.
+
+**Decisions (2026-12-19, with the user)**
+- **People live in each library, not in Settings.** Settings is for configuration. A Games card shows games, a Books card books.
+- **Stats come only from items the viewer can see.** They're computed in the viewer's browser from `<c>_shared`, so nothing new leaks: if you share 10 of 200 games, your card counts 10. No server-side aggregates.
+- **A card is never empty.** With nothing set up, it shows an automatic one: the item in the library's "current" status (Playing / Reading / Watching), plus that library's default stats.
+- **Your own card comes first,** labelled "How friends see you", built in the browser like the profile page's Friend preview (S6).
+- **Public profiles become searchable by signed-in users.** This changes S1's "Profiles aren't a public directory". The RLS already lets any signed-in user read public profiles; S8 only adds a search box over them. Private profiles stay unfindable. Anon gets no search (it has no app).
+- **No "sort by recent activity".** The shared views carry no `updated_at`, and games have no finish date, only `year_completed`. Friends are sorted by: has a current item first, then display name / handle. A later step could expose a coarse "last active" if wanted.
+- **The card is set up where sharing already is:** a "Your card" section in the library's ⋯ → Sharing dialog, plus "Feature on my card" in an item's form.
+
+| Step | What | Who |
+|---|---|---|
+| S8a | Database: `profile_cards` table, RLS, owner check on the featured item, tests | [opus] |
+| S8b | Client data layer: card read/write, batch reads of friends' shared items, profile search; pure `lib/sharing/cards.ts` | implementer |
+| S8c | UI: the People tab (your card, friends' cards, search with Add friend); profile link to the right tab | implementer |
+| S8d | UI: card editor in the Sharing dialog and "Feature on my card" in the item form | implementer |
+
+S8b depends on S8a's types; S8c and S8d both depend on S8b. S8c and S8d touch different files except that S8c's "Edit" link opens the Sharing dialog, so do them one after the other (S8c first).
+
+**Survey (2026-12-19)**
+- **Item ids are `text`;** the primary key of games / books / movies is `(user_id, id)`. So `featured_id` is `text`, and "is it yours" is a lookup on `(user_id, id)`.
+- **Profiles RLS** (`profiles_select_signed_in`): own, friends, pending requests (any `friendships` row) and public. Anon: public only. A policy that checks `exists (select 1 from public.profiles p where p.user_id = …)` therefore inherits exactly "can read this person's profile", because RLS on `profiles` applies inside the subquery.
+- **The views** return `id`, `user_id`, `audience` and the allowed columns. No timestamps.
+- **Stats:** `cfg.stats.summary` (`MetricSpec[]`, `lib/collection/types.ts`) and `metric(cfg, items, spec)` (`lib/collection/stats.ts`) already compute every library's summary numbers. Cards reuse them:
+  - Games: Total, Played, Playing, Backlog, Hours tracked, Avg score, Completion, Backlog hours, Pace vs HLTB are card-eligible. Owned (`owned`) and Cost / hour (`price`) are not: those fields are never shareable.
+  - Books: all eight, including Pages / day (`started` / `finished` are shareable).
+  - Movies: all eight, including Vs IMDb (`imdb` is shareable).
+- **Current status:** `playing` (games), `reading` (books), `watching` (movies). Each is the first entry of `cfg.statuses`, but S8b names them explicitly rather than rely on order.
+- **Views and tabs:** `CollectionView` is `"library" | "stats" | "months" | "roulette"` (`lib/collection/url-state.ts`), shown when `hasView(cfg, view)`. People depends on the sharing store, not on the config, so the tab is shown when `useSharingStore()` isn't null (hidden on `/dev/preview` and signed out).
+- **The profile page's tab isn't in the URL** (`ProfilePage` keeps it in state), so a card can't link to "their Games" yet. S8c adds `&t=<collection>`.
+- **`useOwnPreview`** already builds the owner's items as friends would see them; "How friends see you" reuses it.
+- **Reads:** `ProfileReader.sharedItems(c, ownerId)` is one query per owner. With a handful of friends that's fine, but S8b adds a batch version (`.in("user_id", ids)`) so the People tab makes two queries, not 2×N.
+
+#### S8a: database [opus] ✅ (2026-12-19, local only)
+
+Done by the main session. Migration `20261219183514_profile_cards.sql`; `tests/db/profile-cards.db.test.ts` has 7 cases. `npm run check` 486 tests, `test:db` 133, lint baseline `{}`.
+- **As planned,** plus: `revoke all` on `private.check_featured_item()`, and the trigger fires only on `featured_id` / `collection` / `user_id` changes, so saving stats alone doesn't re-check a stale featured id.
+- **Checked:** `authenticated` has no TRUNCATE, `anon` only SELECT, nobody can EXECUTE the trigger function. Dropping the trigger makes the featured-item case fail.
+- **Production:** not pushed. It goes with the S8 release, after a backup and the user's OK.
+
+
+**Goal:** a per-user, per-library card setting that anyone who can read the person's profile can read, and only the owner can write.
+
+**Files**
+- `supabase/migrations/<ts>_profile_cards.sql` (`npx supabase migration new profile_cards`)
+- `lib/db/types.ts` (regenerated, `npm run db:types`)
+- `tests/db/profile-cards.db.test.ts` (new)
+
+**Changes**
+```sql
+create table public.profile_cards (
+  user_id     uuid not null references auth.users on delete cascade,
+  collection  text not null check (collection in ('games', 'books', 'movies')),
+  featured_id text,                                   -- an item id in that collection, or null = automatic
+  stats       text[] not null default '{}'
+              check (cardinality(stats) <= 4 and array_position(stats, null) is null),
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, collection)
+);
+create trigger profile_cards_set_updated_at before update on public.profile_cards
+  for each row execute function public.set_updated_at();
+```
+- **Owner check on `featured_id`:** a `BEFORE INSERT OR UPDATE` trigger function `private.check_featured_item()`, `security definer`, `set search_path = ''`. When `featured_id` is not null, it must exist in `public.games` / `books` / `movies` (by `new.collection`) with `user_id = new.user_id`; otherwise `raise exception … using errcode = '23503'`. No FK: the target table varies, and deleting the item mustn't fail. A deleted featured item leaves a stale id; the client falls back to automatic.
+- **Stat keys aren't validated in SQL.** They come from the app's config (S8b's `statKey`); the client ignores unknown keys.
+- **RLS:**
+  ```sql
+  alter table public.profile_cards enable row level security;
+  create policy read_if_profile_readable on public.profile_cards
+    for select to anon, authenticated
+    using (exists (select 1 from public.profiles p where p.user_id = profile_cards.user_id));
+  create policy own_write on public.profile_cards
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
+  revoke all on public.profile_cards from public, anon, authenticated;
+  grant select on public.profile_cards to anon, authenticated;
+  grant insert, update, delete on public.profile_cards to authenticated;
+  ```
+  (As in S7a, revoke-all first removes Supabase's default TRUNCATE / TRIGGER / REFERENCES.)
+- **Featured id and privacy:** a friend can read `featured_id` even if that item is private. An id is an opaque string and the item stays unreadable, so this leaks only "some item exists". The client shows a featured item only when it's in the viewer's shared items.
+
+**Don't**
+- Touch the `*_shared` views, `profiles` policies or any existing table.
+- Add stats computed in SQL.
+- Push to production: that's the user's call, after a backup, at release time.
+
+**Verify**
+1. `npm run db:reset`, `npm run db:types`, `npm run test:db`. New cases in `tests/db/profile-cards.db.test.ts`, with users O (owner), F (O's friend), S (signed-in stranger) and anon:
+   - O inserts, updates and deletes O's cards; `updated_at` moves on update.
+   - O can't write a card with `user_id` = F (RLS).
+   - F reads O's card while O's profile is private; S and anon don't.
+   - O's profile public: S and anon read it; neither can insert, update or delete it.
+   - A pending request (S asked O) lets S read O's card, the same as O's profile.
+   - `featured_id` of O's own game works; F's game id, or an id that doesn't exist, raises `23503`; a book id on a `games` card raises `23503`.
+   - Five stats raise `23514`; a null element raises `23514`.
+   - Deleting the featured game leaves the card with the stale id (no error).
+   - anon gets `42501` on insert; `has_table_privilege('authenticated', 'public.profile_cards', 'TRUNCATE')` is false.
+2. `npm run check`.
+3. Mutation check: drop the trigger, and the "F's game id" case must fail.
+
+#### S8b: client data layer ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 503 tests (17 new), `test:db` 137 (4 new), lint baseline `{}`.
+- **Fixed in review:**
+  - `sharedItems` called `this.sharedItemsOf`, which breaks if the method is taken off the reader. `sharedItemsOf` is now a local function both use.
+  - `buildCard` sorted current items by `title` instead of `cfg.modal.titleField`.
+
+
+**Goal:** everything S8c and S8d read or write goes through `lib/sharing/store.ts`, and the card's content (featured item, stats) is decided by one pure, tested module. No UI.
+
+**Files**
+- `lib/sharing/store.ts`, `lib/sharing/store.test.ts`
+- `lib/sharing/cards.ts` (new), `lib/sharing/cards.test.ts` (new)
+- `tests/db/sharing-store.db.test.ts`
+
+**Changes**
+
+`lib/sharing/store.ts`:
+- `export interface ProfileCard { featuredId: string | null; stats: string[] }`.
+- `SharingStore`:
+  - `myCard(c: SharedCollection): Promise<ProfileCard | null>`: the caller's `profile_cards` row for `c`, or null when never saved.
+  - `setCard(c: SharedCollection, card: ProfileCard): Promise<"ok" | "not_found">`: upsert `{ user_id: uid, collection: c, featured_id, stats }` with `onConflict: "user_id,collection"`. Postgres `23503` (featured item isn't the caller's) → `"not_found"`; any other error throws.
+- `ProfileReader`:
+  - `cards(c, ownerIds: string[]): Promise<Map<string, ProfileCard>>`: one query, `.eq("collection", c).in("user_id", ownerIds)`. Empty `ownerIds` → empty map, no query. An owner with no row (or whose card RLS hides) is just missing from the map.
+  - `sharedItemsOf(c, ownerIds: string[]): Promise<Map<string, SharedItem[]>>`: one query on `VIEW[c]` with `.in("user_id", ownerIds)`. The map has every requested id, with `[]` for owners who share nothing. Empty `ownerIds` → empty map, no query. Move the row → item loop of `sharedItems` into a helper both use; `sharedItems(c, id)` becomes `(await sharedItemsOf(c, [id])).get(id) ?? []`. Load platforms once per call, as now.
+  - `searchProfiles(q: string): Promise<Profile[]>`: public profiles only (`.eq("is_public", true)`). Trim `q`; fewer than 2 characters → `[]` with no query. Escape `\`, `%` and `_` with a backslash, then two queries, `.ilike("handle", `%${q}%`)` and `.ilike("display_name", `%${q}%`)`, each `.limit(20)`. Don't use `.or()`: user text with commas or parentheses breaks its syntax. Merge by `userId`, sort by handle, cap at 20. It doesn't drop the caller or their friends; the UI does.
+- Memory versions:
+  - `MemorySharingState.cards: Partial<Record<SharedCollection, ProfileCard>>` (default `{}`). `myCard` returns a copy or null; `setCard` stores a copy and returns `"ok"` (no item check: the memory store isn't a model of the database).
+  - `memoryProfileReader` init gains `cards?: (ProfileCard & { ownerId: string; collection: SharedCollection })[]`. `cards`, `sharedItemsOf` and `searchProfiles` behave like the Supabase versions over `profiles` / `items` / `cards` (search: public profiles whose handle or display name contains `q`, case-insensitive, same 2-character minimum and cap).
+
+`lib/sharing/cards.ts` (pure; imports only types, `metric` from `lib/collection/stats` and `SharedCollection` / `ShareableField` / `ProfileCard` types from `./store`):
+- `CARD_DEFAULTS: Record<SharedCollection, { current: string; stats: string[] }>`:
+  - games: `current: "playing"`, `stats: ["statusCount:played", "statusCount:playing", "avg:score"]`
+  - books: `current: "reading"`, `stats: ["statusCount:finished", "statusCount:reading", "avg:score"]`
+  - movies: `current: "watching"`, `stats: ["statusCount:completed", "statusCount:watching", "avg:rating"]`
+- `statKey(spec: MetricSpec): string`: `` `${spec.kind}:${"status" in spec ? spec.status : "field" in spec ? spec.field ?? "" : ""}` `` (so `"count:"`, `"statusCount:played"`, `"sum:hltb"`). Write it without casts.
+- `specFields(cfg, spec): string[]`: the item keys a spec reads: `cfg.statusField` for `statusCount` / `completion`; `field`, `over`, `per`, `vs`, `perDays.from` / `.to`, and `match.field` when `match` is an object; `[]` for `count`.
+- `MONEY_KINDS`: `moneySum`, `net`, `savingsRate`, `avgPerDay`, `maxAmount`, `accountSum`. A spec is **card-eligible** when its kind isn't one of these, it isn't `perUnit` with `money: true`, and every key in `specFields` is the `key` of a non-locked or locked `ShareableField` (or the status field, which is shareable in all three).
+- `cardStats(cfg, fields: ShareableField[]): { key: string; label: string }[]`: the eligible specs of `cfg.stats.summary`, in config order. For S8d's editor.
+- `buildCard(c, cfg, card: ProfileCard | null, items: Item[]): BuiltCard`, with `interface BuiltCard { featured: { item: Item; auto: boolean } | null; stats: { key: string; label: string; value: string }[] }`:
+  - **featured:** `card.featuredId`'s item when it's in `items` (`auto: false`); otherwise the items whose status field is `CARD_DEFAULTS[c].current`, first by title (`localeCompare`), `auto: true`; otherwise null.
+  - **stats:** keys = `card.stats` if non-empty, else `CARD_DEFAULTS[c].stats`. Each key maps to the `cfg.stats.summary` spec with that `statKey`; skip unknown keys and money kinds. Keep a stat only when every key in `specFields` has a non-empty value (not `undefined`, `null`, `""` or `[]`) on at least one item: a friend who doesn't share hours mustn't show "0 hours". `count` always stays. Value = `metric(cfg, items, spec).value`, label = `spec.label`.
+
+**Don't**
+- Add hooks, components or UI (S8c / S8d).
+- Import `SPECS`, `toObj` or supabase-js in `cards.ts`.
+- Change `metric`, `cfg.stats` or any config file.
+- Use `.or()` for the search, casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `lib/sharing/cards.test.ts`, with the real `games` / `books` / `movies` configs:
+   - `statKey` is unique within each library's `stats.summary`, and every `CARD_DEFAULTS` key matches a summary spec.
+   - `cardStats` for games with all games shareable fields: has Played / Hours tracked / Avg score, lacks Owned and Cost / hour. For books: includes Pages / day. Without `hours` in the fields: lacks Hours tracked and Pace vs HLTB.
+   - `buildCard`: a chosen featured item in `items` → `auto: false`; a chosen id not in `items` → falls back to the current item (`auto: true`); two playing games → the first by title; nothing current → null.
+   - Stats: `card` null → the defaults; unknown keys skipped; a stat whose field is absent from every item is dropped; `count:` always kept; values match `metric`.
+3. `lib/sharing/store.test.ts`: memory `myCard` / `setCard` round-trip (and returned objects are copies); memory reader `cards`, `sharedItemsOf` (every requested id present) and `searchProfiles` (public only, handle and display name, 1 character → `[]`).
+4. `tests/db/sharing-store.db.test.ts` (`npm run db:start` first, then `npm run test:db`):
+   - `setCard` / `myCard` round-trip; `myCard` null before any save; `setCard` with another user's game id → `"not_found"`.
+   - `reader.cards` returns a friend's card; `reader.sharedItemsOf` with two owners returns both in one call and `[]` for an owner who shares nothing.
+   - `searchProfiles`: finds a public profile by a handle fragment and by display name; doesn't find a private one; `"%"` and `"_"`-containing queries don't match everything (e.g. `"a%"` finds nothing when no handle contains `a%`).
+
+#### S8c: the People tab ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 516 tests (13 new), `test:db` 137, lint baseline `{}`. `verify --db` desktop and mobile pass; checked on `dev:local` with two friends (one featured, one automatic), a private own item (left out), a public stranger found by search, Add friend → Request sent, and `&t=games` opening the profile's Games tab.
+- **Deviations accepted:** `CollectionCtx.peopleAvailable` is optional (other hand-built test contexts would otherwise need edits); it also requires `useProfileReader()`; `useFriends` is called once in `People` and passed to the search, so Add friend / Accept update both.
+- **Fixed in review:** the whole view was gated on the friends' cards loading, so Accept (which changes the friend list and refetches them) unmounted the search and lost its results. Each section now waits for its own data; a test covers it.
+- **Note:** `verify` makes Next rewrite `tsconfig.json` (adds `.next-verify` types); revert it before committing.
+
+**Goal:** in Games, Books and Movies, signed in, a **People** tab shows your own card ("How friends see you"), your friends' cards, and a search for public profiles with Add friend. A card opens that person's profile on the same library's tab. Read-only except Add friend / Accept; editing your card is S8d.
+
+**Depends on S8b** (`ProfileCard`, `cards`, `sharedItemsOf`, `searchProfiles`, `myCard`, `buildCard`).
+
+**Survey (2026-12-19)**
+- **Tabs:** `CollectionHeader` builds `tabs` (Library, Stats, Months, Roulette) and shows those where `hasView(cfg, view)`. `CollectionPage` falls back to `library` when `!hasView(cfg, rawUrl.view)` (line ~87) and renders each view under `main`. Any view other than `library` loads all items (`needsAll`), which the own card needs.
+- **The sharing store and reader** come from `useSharingStore()` / `useProfileReader()` (null signed out or without Supabase, e.g. `/dev/preview`). The header already calls `useSharingStore()`.
+- **Hooks to reuse:** `useFriends(store)` (list sorted incoming, accepted, outgoing; `request`, `respond` reload it), `useProfile(store)` (own profile). Hook shape: tag results with their inputs, set state only in `.then`, `live` flag on unmount (`react-hooks/set-state-in-effect`).
+- **Own items as friends see them:** `previewShared(items, fields, sharing, "friends", profilePublic)` (`lib/sharing/preview.ts`), fed by `store.shareableFields(c)`, `store.librarySharing(c)` and `store.myProfile()`. Lighter than `useOwnPreview`, which loads all three libraries and trips.
+- **The Sharing dialog** is `LibrarySharingDialog({ store, onClose })`, which reads the collection from `useCollectionCtx()`. It can be rendered from the People view too (no backdrop-filter there). S8d adds the "Your card" section to it, so the Edit link needs no change later.
+- **Profile links** are plain `<a href={withBase("/u/?h=" + handle)}>` (`lib/paths`), because `useSearchParam` follows full loads only. `ProfilePage`'s `Ready` keeps the tab in `useState(picked)`, so a link can't pick it yet.
+- **Tests with a collection context:** `components/collection/sharing/LibrarySharingDialog.test.tsx` renders inside `CollectionContext.Provider` with memory stores; copy that.
+- **Verify:** `/dev/preview` has no sharing store, so the tab is hidden there. `npm run verify -- --db --path "/games/?view=people"` drives the real app on local Supabase as a throwaway user (no friends: own card, empty state, search).
+
+**Files**
+- `lib/collection/url-state.ts` (+ its test, if there is one; otherwise add cases to the nearest url-state test)
+- `components/collection/CollectionContext.tsx`, `CollectionPage.tsx`, `CollectionHeader.tsx`, `header.test.tsx`
+- `lib/sharing/useSharing.ts`
+- `components/collection/people/PeopleView.tsx`, `PersonCard.tsx`, `PeopleView.test.tsx` (new)
+- `components/profile/ProfilePage.tsx`, `ProfilePage.test.tsx`
+
+**Changes**
+- **`url-state.ts`:** `CollectionView` and `VIEWS` gain `"people"`. `hasView(cfg, view, people = false)`: `if (view === "people") return people;` (the config never decides it).
+- **Context:** `CollectionCtx.peopleAvailable: boolean`. `CollectionPage` sets it to `!!useSharingStore() && SHARED_COLLECTIONS.includes(collection)`, and passes it to `hasView` in its fallback memo. Renders `{all && url.view === "people" && <PeopleView store={sharing} reader={reader} />}` (both non-null when `peopleAvailable`; pass them typed, no `!`: render only when both exist).
+- **Header:** tab `{ view: "people", label: "People" }` after Roulette; the filter becomes `hasView(cfg, t.view, peopleAvailable)`.
+- **Hooks in `useSharing.ts`:**
+  - `usePeople(reader, c, friendIds: string[]): { cards: Map<string, ProfileCard> | null; items: Map<string, SharedItem[]> | null; error: string | null }`. Loads `reader.cards` and `reader.sharedItemsOf` together. Key the effect on `friendIds.join(",")`, not the array. Empty ids → empty maps without calling the reader.
+  - `useOwnCard(store, c, items: Item[]): { card: ProfileCard | null; shared: Item[] | null; error: string | null; reload(): void }`. Loads `myCard`, `shareableFields`, `librarySharing`, `myProfile`; `shared` = `previewShared(items, fields, sharing, "friends", profile.isPublic).map((x) => x.item)`, recomputed with `useMemo` when `items` change (don't refetch on every item change). `reload()` refetches (S8d calls it after saving).
+  - `useProfileSearch(reader): { query: string; results: Profile[] | null; error: string | null; search(q: string): void }`. Runs on submit, not while typing; a result is kept only if it's for the latest query.
+- **`PersonCard({ cfg, name, handle, href, card: BuiltCard, label? })`:**
+  - An `<a href>` block: an initial in a circle, the display name (or `@handle`), `@handle` dimmed, an optional small label ("You").
+  - Featured line: the item's title, under "Featured" when `auto` is false, or under the current status's label from `cfg.statuses` ("Playing", "Reading", "Watching") when `auto` is true. No featured → no line.
+  - Stats: up to four value / label pairs in a row, value in mono like the header strip. No stats → no row.
+  - Truncate long names and titles; nothing may overflow at 375px.
+- **`PeopleView({ store, reader })`:** from `useCollectionCtx()` takes `cfg`, `collection` (narrowed to `SharedCollection`), `items`.
+  1. **"How friends see you":** `PersonCard` from `buildCard(c, cfg, own.card, own.shared)` with label "You", linking to the own profile on this tab. Beside it an **Edit** button opening `LibrarySharingDialog` (`onClose` calls `own.reload()`).
+  2. **"Friends":** accepted friends from `useFriends(store)`, each `buildCard(c, cfg, cards.get(id) ?? null, items.get(id) ?? [])`. Sorted: with a featured item first, then by display name or handle. Empty: "No friends yet. Find people below."
+  3. **"Find people":** a form (input labelled "Handle or name", Search button; Enter submits). Results leave out yourself (`useProfile(store).profile?.userId`). Each row: name, `@handle`, a View profile link, and by friendship state from `useFriends`: none → **Add friend** (`friends.request(handle)`); outgoing pending → "Request sent"; incoming pending → **Accept** (`friends.respond(userId, true)`); accepted → "Friend". A query that finds no one → "No public profiles match."
+  - Loading: `aria-busy` "Loading people…". Errors: `role="alert"` with the message.
+- **`ProfilePage`:** reads `useSearchParam("t")`; when it's a `SharedCollection` or `"trips"`, it's `Ready`'s initial `picked` (still falling back when that tab has nothing). Card links use `withBase(`/u/?h=${handle}&t=${collection}`)`.
+
+**Don't**
+- Touch `LibrarySharingDialog` or `ItemModal` (S8d), `lib/sharing/store.ts` / `cards.ts` (S8b), or any config.
+- Show the tab without a sharing store, or for expenses / trips.
+- Use `next/link` for profile links, casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. Unit: `hasView(cfg, "people")` false, `hasView(cfg, "people", true)` true; `?view=people` without people falls back to library.
+3. `header.test.tsx`: the People tab shows only when `peopleAvailable`.
+4. `PeopleView.test.tsx` with `memorySharingStore` / `memoryProfileReader` inside a collection context (games config):
+   - Own card shows "You" and the friends-audience view of own items (a private item never counts or features).
+   - Two friends: the one with a playing game comes first and shows "Playing" with its title; a friend with a chosen featured item shows "Featured"; stats show the card's chosen labels and values.
+   - A friend's card links to `/u/?h=<handle>&t=games` (with the base path).
+   - Search: results exclude yourself; Add friend calls `requestFriend` and the row turns to "Request sent"; an accepted friend shows "Friend"; no match shows the empty message.
+5. `ProfilePage.test.tsx`: `t=books` opens Books when the owner shares books; `t=movies` with no movies falls back to the first tab.
+6. `npm run verify -- --db --path "/games/?view=people"` and with `--mobile`. The main session then checks it on `dev:local` with two friends (one featured item, one automatic) and a public stranger to search for.
+
+#### S8d: the card editor ✅ (2026-12-19)
+
+Done by the `implementer`, reviewed by the main session. `npm run check` 529 tests (13 new), `test:db` 137, lint baseline `{}`. `verify --db` desktop and mobile pass (the dialog checked at 375px too). Checked on `dev:local`: Feature on my card from a game's form → Featured on your card / Remove; the People tab's own card shows it; Your card in the dialog caps at four (others disabled), Save card stores the stats in options order; a friend sees the same card (featured item, Hours tracked counting only friends-visible games).
+- **Deviations accepted:** the card's button is **Save card** (a second "Save" in the dialog would be ambiguous, to tests and to people); `ItemModal` now calls `useSharingStore()`, so `collection.test.tsx` and `tests/collections-smoke.test.tsx` mock `useAuth`; the draft id is narrowed (`typeof draft.id === "string"`) since `Draft` values are `unknown`.
+- **Behaviour to know:** stat options follow the *saved* friends rules. Before the rules are first saved, friends see only titles, so only status-based stats are offered (and Avg score isn't among the default ticks).
+
+**Goal:** a person decides what their card shows. In the library's ⋯ → Sharing dialog, a **Your card** section picks up to four stats and shows (or clears) the featured item. In an item's form, **Feature on my card** makes that item the featured one. The People tab's own card reflects it after the dialog closes (S8c's `own.reload()`).
+
+**Depends on S8b** (`myCard`, `setCard`, `cardStats`, `CARD_DEFAULTS`) and **S8c** (the Edit button already opens the dialog).
+
+**Survey (2026-12-19)**
+- **The dialog** (`components/collection/sharing/LibrarySharingDialog.tsx`) uses `useLibrarySharing(store, c)` for `fields`, `sharing` (saved rules), `profile`. Sections are `<div className="mb-5"><Eyebrow>…</Eyebrow>…</div>`; the rules section has its own Save button with a "Saved." status. The card section follows that pattern.
+- **Which fields friends see:** locked fields plus `sharing.rules.friends` (saved rules, by `field` column). `cardStats(cfg, fields)` takes `ShareableField[]` and matches on `key`, so pass `fields.filter((f) => f.locked || sharing.rules.friends.includes(f.field))`.
+- **The item form** (`components/collection/ItemModal.tsx`) shows "Visible to" (`VisibilityPicker`) for shared collections, using `draftVisibility`. `isEdit` is true for saved items. It doesn't use the sharing store yet; `useSharingStore()` is null on `/dev/preview` and signed out.
+- **The featured item must exist in the database** (S8a's trigger, `23503` → `setCard` returns `"not_found"`). An item in edit mode is saved, but its first sync may still be in flight right after adding.
+- **Status labels:** `cfg.statuses` is `StatusDef[]` (`value`, `label`); the current one is `CARD_DEFAULTS[c].current`.
+
+**Files**
+- `lib/sharing/useSharing.ts`
+- `components/collection/sharing/CardEditor.tsx` (new), `CardEditor.test.tsx` (new)
+- `components/collection/sharing/LibrarySharingDialog.tsx`, `LibrarySharingDialog.test.tsx`
+- `components/collection/ItemModal.tsx`, `components/collection/collection.test.tsx` (or a new `ItemModal.feature.test.tsx` beside it, if the existing harness can't provide a sharing store)
+
+**Changes**
+
+`useSharing.ts`, new hook:
+- `useMyCard(store: SharingStore | null, c: SharedCollection | null): { card: ProfileCard | null; loaded: boolean; error: string | null; save(card: ProfileCard): Promise<"ok" | "not_found" | "error"> }`.
+  - Loads `store.myCard(c)` (same tagging / `live` pattern as `useLibrarySharing`). `card` null = never saved.
+  - `save` calls `store.setCard(c, card)`. `"ok"` → local `card` becomes a copy of it, `error` cleared. `"not_found"` → returned as is, state unchanged. A throw → `error` set, returns `"error"`.
+  - Null store or collection → `loaded: false`, no calls.
+
+`CardEditor({ store, c, cfg, items, fields, rulesFriends })` (new, rendered by the dialog once `fields` and `sharing` are loaded; `rulesFriends = sharing.rules.friends`):
+- Uses `useMyCard(store, c)`. While not loaded: "Loading your card…". Error: the dialog's `errorBox` style.
+- **Stats:**
+  - Options = `cardStats(cfg, fields.filter((f) => f.locked || rulesFriends.includes(f.field)))`.
+  - Ticked = local edit state, else `card.stats` when non-empty, else `CARD_DEFAULTS[c].stats` (only those present in the options).
+  - One checkbox per option, labelled by its `label`, in a 2-column grid (1 column under 420px). At four ticked, the unticked boxes are disabled. Hint under the grid: "Up to four. Stats only count items friends can see."
+  - Nothing ticked → hint "None picked: your card shows the defaults." and saving stores `stats: []`.
+  - A saved key that isn't among the options (a field was unshared since) is dropped from the ticked set without a message; saving then removes it.
+  - Saved order is the options' order, not the click order.
+- **Featured:**
+  - `card.featuredId` set and that item is in `items`: "Featured: <title>" (title by `cfg.modal.titleField`, truncated) with a **Clear** button.
+    - If that item's `visibility` is neither `"friends"` nor `"public"`: a dim warning "Only you can see this item, so friends see the automatic pick instead."
+  - `card.featuredId` set but not in `items` (deleted): treat as automatic.
+  - Otherwise: "Automatic: what you're <status label, lowercased> now" followed by ": <title>" of `buildCard`'s auto pick over `items` filtered to `friends` / `public` visibility, or ", nothing right now" when none. Hint: "To feature an item, open it and choose Feature on my card."
+- **Save** button (`accentButton`, like the rules Save): enabled when the ticked stats differ from the saved ones, or after Clear. Saves `{ featuredId, stats }` in one `save` call; Clear sets `featuredId: null` in the pending edit (not saved until Save). On `"ok"`: "Saved." status like the rules section. `"not_found"` can't happen from here except a race; show "That item no longer exists." and reset the featured edit.
+
+`LibrarySharingDialog.tsx`:
+- Render `<CardEditor … />` as a new section, Eyebrow **Your card**, between "What they see" and "All items", only when `c` is set and `loaded`.
+- No other change to the dialog's behaviour.
+
+`ItemModal.tsx`:
+- `const sharing = useSharingStore();` `const c = SHARED_COLLECTIONS.find((x) => x === cfg.key) ?? null;` `const myCard = useMyCard(isEdit ? sharing : null, c);` (no request for new items or without a store).
+- Under "Visible to", only when `isEdit && sharing && c && myCard.loaded`:
+  - Not featured: a `secondaryButton`-style small button **Feature on my card**. Click → `myCard.save({ featuredId: draft.id, stats: myCard.card?.stats ?? [] })`.
+  - Featured (`myCard.card?.featuredId === draft.id`): text "Featured on your card" and a small **Remove** button → save with `featuredId: null`, same stats.
+  - Below either, when `draftVisibility` is not `"friends"` / `"public"`: dim hint "Only you can see this item. Friends see your card's automatic pick until you share it."
+  - `"not_found"` → inline hint "Save the item first, then try again." `"error"` → `myCard.error` in `text-neg`.
+- The feature button saves immediately (it isn't part of the item's Save) and doesn't close the form or mark the draft dirty.
+
+**Don't**
+- Change `store.ts`, `cards.ts`, the database or any config.
+- Put card fields into the item draft or `itemFromDraft`.
+- Show any of this in `/dev/preview` / signed out (no sharing store), for new items, or for expenses / trips.
+- Use casts, `any`, `!` on possibly-null values or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `CardEditor.test.tsx` (memory store, games config, `fields` from `memorySharingStore`'s defaults):
+   - No saved card: the default stats are ticked; Save is disabled.
+   - Ticking a fifth is impossible (unticked boxes disabled at four).
+   - Without `hours` in `rulesFriends`: "Hours tracked" isn't offered.
+   - Ticking and saving stores the keys in options order; "Saved." shows; `myCard` returns them.
+   - A saved featured item shows "Featured: <title>"; Clear + Save stores `featuredId: null` and keeps the stats.
+   - A featured private item shows the "Only you can see this item" warning.
+   - No featured item, a friends-visible Playing game → "Automatic: what you're playing now: <title>"; none → ", nothing right now".
+3. `LibrarySharingDialog.test.tsx`: the "Your card" section renders after loading.
+4. Item form test: editing a saved game with a sharing store shows **Feature on my card**; clicking it saves the card with that id and the button turns to "Featured on your card" / Remove; a private item shows the hint; adding a new item shows neither; without a sharing store neither shows.
+5. `npm run verify -- --db --path "/games/?view=people"` (desktop and `--mobile`): open Edit → the dialog shows Your card without overflow at 375px. The main session then checks on `dev:local`: feature a game from its form, see it on the People tab's own card and on a friend's view of it.

@@ -7,6 +7,8 @@
 import { useEffect, useState } from "react";
 import { CollectionBody } from "@/components/collection/CollectionPage";
 import { ProfilePage } from "@/components/profile/ProfilePage";
+import { SettingsPage } from "@/components/settings/SettingsPage";
+import { TopBar } from "@/components/shell/TopBar";
 import { useCollectionTheme } from "@/components/shell/useCollectionTheme";
 import { COLLECTIONS, isCollectionKey } from "@/config/collections";
 import type { CollectionKey, Item } from "@/lib/collection/types";
@@ -49,8 +51,10 @@ const TRIP_FIELDS: MemorySharingState["tripFields"] = {
 export default function PreviewPage() {
   // Nothing until the URL is read on the client; then ?c=, games by default.
   const c = useSearchParam("c");
-  const key: CollectionKey | "trips" | "home" | "profile" | null = c === undefined ? null : c === "trips" || c === "home" || c === "profile" || (c !== null && isCollectionKey(c)) ? c : "games";
+  const key: CollectionKey | "trips" | "home" | "profile" | "settings" | null =
+    c === undefined ? null : c === "trips" || c === "home" || c === "profile" || c === "settings" || (c !== null && isCollectionKey(c)) ? c : "games";
   if (!IS_DEV) return <p className="p-8 text-muted">Only available in development.</p>;
+  if (key === "settings") return <SettingsPreview />;
   if (key === "trips") return <TripsPreview />;
   if (key === "home") return <HomePreview />;
   if (key === "profile") return <ProfilePreview />;
@@ -75,6 +79,26 @@ function HomePreview() {
       <LibraryPicker />
     </PreviewAuthProvider>
   ) : null;
+}
+
+function SettingsPreview() {
+  const [sharing] = useState(() =>
+    memorySharingStore({
+      profile: { userId: "me", handle: "preview_me", displayName: "Preview Me", isPublic: true },
+      friends: [
+        { userId: "u-ana", handle: "ana_g", displayName: "Ana G", status: "accepted", incoming: false },
+        { userId: "u-leo", handle: "leo_m", displayName: null, status: "pending", incoming: true },
+      ],
+    }),
+  );
+  return (
+    <PreviewAuthProvider user={PREVIEW_USER}>
+      <div className="min-h-dvh">
+        <TopBar kicker="// settings" />
+        <SettingsPage sharing={sharing} />
+      </div>
+    </PreviewAuthProvider>
+  );
 }
 
 const PREVIEW_OWNER = "preview-owner";

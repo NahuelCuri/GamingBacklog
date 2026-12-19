@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { Item } from "@/lib/collection/types";
 import type { CollectionStore } from "@/lib/data/store";
@@ -16,6 +16,7 @@ import {
   type FriendRequestResult,
   type LibrarySharing,
   type Profile,
+  type ProfileCard,
   type ProfileReader,
   type ProfileUpdateResult,
   type ShareableField,
@@ -28,6 +29,7 @@ import {
   type Visibility,
   SHARED_COLLECTIONS,
 } from "./store";
+import { previewShared } from "./preview";
 
 /** The signed-in user's sharing store, or null while signed out or unconfigured. */
 export function useSharingStore(): SharingStore | null {
@@ -399,6 +401,166 @@ export function useSharedProfile(reader: ProfileReader | null, handle: string | 
 
   if (!reader || !h) return { status: "missing" };
   return entry && entry.reader === reader && entry.handle === h && entry.viewerId === viewerId ? entry.state : { status: "loading" };
+}
+
+export interface PeopleApi {
+  /** Null until loaded. */
+  cards: Map<string, ProfileCard> | null;
+  items: Map<string, SharedItem[]> | null;
+  error: string | null;
+}
+
+/** Friends' cards and what they share with the viewer, in two queries. Keyed on the ids' content, not the array. */
+export function usePeople(reader: ProfileReader | null, c: SharedCollection, friendIds: string[]): PeopleApi {
+  const key = friendIds.join(",");
+  const [entry, setEntry] = useState<{ reader: ProfileReader; c: SharedCollection; key: string; cards: Map<string, ProfileCard> | null; items: Map<string, SharedItem[]> | null; error: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!reader || !key) return;
+    let live = true;
+    const ids = key.split(",");
+    Promise.all([reader.cards(c, ids), reader.sharedItemsOf(c, ids)]).then(
+      ([cards, items]) => live && setEntry({ reader, c, key, cards, items, error: null }),
+      (e) => live && setEntry({ reader, c, key, cards: null, items: null, error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [reader, c, key]);
+
+  return useMemo(() => {
+    if (!reader) return { cards: null, items: null, error: null };
+    if (!key) return { cards: new Map(), items: new Map(), error: null };
+    const current = entry && entry.reader === reader && entry.c === c && entry.key === key ? entry : null;
+    return { cards: current?.cards ?? null, items: current?.items ?? null, error: current?.error ?? null };
+  }, [reader, c, key, entry]);
+}
+
+export interface OwnCardApi {
+  /** The saved card; null until loaded, or when none was saved. */
+  card: ProfileCard | null;
+  /** The user's own items as friends see them; null until loaded. */
+  shared: Item[] | null;
+  error: string | null;
+  /** Loads again (after the card or the sharing rules changed). */
+  reload(): void;
+}
+
+/** The user's own card and their items as friends would see them (`previewShared`). `items` changing doesn't refetch. */
+export function useOwnCard(store: SharingStore | null, c: SharedCollection, items: Item[]): OwnCardApi {
+  const [reloadKey, setReloadKey] = useState(0);
+  const [entry, setEntry] = useState<{ store: SharingStore; c: SharedCollection; card: ProfileCard | null; fields: ShareableField[] | null; sharing: LibrarySharing | null; isPublic: boolean; error: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!store) return;
+    let live = true;
+    Promise.all([store.myCard(c), store.shareableFields(c), store.librarySharing(c), store.myProfile()]).then(
+      ([card, fields, sharing, profile]) => live && setEntry({ store, c, card, fields, sharing, isPublic: profile.isPublic, error: null }),
+      (e) => live && setEntry({ store, c, card: null, fields: null, sharing: null, isPublic: false, error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, c, reloadKey]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  const current = entry && entry.store === store && entry.c === c ? entry : null;
+  const fields = current?.fields ?? null;
+  const sharing = current?.sharing ?? null;
+  const isPublic = current?.isPublic ?? false;
+  const shared = useMemo(
+    () => (fields && sharing ? previewShared(items, fields, sharing, "friends", isPublic).map((x) => x.item) : null),
+    [items, fields, sharing, isPublic],
+  );
+  const card = current?.card ?? null;
+  const error = current?.error ?? null;
+  return useMemo(() => ({ card, shared, error, reload }), [card, shared, error, reload]);
+}
+
+export interface MyCardApi {
+  /** The saved card; null when never saved (or not loaded yet, see `loaded`). */
+  card: ProfileCard | null;
+  loaded: boolean;
+  error: string | null;
+  /** "ok" updates `card`; "not_found" (the featured item isn't saved yet) changes nothing; a thrown error sets `error`. */
+  save(card: ProfileCard): Promise<"ok" | "not_found" | "error">;
+}
+
+/** The user's own card for one library, for the card editor and the item form. No store or collection: nothing is loaded. */
+export function useMyCard(store: SharingStore | null, c: SharedCollection | null): MyCardApi {
+  const [entry, setEntry] = useState<{ store: SharingStore; c: SharedCollection; card: ProfileCard | null; loaded: boolean; error: string | null } | null>(null);
+  const current = entry && entry.store === store && entry.c === c ? entry : null;
+  const card = current?.card ?? null;
+  const loaded = current?.loaded ?? false;
+  const error = current?.error ?? null;
+
+  useEffect(() => {
+    if (!store || !c) return;
+    let live = true;
+    store.myCard(c).then(
+      (card) => live && setEntry({ store, c, card, loaded: true, error: null }),
+      (e) => live && setEntry({ store, c, card: null, loaded: false, error: errorMessage(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, c]);
+
+  const save = useCallback(
+    async (next: ProfileCard): Promise<"ok" | "not_found" | "error"> => {
+      if (!store || !c) return "error";
+      try {
+        const result = await store.setCard(c, next);
+        if (result === "ok") {
+          const copy = { featuredId: next.featuredId, stats: [...next.stats] };
+          setEntry((prev) => (prev && prev.store === store && prev.c === c ? { ...prev, card: copy, loaded: true, error: null } : { store, c, card: copy, loaded: true, error: null }));
+        }
+        return result;
+      } catch (e) {
+        const message = errorMessage(e);
+        setEntry((prev) => (prev && prev.store === store && prev.c === c ? { ...prev, error: message } : { store, c, card: null, loaded: false, error: message }));
+        return "error";
+      }
+    },
+    [store, c],
+  );
+
+  return useMemo(() => ({ card, loaded, error, save }), [card, loaded, error, save]);
+}
+
+export interface ProfileSearchApi {
+  /** The latest query submitted ("" before any). */
+  query: string;
+  /** Null before the first search and while one is running. */
+  results: Profile[] | null;
+  error: string | null;
+  search(q: string): void;
+}
+
+/** Searches public profiles when asked (not while typing). Only the latest query's result is kept. */
+export function useProfileSearch(reader: ProfileReader | null): ProfileSearchApi {
+  const [entry, setEntry] = useState<{ reader: ProfileReader | null; query: string; results: Profile[] | null; error: string | null }>({ reader, query: "", results: null, error: null });
+  const latest = useRef(0);
+
+  const search = useCallback(
+    (q: string) => {
+      const n = ++latest.current;
+      setEntry({ reader, query: q, results: null, error: null });
+      if (!reader) return;
+      reader.searchProfiles(q).then(
+        (results) => {
+          if (latest.current === n) setEntry({ reader, query: q, results, error: null });
+        },
+        (e) => {
+          if (latest.current === n) setEntry({ reader, query: q, results: null, error: errorMessage(e) });
+        },
+      );
+    },
+    [reader],
+  );
+
+  const current = entry.reader === reader ? entry : { reader, query: "", results: null, error: null };
+  return useMemo(() => ({ query: current.query, results: current.results, error: current.error, search }), [current.query, current.results, current.error, search]);
 }
 
 export interface OwnTripsData {

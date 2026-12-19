@@ -195,6 +195,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"profile_cards": {
+                  Row: {
+                    "collection": string,"featured_id": string | null,"stats": (string)[],"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "collection": string,"featured_id"?: string | null,"stats"?: (string)[],"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "collection"?: string,"featured_id"?: string | null,"stats"?: (string)[],"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"display_name": string | null,"handle": string,"is_public": boolean,"updated_at": string,"user_id": string

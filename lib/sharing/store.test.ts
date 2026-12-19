@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memoryProfileReader, memorySharingStore, normalizeHandle, type Profile } from "./store";
+import { memoryProfileReader, memorySharingStore, normalizeHandle, type Profile, type SharedItem } from "./store";
 
 const person = (handle: string, userId = handle): Profile => ({ userId, handle, displayName: null, isPublic: false });
 
@@ -111,5 +111,42 @@ describe("memorySharingStore trips", () => {
     const s = memorySharingStore();
     await s.setTripShareSettings("t2", "friends", { dateMode: "hidden", hiddenCardTypes: ["lodging"] });
     expect((await s.tripSharing("t2")).saved).toBe(true);
+  });
+});
+
+describe("profile cards (memory)", () => {
+  it("myCard / setCard round-trip with copies", async () => {
+    const s = memorySharingStore();
+    expect(await s.myCard("games")).toBeNull();
+    const card = { featuredId: "g1", stats: ["count:"] };
+    expect(await s.setCard("games", card)).toBe("ok");
+    card.stats.push("avg:score");
+    const got = await s.myCard("games");
+    expect(got).toEqual({ featuredId: "g1", stats: ["count:"] });
+    got?.stats.push("x");
+    expect(await s.myCard("games")).toEqual({ featuredId: "g1", stats: ["count:"] });
+    expect(await s.myCard("books")).toBeNull();
+  });
+
+  it("reader cards and sharedItemsOf", async () => {
+    const item = (id: string): SharedItem => ({ audience: "friends", item: { id, title: id } });
+    const r = memoryProfileReader({
+      items: { x: [{ ownerId: "u1", collection: "games", ...item("a") }, { ownerId: "u2", collection: "books", ...item("b") }] },
+      cards: [{ ownerId: "u1", collection: "games", featuredId: "a", stats: ["count:"] }],
+    });
+    expect([...(await r.cards("games", ["u1", "u2"])).keys()]).toEqual(["u1"]);
+    expect((await r.cards("games", [])).size).toBe(0);
+    const m = await r.sharedItemsOf("games", ["u1", "u2"]);
+    expect([...m.keys()]).toEqual(["u1", "u2"]);
+    expect(m.get("u1")?.map((x) => x.item.id)).toEqual(["a"]);
+    expect(m.get("u2")).toEqual([]);
+  });
+
+  it("searchProfiles: public only, handle or name, 2+ characters", async () => {
+    const p = (handle: string, displayName: string | null, isPublic: boolean): Profile => ({ userId: handle, handle, displayName, isPublic });
+    const r = memoryProfileReader({ profiles: [p("zed_one", null, true), p("bob_x", "Zeddie Q", true), p("zed_hidden", null, false), p("other", null, true)] });
+    expect((await r.searchProfiles("ZED")).map((x) => x.handle)).toEqual(["bob_x", "zed_one"]);
+    expect(await r.searchProfiles("z")).toEqual([]);
+    expect(await r.searchProfiles(" z ")).toEqual([]);
   });
 });
