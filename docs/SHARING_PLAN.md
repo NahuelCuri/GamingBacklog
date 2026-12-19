@@ -1750,3 +1750,15 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 529 tes
 3. `LibrarySharingDialog.test.tsx`: the "Your card" section renders after loading.
 4. Item form test: editing a saved game with a sharing store shows **Feature on my card**; clicking it saves the card with that id and the button turns to "Featured on your card" / Remove; a private item shows the hint; adding a new item shows neither; without a sharing store neither shows.
 5. `npm run verify -- --db --path "/games/?view=people"` (desktop and `--mobile`): open Edit → the dialog shows Your card without overflow at 375px. The main session then checks on `dev:local`: feature a game from its form, see it on the People tab's own card and on a friend's view of it.
+
+### To fix later (found 2026-12-19, after the S8 release)
+
+- **Sharing dialog opened from the People tab has a clipped backdrop** (seen on production at a wide window).
+  - **Symptom:** the dim and blur cover only a box around the page content, not the whole screen. The dialog runs past that box, and its top slides under the sticky header.
+  - **Likely cause:** `PeopleView` renders `LibrarySharingDialog` inside `<main>`, and `<main>` has the `dockShift` class (`translate-x-[…]` in `components/collection/CollectionContext.tsx`). A transform makes an ancestor the containing block for `position: fixed`, so `Modal`'s `fixed inset-0` overlay (`components/ui/Modal.tsx`) sizes to `<main>` instead of the viewport. The same dialog opened from the header's ⋯ menu renders outside `<main>` and looks right.
+  - **Fix options:**
+    - Render `Modal` through a portal to `document.body`. This fixes every dialog that might sit under a transform.
+    - Or lift the People tab's dialog out of `<main>`.
+
+    Add a test, and check on `dev:local` at a wide window with `npm run db:seed`.
+- **An empty People card is a blank box** (a friend who shares nothing, for example the seed's `eli_r`). Show a line such as "Nothing shared yet".
