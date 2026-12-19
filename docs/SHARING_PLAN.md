@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet).
+Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done locally (database, not on production yet). S7b (client data layer) expanded.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -1216,17 +1216,68 @@ S7a is expanded below. S7b–d are expanded just before each is done; their note
    - both views are `SELECT`-only for anon / authenticated;
    - the one trip is still `private`, so the views return nothing.
 
-**Notes for S7b–d** (expanded later)
-- **S7b (client data):**
-  - Add `visibility()` to the `trips` spec in `rows.ts`, and use `splitByVisibility` in `lib/trips/store.ts` `upsert` (see the survey).
-  - In `lib/sharing/store.ts`:
-    - `tripShareableFields(scope)`;
-    - `tripSharing(tripId)`, returning rules per audience and scope plus settings per audience (missing rows → `hidden` / `['lodging']`);
-    - `setTripShareRules`, `setTripShareSettings` (upsert) and `setTripVisibility` (owner-only update);
-    - `ProfileReader.sharedTrips(ownerId)`, returning `{ audience, dateMode, trip, cards }[]` through both views and `toObj`.
+#### S7b: client data layer for trip sharing
 
-    Memory versions for tests.
-  - A db test that an editor's save of a stale trip keeps the owner's visibility.
+**Goal:** the app can read and write everything S7a stores, behind `lib/sharing/store.ts` and `lib/trips/store.ts`, with memory versions for component tests. No UI.
+
+**Files**
+- `supabase/functions/_shared/rows.ts`: trips spec.
+- `lib/trips/model.ts`: `Trip.visibility`.
+- `lib/trips/store.ts`: `upsert`.
+- `lib/sharing/store.ts`: types, `SharingStore` / `ProfileReader` methods, Supabase and memory versions.
+- `lib/sharing/store.test.ts`, `lib/trips/store.test.tsx`: unit tests.
+- `tests/db/sharing-store.db.test.ts`: db tests.
+
+**Changes**
+1. **`rows.ts`:** add `visibility()` as the last column of `SPECS.trips.cols`. Nothing else in `rows.ts` changes.
+2. **`lib/trips/model.ts`:** add `visibility?: "private" | "friends" | "public";` to `Trip` (a literal union, so the model doesn't import the sharing store).
+3. **`lib/trips/store.ts` `supabaseTripStore.upsert`:** build the rows as now (`{ ...fromObj(...), added_by: uid }`), then send one upsert per group from `splitByVisibility(rows)` (import it from `rows.ts`), each through `asInsert` with `onConflict: "id"`, stopping at the first error. Cards have no `visibility`, so they stay one request. Update the comment: a trip saved without `visibility` keeps the stored one; an editor's `visibility` is ignored by the `trips_keep_owner` trigger.
+4. **`lib/sharing/store.ts`, types** (exported):
+   ```ts
+   export type TripScope = "trips" | "trip_cards";
+   export type DateMode = "exact" | "month" | "duration" | "hidden";
+   export const DATE_MODES: readonly DateMode[] = ["exact", "month", "duration", "hidden"];
+   export interface TripShareSettings { dateMode: DateMode; hiddenCardTypes: string[] }
+   /** What a trip with no settings row gets (the database defaults). */
+   export const DEFAULT_TRIP_SHARE_SETTINGS: TripShareSettings = { dateMode: "hidden", hiddenCardTypes: ["lodging"] };
+   export interface TripSharing { rules: Record<Audience, Record<TripScope, string[]>>; settings: Record<Audience, TripShareSettings> }
+   export interface SharedTrip { audience: Audience; dateMode: DateMode; trip: Trip; cards: TripCard[] }
+   ```
+   `Trip` / `TripCard` come from `@/lib/trips/model` (type-only import).
+5. **`SharingStore`, new methods:**
+   - `tripShareableFields(scope: TripScope): Promise<ShareableField[]>`: like `shareableFields`, from `shareable_fields` where `scope = scope`, `key` mapped through `SPECS[scope].cols` (so `lat` → `loc`, `trip_id` isn't listed anyway), same sort. Share the mapping and sort with `shareableFields` through one private helper instead of copying them.
+   - `tripSharing(tripId: string): Promise<TripSharing>`: reads `trip_share_rules` (`audience,scope,field`) and `trip_share_settings` (`audience,date_mode,hidden_card_types`) for that trip, in parallel. Missing rules → `[]`; a missing settings row → a copy of `DEFAULT_TRIP_SHARE_SETTINGS`. Rows with an unknown audience or scope are skipped; an unknown `date_mode` reads as `"hidden"`.
+   - `setTripShareRules(tripId, audience, scope, fields): Promise<void>`: `rpc("set_trip_share_rules", { p_trip, p_audience, p_scope, p_fields })`.
+   - `setTripShareSettings(tripId, audience, s: TripShareSettings): Promise<void>`: upsert `{ trip_id, audience, date_mode, hidden_card_types }` with `onConflict: "trip_id,audience"`.
+   - `setTripVisibility(tripId, v: Visibility): Promise<void>`: `update({ visibility: v }).eq("id", tripId).eq("owner_id", uid).select("id")`. No row back → throw `new Error("Only the trip's owner can change who sees it.")` (an editor's update would otherwise "succeed" and change nothing).
+6. **`ProfileReader.sharedTrips(ownerId: string): Promise<SharedTrip[]>`:**
+   - `trips_shared` `select("*").eq("owner_id", ownerId).order("name")`; if none, return `[]` without a second request.
+   - `trip_cards_shared` `select("*").in("trip_id", ids).order("sort_order", { nullsFirst: false }).order("title")`.
+   - Each row through `toObj("trips" | "trip_cards", row)`, then delete every spec field whose columns aren't all in the row (as `sharedItems` does), so `companions: []`, `currency` or `visibility` are never invented.
+   - Skip trips whose `audience` isn't valid; `dateMode` falls back to `"hidden"` when unknown. Cards are attached to their trip by `trip`; a card whose trip isn't in the list is dropped.
+7. **Memory versions:**
+   - `MemorySharingState` gains `tripFields: Record<TripScope, ShareableField[]>`, `tripRules: Record<string, Record<Audience, Record<TripScope, string[]>>>`, `tripSettings: Record<string, Partial<Record<Audience, TripShareSettings>>>` and `tripVisibility: Record<string, Visibility>`, all empty by default.
+   - The four methods behave like the Supabase ones: rules skip locked fields; `tripSharing` fills defaults; `setTripVisibility` records the value (no owner check).
+   - `memoryProfileReader` init gains `trips?: (SharedTrip & { ownerId: string })[]`; `sharedTrips` filters by owner and returns copies without `ownerId`.
+
+**Don't**
+- Touch the UI, `useSharing.ts`, the MCP tools or the migrations.
+- Read `trips` or `trip_cards` base tables in `ProfileReader` (the views are the allow-list).
+- Send `visibility: null` or let a mixed batch through one upsert.
+- Add casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes and the lint baseline stays `{}`.
+2. Unit tests:
+   - `lib/trips/store.test.tsx`: a mixed trips batch (one with `visibility`, one without) makes two upsert calls, the first with `visibility` on each row, the second with no `visibility` key; a cards batch makes one.
+   - `lib/sharing/store.test.ts`: memory `tripSharing` defaults; `setTripShareRules` drops locked fields; memory `sharedTrips` filters by owner.
+3. `npm run test:db` (local Supabase running), new cases in `tests/db/sharing-store.db.test.ts` with owner `A`, friend `F` (already there) and a new editor `E` (`trip_shares` role `editor`, inserted with `admin()`):
+   - **Visibility survives saves:** `A`'s trip saved through `supabaseTripStore` starts `private`; `setTripVisibility(T, "friends")`; saving the trip again without `visibility` keeps `friends`; a mixed `upsert("trips", …)` keeps each row's value.
+   - **Editor:** `E`'s `supabaseTripStore.upsert` of the trip carrying `visibility: "public"` and a new name saves the name and keeps `friends`; `E`'s `setTripVisibility` throws.
+   - **Rules and settings:** `tripShareableFields("trip_cards")` has `lat` with `key: "loc"` and no `price`; `tripSharing` on a fresh trip gives `[]` rules and the defaults; after `setTripShareRules` and `setTripShareSettings` it returns what was saved (locked fields skipped).
+   - **Reader:** with `T` `friends`, `F`'s `supabaseProfileReader(...).sharedTrips(A.id)` returns `T` with `audience: "friends"`, the saved `dateMode`, its cards except lodging, no `budget`, `companions` or `currency` keys on the trip and no `price` on cards; `anon()`'s returns `[]`.
+
+**Notes for S7c–d** (expanded later)
 - **S7c (Trip Planner UI):**
   - In the share dialog (`components/trips/dialogs.tsx`, owner only): "Visible to" (`VisibilityPicker`), a Friends / Public field grid for the trip and its cards (labels from the card form), a date-precision select per audience, and card-type chips for what's hidden.
   - Suggested settings while unsaved: friends `exact`, public `month`, lodging hidden.
