@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1 and S2 done (database, on production since 2026-12-15). S3 done (client data layer, not released). S4 done (Settings: profile and friends, not released). S5 done (library sharing and item visibility, not released). S6 done (profile page, not released). S7 split into S7a–d; S7a done (database, on production since 2026-12-19). S7b done (client data layer, not released). S7c done (Trip Planner UI, not released). S7d done (profile Trips tab, not released).
+Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People view and profile cards) planned 2026-12-19.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -43,6 +43,7 @@ The design (three layers: profile, item `visibility`, field rules; the tables; t
 | S5 | UI: per-library sharing settings (fields per audience, default visibility); visibility on the item modal and in bulk | implementer |
 | S6 | UI: read-only profile page `/u/?h=<handle>` built from the views; "Preview as friend / visitor" | implementer |
 | S7 | Trips: per-trip rules and settings, `trips_shared` / `trip_cards_shared` with date rounding (S7a–d, see S7) | [opus] for S7a, the DB part |
+| S8 | People: a People tab in each library listing friends as cards each person sets up; search public profiles (S8a–d, see S8) | [opus] for S8a, the DB part |
 
 Each step is expanded in full just before it is done. S1 is expanded below; the rest are one-liners until then.
 
@@ -1439,3 +1440,118 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 478 tes
 3. `lib/sharing/tripDates.test.ts`: each mode's line, including a month range across two months and "1 day". Pin the locale the way other `lib/intl` tests do.
 4. `components/profile/ProfilePage.test.tsx`: a visitor sees the Trips tab with the trip, its date line and its cards grouped by day, and no tab when no trips are shared; the owner's Friend / Visitor preview switches what the trip shows; a trip shared with the owner by someone else isn't in their preview.
 5. `npm run verify -- --url http://localhost:3000 profile` and `--mobile`; the main session checks it on `dev:local` as owner, friend and visitor.
+
+### S8: People
+
+**Goal:** in Games, Books and Movies, a **People** tab lists the user's friends, one card per person. Each person decides what their card shows: a featured item and up to four stats. Below the friends, a search finds public profiles by handle or name, with Add friend.
+
+**Decisions (2026-12-19, with the user)**
+- **People live in each library, not in Settings.** Settings is for configuration. A Games card shows games, a Books card books.
+- **Stats come only from items the viewer can see.** They're computed in the viewer's browser from `<c>_shared`, so nothing new leaks: if you share 10 of 200 games, your card counts 10. No server-side aggregates.
+- **A card is never empty.** With nothing set up, it shows an automatic one: the item in the library's "current" status (Playing / Reading / Watching), plus that library's default stats.
+- **Your own card comes first,** labelled "How friends see you", built in the browser like the profile page's Friend preview (S6).
+- **Public profiles become searchable by signed-in users.** This changes S1's "Profiles aren't a public directory". The RLS already lets any signed-in user read public profiles; S8 only adds a search box over them. Private profiles stay unfindable. Anon gets no search (it has no app).
+- **No "sort by recent activity".** The shared views carry no `updated_at`, and games have no finish date, only `year_completed`. Friends are sorted by: has a current item first, then display name / handle. A later step could expose a coarse "last active" if wanted.
+- **The card is set up where sharing already is:** a "Your card" section in the library's ⋯ → Sharing dialog, plus "Feature on my card" in an item's form.
+
+| Step | What | Who |
+|---|---|---|
+| S8a | Database: `profile_cards` table, RLS, owner check on the featured item, tests | [opus] |
+| S8b | Client data layer: card read/write, batch reads of friends' shared items, profile search; pure `lib/sharing/cards.ts` | implementer |
+| S8c | UI: the People tab (your card, friends' cards, search with Add friend); profile link to the right tab | implementer |
+| S8d | UI: card editor in the Sharing dialog and "Feature on my card" in the item form | implementer |
+
+S8b depends on S8a's types; S8c and S8d both depend on S8b. S8c and S8d touch different files except that S8c's "Edit" link opens the Sharing dialog, so do them one after the other (S8c first).
+
+**Survey (2026-12-19)**
+- **Item ids are `text`;** the primary key of games / books / movies is `(user_id, id)`. So `featured_id` is `text`, and "is it yours" is a lookup on `(user_id, id)`.
+- **Profiles RLS** (`profiles_select_signed_in`): own, friends, pending requests (any `friendships` row) and public. Anon: public only. A policy that checks `exists (select 1 from public.profiles p where p.user_id = …)` therefore inherits exactly "can read this person's profile", because RLS on `profiles` applies inside the subquery.
+- **The views** return `id`, `user_id`, `audience` and the allowed columns. No timestamps.
+- **Stats:** `cfg.stats.summary` (`MetricSpec[]`, `lib/collection/types.ts`) and `metric(cfg, items, spec)` (`lib/collection/stats.ts`) already compute every library's summary numbers. Cards reuse them:
+  - Games: Total, Played, Playing, Backlog, Hours tracked, Avg score, Completion, Backlog hours, Pace vs HLTB are card-eligible. Owned (`owned`) and Cost / hour (`price`) are not: those fields are never shareable.
+  - Books: all eight, including Pages / day (`started` / `finished` are shareable).
+  - Movies: all eight, including Vs IMDb (`imdb` is shareable).
+- **Current status:** `playing` (games), `reading` (books), `watching` (movies). Each is the first entry of `cfg.statuses`, but S8b names them explicitly rather than rely on order.
+- **Views and tabs:** `CollectionView` is `"library" | "stats" | "months" | "roulette"` (`lib/collection/url-state.ts`), shown when `hasView(cfg, view)`. People depends on the sharing store, not on the config, so the tab is shown when `useSharingStore()` isn't null (hidden on `/dev/preview` and signed out).
+- **The profile page's tab isn't in the URL** (`ProfilePage` keeps it in state), so a card can't link to "their Games" yet. S8c adds `&t=<collection>`.
+- **`useOwnPreview`** already builds the owner's items as friends would see them; "How friends see you" reuses it.
+- **Reads:** `ProfileReader.sharedItems(c, ownerId)` is one query per owner. With a handful of friends that's fine, but S8b adds a batch version (`.in("user_id", ids)`) so the People tab makes two queries, not 2×N.
+
+#### S8a: database [opus]
+
+**Goal:** a per-user, per-library card setting that anyone who can read the person's profile can read, and only the owner can write.
+
+**Files**
+- `supabase/migrations/<ts>_profile_cards.sql` (`npx supabase migration new profile_cards`)
+- `lib/db/types.ts` (regenerated, `npm run db:types`)
+- `tests/db/profile-cards.db.test.ts` (new)
+
+**Changes**
+```sql
+create table public.profile_cards (
+  user_id     uuid not null references auth.users on delete cascade,
+  collection  text not null check (collection in ('games', 'books', 'movies')),
+  featured_id text,                                   -- an item id in that collection, or null = automatic
+  stats       text[] not null default '{}'
+              check (cardinality(stats) <= 4 and array_position(stats, null) is null),
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, collection)
+);
+create trigger profile_cards_set_updated_at before update on public.profile_cards
+  for each row execute function public.set_updated_at();
+```
+- **Owner check on `featured_id`:** a `BEFORE INSERT OR UPDATE` trigger function `private.check_featured_item()`, `security definer`, `set search_path = ''`. When `featured_id` is not null, it must exist in `public.games` / `books` / `movies` (by `new.collection`) with `user_id = new.user_id`; otherwise `raise exception … using errcode = '23503'`. No FK: the target table varies, and deleting the item mustn't fail. A deleted featured item leaves a stale id; the client falls back to automatic.
+- **Stat keys aren't validated in SQL.** They come from the app's config (S8b's `statKey`); the client ignores unknown keys.
+- **RLS:**
+  ```sql
+  alter table public.profile_cards enable row level security;
+  create policy read_if_profile_readable on public.profile_cards
+    for select to anon, authenticated
+    using (exists (select 1 from public.profiles p where p.user_id = profile_cards.user_id));
+  create policy own_write on public.profile_cards
+    for all to authenticated
+    using (user_id = (select auth.uid()))
+    with check (user_id = (select auth.uid()));
+  revoke all on public.profile_cards from public, anon, authenticated;
+  grant select on public.profile_cards to anon, authenticated;
+  grant insert, update, delete on public.profile_cards to authenticated;
+  ```
+  (As in S7a, revoke-all first removes Supabase's default TRUNCATE / TRIGGER / REFERENCES.)
+- **Featured id and privacy:** a friend can read `featured_id` even if that item is private. An id is an opaque string and the item stays unreadable, so this leaks only "some item exists". The client shows a featured item only when it's in the viewer's shared items.
+
+**Don't**
+- Touch the `*_shared` views, `profiles` policies or any existing table.
+- Add stats computed in SQL.
+- Push to production: that's the user's call, after a backup, at release time.
+
+**Verify**
+1. `npm run db:reset`, `npm run db:types`, `npm run test:db`. New cases in `tests/db/profile-cards.db.test.ts`, with users O (owner), F (O's friend), S (signed-in stranger) and anon:
+   - O inserts, updates and deletes O's cards; `updated_at` moves on update.
+   - O can't write a card with `user_id` = F (RLS).
+   - F reads O's card while O's profile is private; S and anon don't.
+   - O's profile public: S and anon read it; neither can insert, update or delete it.
+   - A pending request (S asked O) lets S read O's card, the same as O's profile.
+   - `featured_id` of O's own game works; F's game id, or an id that doesn't exist, raises `23503`; a book id on a `games` card raises `23503`.
+   - Five stats raise `23514`; a null element raises `23514`.
+   - Deleting the featured game leaves the card with the stale id (no error).
+   - anon gets `42501` on insert; `has_table_privilege('authenticated', 'public.profile_cards', 'TRUNCATE')` is false.
+2. `npm run check`.
+3. Mutation check: drop the trigger, and the "F's game id" case must fail.
+
+#### S8b: client data layer (outline, expanded before delegating)
+- `lib/sharing/store.ts`:
+  - `ProfileCard { collection; featuredId: string | null; stats: string[] }`.
+  - `SharingStore.myCard(c)`, `setCard(c, card)` (upsert; `23503` → returns `"not_found"`).
+  - `ProfileReader.cards(c, ownerIds)`, `sharedItemsOf(c, ownerIds): Map<ownerId, SharedItem[]>` (one query), `searchProfiles(q)` (public profiles, `handle` or `display_name` `ilike`, `%`/`_` escaped, min 2 chars, limit 20, not self).
+  - Memory versions of all.
+- `lib/sharing/cards.ts` (pure): `CARD_DEFAULTS` per collection (`current` status, default stat keys: games Played / Playing / Avg score; books Finished / Reading / Avg rating; movies Completed / Watching / Avg rating); `statKey(spec)` (`kind:field-or-status`, stable); `cardStats(cfg, fields)` (summary specs whose every field is shareable and not money); `buildCard(cfg, card | null, items)` → `{ featured: { item, auto } | null, stats: Metric[] }`, showing a stat only if every field it reads is present on at least one item, and the featured item only if it's in `items`.
+
+#### S8c: the People tab (outline)
+- `CollectionView` gains `"people"`; tab shown when the sharing store exists.
+- Your card ("How friends see you", Edit → Sharing dialog), then accepted friends' cards (current item first, then name), then "Find people" search with View profile / Add friend / Request sent.
+- A card links to `/u/?h=<handle>&t=<collection>`; `ProfilePage` reads `t` for its initial tab.
+- `npm run verify` for the tab on desktop and mobile; the main session checks it on `dev:local` with two users.
+
+#### S8d: the card editor (outline)
+- Sharing dialog: "Your card" section, up to four stat checkboxes (from `cardStats`), the featured item with Clear, or "Automatic: what you're playing now".
+- Item form: "Feature on my card" (saved items only, sharing store present), with a hint when the item is Only me: only people who can see it will see it featured.
