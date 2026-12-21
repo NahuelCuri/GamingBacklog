@@ -1974,10 +1974,74 @@ A test covers each fix, and both fail on the old code. `npm run check`: 562.
 
 #### S9c: friends live in the People tab
 
-Expand fully before delegating. Outline:
-- **"Requests"** above Friends, shown only when there are any:
-  - incoming, with Accept / Decline;
-  - outgoing, with "Request sent" and Cancel.
-- **Add by handle:** when a search query is a valid handle (`^[a-z0-9_]{3,20}$` after trimming a leading `@`) and isn't among the public results, offer **Send request to @handle**. This is the only way to add someone with a private profile. Show `not_found` and `self` like `FriendsSection` does.
-- **Profile page:** when you're friends, a **Remove friend** with a confirm (`useFriends.remove`), next to the existing friend state.
-- **Remove** `FriendsSection` (and its test) and the `friends` Settings key. Settings → Profile's description no longer mentions friends. Search the code for other links to `#friends`.
+**Goal:** friend requests and adding someone by handle happen on the People tab, and removing a friend happens on their profile page. Settings → Friends goes away.
+
+**Files**
+- `components/collection/people/PeopleView.tsx`, `PeopleView.test.tsx`
+- `components/collection/people/FriendRequests.tsx` (new), `FriendRequests.test.tsx` (new)
+- `components/profile/ProfilePage.tsx`, `ProfilePage.test.tsx`
+- `components/settings/SettingsPage.tsx`, `SettingsSection.tsx`, `SettingsPage.test.tsx`
+- Delete `components/settings/FriendsSection.tsx` and `FriendsSection.test.tsx`.
+
+**Changes**
+- **`FriendRequests({ friendsApi, c })`** (new, in `people/`), rendered by `People` as a section between "How friends see you" and "Friends":
+  - Shown only when `friendsApi.friends` has pending entries; otherwise it renders nothing.
+  - `<section aria-label="Requests">` with the same `heading` style, "Requests".
+  - **Incoming first:** each one is a row in `FriendsSection`'s `row` style.
+    - The row shows display name / `@handle` and "Wants to be friends".
+    - It has **Accept** (accent) and **Decline** (secondary), with `aria-label`s "Accept @handle" and "Decline @handle".
+    - They call `respond(userId, true / false)`.
+  - **Then outgoing:** each row shows "Request sent", with **Cancel** (`aria-label` "Cancel @handle") calling `remove(userId)`.
+  - Pending rows aren't links: the other person's profile may be private.
+- **`FindPeople`: add by handle.**
+  - A typed query is a handle when it matches `^@?[a-z0-9_]{3,20}$` once trimmed and lowercased.
+  - After a search finishes (`results` not null), when the query is a handle and no result has that handle (yourself excluded), show a row under the results: "Not in public profiles? Send a request to @handle" with **Send request** (accent).
+  - **Send request:**
+    - Calls `friendsApi.request(handle)`.
+    - Then shows a `role="status"` line in `FriendsSection`'s wording:
+      - `pending` → "Request sent to @h."
+      - `accepted` → "You and @h are now friends."
+      - `not_found` → "No one has that handle."
+      - `self` → "That's your own handle."
+    - Disable the button while the request is running.
+  - **Results:** "No public profiles match." stays, and the handle row shows under it when it applies. The existing results logic is unchanged.
+- **`ProfilePage`'s `FriendButton`:**
+  - When `entry.status === "accepted"`, replace the disabled "Friends" button with:
+    - a muted "Friends" label;
+    - a **Remove friend** button with `FriendsSection`'s arm-then-confirm (`dangerButton(armed)`: first click "Remove friend", which turns into "Remove?"; blur disarms; the second click runs `remove(profile.userId).then(onChanged)`).
+  - Use `useFriends`'s `remove`.
+- **Settings:**
+  - Remove the `friends` entry from `SettingsKey` and `SETTINGS_SECTIONS`, the Friends section render, and its filter case in `SettingsPage`.
+  - Update `SettingsPage`'s header comment.
+  - An old `#friends` hash falls back to the first section, which the existing `current` logic already does.
+- **Delete** `FriendsSection.tsx` and its test after moving the cases still relevant to `FriendRequests.test.tsx` / `PeopleView.test.tsx` (see Verify).
+
+**Don't**
+- Change `useFriends`, `lib/sharing/store.ts` or the database.
+- Make friend cards on the People tab anything but whole-card links (no remove button on them).
+- Touch the sharing status or card editor (S9b).
+- Use casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `FriendRequests.test.tsx` (memory store, `useFriends`):
+   - Incoming rows come before outgoing.
+   - Accept turns an incoming request into a friend: the row leaves Requests.
+   - Decline removes the row.
+   - Cancel removes an outgoing request.
+   - With no pending entries, nothing renders.
+3. `PeopleView.test.tsx`:
+   - The Requests section shows with an incoming request, and Accept moves that person into Friends.
+   - Searching an exact handle of a private profile offers "Send request to @handle". Sending shows "Request sent to @h." and the request is in the store.
+   - `not_found` and `self` show their messages.
+   - A handle that's already among the public results doesn't get the extra row.
+4. `ProfilePage.test.tsx`:
+   - For an accepted friend, Remove friend asks first ("Remove?"), and the second click removes the friendship (store state).
+   - Blur disarms it.
+5. `SettingsPage.test.tsx`: no Friends section or nav entry.
+6. Run `MSYS_NO_PATHCONV=1 npm run verify -- --db --path "/games/?view=people"` and the same with `--mobile`. Also run `npm run verify -- --db settings`.
+7. The main session does the browser check as `demo@seed.test` in review:
+   - Requests shows the seeded pending requests.
+   - Searching an exact private handle offers Send request.
+   - A friend's profile shows Remove friend.
+
