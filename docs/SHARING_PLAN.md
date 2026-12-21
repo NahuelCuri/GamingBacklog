@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People tab and profile cards) on production 2026-12-19 (`d0b33e0`). S9 (moving the sharing settings) planned 2026-12-19.
+Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People tab and profile cards) on production 2026-12-19 (`d0b33e0`). S9 (moving the sharing settings) done 2026-12-21 on branch `sharing/s9`, not released.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -1973,6 +1973,20 @@ A test covers each fix, and both fail on the old code. `npm run check`: 562.
    - `MSYS_NO_PATHCONV` stops Git Bash from rewriting the path.
 
 #### S9c: friends live in the People tab
+
+✅ 2026-12-21. Done as planned. `FriendRequests` takes only `friendsApi`: the planned `c` prop would have been unused.
+
+Fixed in review:
+- The handle offer now follows the searched query, not the text being typed.
+- It's hidden for someone who's already a friend or has a request pending.
+
+A test covers both and fails on the old code. `npm run check`: 571.
+
+Checked on `dev:local` as `demo@seed.test`:
+- Requests shows Iván (Accept / Decline) and Julia (Cancel).
+- `pablo_h` (private profile) gets Send request, then "Request sent to @pablo_h." Canceling it put the seed data back as it was.
+- Ana's profile shows Friends and Remove friend; the first click asks "Remove?".
+- Settings lists Account, Profile, Sharing, Appearance, Libraries.
 
 **Goal:** friend requests and adding someone by handle happen on the People tab, and removing a friend happens on their profile page. Settings → Friends goes away.
 

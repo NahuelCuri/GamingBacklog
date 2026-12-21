@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 
-export type SettingsKey = "account" | "profile" | "friends" | "sharing" | "appearance" | "libraries" | "admin";
+export type SettingsKey = "account" | "profile" |"sharing" | "appearance" | "libraries" | "admin";
 
 export const SETTINGS_SECTIONS: { key: SettingsKey; label: string }[] = [
   { key: "account", label: "Account" },
   { key: "profile", label: "Profile" },
-  { key: "friends", label: "Friends" },
   { key: "sharing", label: "Sharing" },
   { key: "appearance", label: "Appearance" },
   { key: "libraries", label: "Libraries" },

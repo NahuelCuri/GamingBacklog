@@ -1,6 +1,6 @@
 "use client";
 
-// /settings/: theme, profile, friends, libraries and (for the admin) storage usage. Everything saves as it changes.
+// /settings/: theme, profile, sharing, libraries and (for the admin) storage usage. Everything saves as it changes.
 import Link from "next/link";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useShell } from "@/components/shell/ShellProvider";
@@ -10,7 +10,6 @@ import type { SharingStore } from "@/lib/sharing/store";
 import { AccountSection } from "./AccountSection";
 import { AdminUsagePanel } from "./AdminUsagePanel";
 import { AppearanceSection } from "./AppearanceSection";
-import { FriendsSection } from "./FriendsSection";
 import { LibrariesSection } from "./LibrariesSection";
 import { ProfileSection } from "./ProfileSection";
 import { SettingsNav } from "./SettingsNav";
@@ -25,7 +24,7 @@ export function SettingsPage({ sharing }: { sharing: SharingStore | null }) {
   const { settingsReturn } = useShell();
   const { user } = useAuth();
   const admin = isAdmin(user?.id);
-  const sections = SETTINGS_SECTIONS.filter((s) => (s.key === "profile" || s.key === "friends" || s.key === "sharing" ? !!sharing : s.key === "admin" ? admin : true));
+  const sections = SETTINGS_SECTIONS.filter((s) => (s.key === "profile" || s.key === "sharing" ? !!sharing : s.key === "admin" ? admin : true));
   const [hashKey, setHashKey] = useState<SettingsKey | null>(() => (typeof location === "undefined" ? null : keyFromHash(location.hash)));
   const current = sections.find((s) => s.key === hashKey)?.key ?? sections[0].key;
   const keys = sections.map((s) => s.key).join(",");
@@ -82,11 +81,6 @@ export function SettingsPage({ sharing }: { sharing: SharingStore | null }) {
           {sharing && (
             <SettingsSection id="profile" title="Profile" description="Your handle and display name, and whether anyone can open your profile.">
               <ProfileSection store={sharing} />
-            </SettingsSection>
-          )}
-          {sharing && (
-            <SettingsSection id="friends" title="Friends" description="Friends see what you share with them. Add someone by their handle.">
-              <FriendsSection store={sharing} />
             </SettingsSection>
           )}
           {sharing && (
