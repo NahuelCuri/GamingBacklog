@@ -69,6 +69,8 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const current = libraryFromPath(pathname);
+  // The route itself, not just the library: Profile and Settings have no library but aren't home.
+  const here = withSlash(pathname || "/");
   const { user } = useAuth();
   const uid = user?.id ?? null;
 
@@ -94,7 +96,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
   });
   // Reveal once the new route is on screen rather than on a timer: a page slower
   // than the wipe would otherwise show the old one again under the fading cover.
-  const wipe = wipeState.phase === "cover" && wipeState.pushed && current === wipeState.target ? { ...wipeState, phase: "reveal" as const } : wipeState;
+  const wipe = wipeState.phase === "cover" && wipeState.pushed && here === hrefOf(wipeState.target) ? { ...wipeState, phase: "reveal" as const } : wipeState;
   const timers = useRef<number[]>([]);
 
   // Open the only visible library right after sign-in.
@@ -116,7 +118,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
 
   const navigate = useCallback(
     (target: LibraryKey | null, from?: WipeOrigin) => {
-      if (wipe.phase || target === current) return;
+      if (wipe.phase || here === hrefOf(target)) return;
       const href = hrefOf(target);
       if (prefersReducedMotion()) {
         router.push(href);
@@ -137,7 +139,7 @@ export function ShellProvider({ children }: { children: ReactNode }) {
         window.setTimeout(() => setWipe((w) => (w.phase === "cover" ? { ...w, phase: "reveal" } : w)), cover + MAX_WAIT_MS),
       ];
     },
-    [wipe.phase, current, router],
+    [wipe.phase, here, current, router],
   );
 
   useEffect(() => {
