@@ -81,6 +81,35 @@ describe("PeopleView", () => {
     expect(you.getAttribute("href")).toBe("/GamingBacklog/u/?h=me_user&t=games");
   });
 
+  it("edits your card in place: Edit card opens the editor, Done closes it, no dialog", async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit card" }));
+    await screen.findByRole("button", { name: "Save card" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Done" }).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("button", { name: "Save card" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit card" }).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("updates your own card after saving a stat change", async () => {
+    setup();
+    const you = await screen.findByRole("link", { name: /You/ });
+    expect(within(you).queryByText("Total games")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit card" }));
+    await screen.findByText("Stats on your card");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Total games" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save card" }));
+    await waitFor(() => expect(within(screen.getByRole("link", { name: /You/ })).getByText("Total games")).toBeTruthy());
+  });
+
+  it("says Nothing shared yet on a card with nothing to show", async () => {
+    setup({ friends: [friend(alice)] }, memoryProfileReader({ profiles: [alice], items: { all: [] } }));
+    const a = await screen.findByRole("link", { name: /Alice A/ });
+    expect(within(a).getByText("Nothing shared yet")).toBeTruthy();
+    expect(within(screen.getByRole("link", { name: /You/ })).queryByText("Nothing shared yet")).toBeNull();
+  });
+
   it("puts a friend with a featured item first, names it, and shows the card's chosen stats", async () => {
     const reader = memoryProfileReader({
       profiles: [alice, bob],
@@ -123,6 +152,16 @@ describe("PeopleView", () => {
     await screen.findByText("No friends yet. Find people below.");
   });
 
+  it("shows Requests with an incoming request, and Accept moves that person into Friends", async () => {
+    setup({ friends: [friend(dan, "pending", true)] }, memoryProfileReader({ profiles: [dan], items: { all: [] } }));
+    const requests = await screen.findByRole("region", { name: "Requests" });
+    expect(within(requests).getByText("Wants to be friends")).toBeTruthy();
+    fireEvent.click(within(requests).getByLabelText("Accept @dan_d"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Requests" })).toBeNull());
+    const friends = screen.getByRole("region", { name: "Friends" });
+    await waitFor(() => expect(within(friends).getByRole("link", { name: /dan_d/ })).toBeTruthy());
+  });
+
   describe("search", () => {
     const reader = () => memoryProfileReader({ profiles: [profile("me", "me_user", "Me Myself"), alice, carol, dan, profile("eve", "eve_e", "Eve", false)] });
     const search = async (q: string) => {
@@ -147,16 +186,16 @@ describe("PeopleView", () => {
       const aliceRow = (await screen.findByText("Alice A", { selector: "div" })).closest("li") as HTMLElement;
       expect(within(aliceRow).getByText("Friend")).toBeTruthy();
       await search("dan_d");
-      const danRow = (await screen.findByText("@dan_d", { selector: "div" })).closest("li") as HTMLElement;
+      const danRow = (await within(await screen.findByRole("region", { name: "Find people" })).findByText("@dan_d", { selector: "div" })).closest("li") as HTMLElement;
       expect(within(danRow).getByRole("button", { name: "Accept" })).toBeTruthy();
     });
 
     it("keeps the results after Accept, and the row turns into Friend", async () => {
       setup({ friends: [friend(dan, "pending", true)] }, reader());
       await search("dan_d");
-      const row = (await screen.findByText("@dan_d", { selector: "div" })).closest("li") as HTMLElement;
+      const row = (await within(await screen.findByRole("region", { name: "Find people" })).findByText("@dan_d", { selector: "div" })).closest("li") as HTMLElement;
       fireEvent.click(within(row).getByRole("button", { name: "Accept" }));
-      await waitFor(() => expect(screen.getByText("@dan_d", { selector: "div" }).closest("li")?.textContent).toContain("Friend"));
+      await waitFor(() => expect(within(screen.getByRole("region", { name: "Find people" })).getByText("@dan_d", { selector: "div" }).closest("li")?.textContent).toContain("Friend"));
       expect(screen.getByLabelText<HTMLInputElement>("Handle or name").value).toBe("dan_d");
     });
 
@@ -167,6 +206,56 @@ describe("PeopleView", () => {
       await search("eve");
       await waitFor(() => expect(screen.queryByText("Searching…")).toBeNull());
       expect(screen.getByText("No public profiles match.")).toBeTruthy();
+    });
+
+    it("offers Send request for an exact handle that isn't a public profile", async () => {
+      const eve = profile("eve", "eve_e", "Eve", false);
+      const { store, requestFriend } = setup({ people: [eve] }, reader());
+      await search("eve_e");
+      await screen.findByText("No public profiles match.");
+      expect(screen.getByText(/Not in public profiles\? Send a request to/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+      await waitFor(() => expect(requestFriend).toHaveBeenCalledWith("eve_e"));
+      expect((await screen.findByRole("status")).textContent).toBe("Request sent to @eve_e.");
+      expect(store.state.friends.map((f) => f.handle)).toEqual(["eve_e"]);
+      // The new request shows under Requests.
+      expect(await screen.findByLabelText("Cancel @eve_e")).toBeTruthy();
+    });
+
+    it("says so for a handle nobody has, and for your own", async () => {
+      setup({}, reader());
+      await search("nobody_here");
+      fireEvent.click(await screen.findByRole("button", { name: "Send request" }));
+      await waitFor(() => expect(screen.getByRole("status").textContent).toBe("No one has that handle."));
+      await search("me_user");
+      fireEvent.click(await screen.findByRole("button", { name: "Send request" }));
+      await waitFor(() => expect(screen.getByRole("status").textContent).toBe("That's your own handle."));
+    });
+
+    it("doesn't add the row for a handle already among the public results", async () => {
+      setup({}, reader());
+      await search("alice_a");
+      await screen.findByText("Alice A");
+      expect(screen.queryByRole("button", { name: "Send request" })).toBeNull();
+    });
+
+    it("doesn't offer it for someone already a friend or asked, and follows the searched query, not the typing", async () => {
+      const eve = profile("eve", "eve_e", "Eve", false);
+      setup({ people: [eve], friends: [friend(eve)] }, reader());
+      await search("eve_e");
+      await screen.findByText("No public profiles match.");
+      expect(screen.queryByRole("button", { name: "Send request" })).toBeNull();
+      await search("zz");
+      await screen.findByText("No public profiles match.");
+      fireEvent.change(screen.getByLabelText("Handle or name"), { target: { value: "nobody_here" } });
+      expect(screen.queryByRole("button", { name: "Send request" })).toBeNull();
+    });
+
+    it("doesn't offer it for text that isn't a handle", async () => {
+      setup({}, reader());
+      await search("zz");
+      await screen.findByText("No public profiles match.");
+      expect(screen.queryByRole("button", { name: "Send request" })).toBeNull();
     });
 
     it("says so when nobody matches", async () => {

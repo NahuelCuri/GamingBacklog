@@ -111,6 +111,40 @@ describe("ProfilePage", () => {
     expect(sharing.state.friends.map((f) => f.handle)).toEqual(["owner_x"]);
   });
 
+  describe("an accepted friend", () => {
+    const me: Profile = { userId: "viewer", handle: "viewer_y", displayName: null, isPublic: false };
+    const setup = () => {
+      const sharing = memorySharingStore({ profile: me, people: [owner], friends: [{ userId: "owner", handle: "owner_x", displayName: "Owner X", status: "accepted", incoming: false }] });
+      render(
+        <PreviewAuthProvider user={{ id: "viewer", email: "v@example.com" }}>
+          <ProfilePage handle="owner_x" reader={reader([shared("games", { id: "g1", title: "Hades" })])} viewerId="viewer" sharing={sharing} stores={noStores} />
+        </PreviewAuthProvider>,
+      );
+      return sharing;
+    };
+
+    it("is removed only on the second click", async () => {
+      const sharing = setup();
+      const btn = await screen.findByRole("button", { name: "Remove friend" });
+      fireEvent.click(btn);
+      expect(btn.textContent).toBe("Remove?");
+      expect(sharing.state.friends).toHaveLength(1);
+      fireEvent.click(btn);
+      expect(await screen.findByRole("button", { name: "Add friend" })).toBeTruthy();
+      expect(sharing.state.friends).toEqual([]);
+    });
+
+    it("disarms on blur", async () => {
+      const sharing = setup();
+      const btn = await screen.findByRole("button", { name: "Remove friend" });
+      fireEvent.click(btn);
+      expect(btn.textContent).toBe("Remove?");
+      fireEvent.blur(btn);
+      expect(btn.textContent).toBe("Remove friend");
+      expect(sharing.state.friends).toHaveLength(1);
+    });
+  });
+
   describe("as the owner", () => {
     const fields: ShareableField[] = [
       { field: "title", key: "title", locked: true, defaultFriends: true, defaultPublic: true },

@@ -38,7 +38,7 @@ export function VisibilityPicker({
         {hint ?? (
           <>
             {value === undefined && <div>Uses the library default.</div>}
-            <div>What friends and visitors see is set in ⋯ → Sharing.</div>
+            <div>What friends and visitors see is set in Settings → Sharing.</div>
           </>
         )}
       </div>

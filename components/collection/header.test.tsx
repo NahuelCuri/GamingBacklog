@@ -4,11 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
 import { DEFAULT_URL_STATE } from "@/lib/collection/url-state";
 import { initialCollectionState } from "@/lib/data/collection-state";
+import { memorySharingStore } from "@/lib/sharing/store";
 import { usd } from "@/lib/spending";
 import { seed } from "@/tests/seeds";
 
 const signOut = vi.fn();
-vi.mock("@/components/shell/ShellProvider", () => ({ useShell: () => ({ libs: ["games", "books"], navigate: vi.fn(), openSettings: vi.fn() }) }));
+const openSettings = vi.fn();
+vi.mock("@/components/shell/ShellProvider", () => ({ useShell: () => ({ libs: ["games", "books"], navigate: vi.fn(), openSettings }) }));
+// The sharing store is only there when a test sets it.
+const sharingStore = vi.hoisted(() => ({ current: null as import("@/lib/sharing/store").SharingStore | null }));
+vi.mock("@/lib/sharing/useSharing", async (orig) => ({ ...(await orig<typeof import("@/lib/sharing/useSharing")>()), useSharingStore: () => sharingStore.current }));
 const downloadAll = vi.fn(async () => {});
 vi.mock("@/lib/data/transfer", async (orig) => ({ ...(await orig<typeof import("@/lib/data/transfer")>()), downloadAll }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "u1", email: "me@example.com" }, signOut }) }));
@@ -17,6 +22,7 @@ const { CollectionContext } = await import("./CollectionContext");
 const { CollectionHeader } = await import("./CollectionHeader");
 
 afterEach(() => {
+  sharingStore.current = null;
   cleanup();
   vi.clearAllMocks();
 });
@@ -73,6 +79,16 @@ describe("collection header menu", () => {
 
     fireEvent.click(within(openMenu()).getByRole("menuitem", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalled();
+  });
+
+  it("opens Settings → Sharing from the Sharing settings entry", () => {
+    sharingStore.current = memorySharingStore();
+    renderHeader();
+    const menu = openMenu();
+    expect(within(menu).getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Sharing settings", "Export", "Import", "Sign out"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Sharing settings" }));
+    expect(openSettings).toHaveBeenCalledWith("sharing");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("disables export and import until the library has loaded", () => {

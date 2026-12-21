@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People view and profile cards) planned 2026-12-19.
+Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People tab and profile cards) on production 2026-12-19 (`d0b33e0`). S9 (moving the sharing settings) done 2026-12-21 on branch `sharing/s9`, not released.
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -44,6 +44,7 @@ The design (three layers: profile, item `visibility`, field rules; the tables; t
 | S6 | UI: read-only profile page `/u/?h=<handle>` built from the views; "Preview as friend / visitor" | implementer |
 | S7 | Trips: per-trip rules and settings, `trips_shared` / `trip_cards_shared` with date rounding (S7a–d, see S7) | [opus] for S7a, the DB part |
 | S8 | People: a People tab in each library listing friends as cards each person sets up; search public profiles (S8a–d, see S8) | [opus] for S8a, the DB part |
+| S9 | Where sharing lives: set-once rules in Settings → Sharing; card, visibility and friends in the People tab (S9a–c, see S9) | implementer |
 
 Each step is expanded in full just before it is done. S1 is expanded below; the rest are one-liners until then.
 
@@ -1750,3 +1751,311 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 529 tes
 3. `LibrarySharingDialog.test.tsx`: the "Your card" section renders after loading.
 4. Item form test: editing a saved game with a sharing store shows **Feature on my card**; clicking it saves the card with that id and the button turns to "Featured on your card" / Remove; a private item shows the hint; adding a new item shows neither; without a sharing store neither shows.
 5. `npm run verify -- --db --path "/games/?view=people"` (desktop and `--mobile`): open Edit → the dialog shows Your card without overflow at 375px. The main session then checks on `dev:local`: feature a game from its form, see it on the People tab's own card and on a friend's view of it.
+
+### To fix later (found 2026-12-19, after the S8 release)
+
+- **Sharing dialog opened from the People tab has a clipped backdrop** (goes away with S9b, which stops opening a dialog there; the `Modal` portal is still worth doing for any other dialog under a transform) (seen on production at a wide window).
+  - **Symptom:** the dim and blur cover only a box around the page content, not the whole screen. The dialog runs past that box, and its top slides under the sticky header.
+  - **Likely cause:** `PeopleView` renders `LibrarySharingDialog` inside `<main>`, and `<main>` has the `dockShift` class (`translate-x-[…]` in `components/collection/CollectionContext.tsx`). A transform makes an ancestor the containing block for `position: fixed`, so `Modal`'s `fixed inset-0` overlay (`components/ui/Modal.tsx`) sizes to `<main>` instead of the viewport. The same dialog opened from the header's ⋯ menu renders outside `<main>` and looks right.
+  - **Fix options:**
+    - Render `Modal` through a portal to `document.body`. This fixes every dialog that might sit under a transform.
+    - Or lift the People tab's dialog out of `<main>`.
+
+    Add a test, and check on `dev:local` at a wide window with `npm run db:seed`.
+- **An empty People card is a blank box** (folded into S9b) (a friend who shares nothing, for example the seed's `eli_r`). Show a line such as "Nothing shared yet".
+
+### S9: where sharing lives
+
+**Goal:** each sharing control sits where you'd look for it.
+- **Set once → Settings.** What friends and visitors see per library, and the default for new items, move to a new **Settings → Sharing** section.
+- **Social and per-library → the People tab.** Your card (edited in place), a line saying what friends actually see (with a one-click fix), "Make all…", and friend requests.
+
+The library's ⋯ → Sharing dialog goes away.
+
+**Decisions (2026-12-19, with the user)**
+- **Split by how often you touch it.** You set field rules and the new-item default once, so they go in Settings, which "is for configuration" (the user, S8). You tweak your card and check visibility often, so those go in the library's People tab.
+- **The People tab says why friends see nothing.** On production the user had saved rules, but all 180 games were Only me, and nothing said so. A status line now says it and offers the fix.
+- **Settings → Sharing saves as you change it,** like the rest of the Settings page ("Changes save as you make them"). It has no Save button. While nothing is saved, the suggestions show, and the first change saves everything shown, so the first share is never empty (the S5 rule).
+- **Friends move to the People tab** (requests, add by handle). **Settings → Friends goes away.** Removing a friend moves to their profile page, because People cards are whole-card links.
+- **Public / private profile stays in Settings → Profile.** It's about who can open your profile, not about a library. Settings → Sharing links to it.
+- **One library at a time in Settings → Sharing:** a Games / Books / Movies switch. It preselects the library you came from.
+
+| Step | What | Who |
+|---|---|---|
+| S9a | Settings → Sharing section (fields per audience and new-item default per library, autosave); ⋯ menu points there; item-form hint | implementer |
+| S9b | People tab: card editor in place, status line with Share all, Make all…, empty-card line; delete `LibrarySharingDialog` | implementer |
+| S9c | Friends in the People tab (requests, add by handle); Remove friend on the profile page; drop Settings → Friends | implementer |
+
+Run them in order: S9b deletes the dialog that S9a stops using from the menu, and S9c builds on S9b's People view.
+
+**Survey (2026-12-19)**
+- **Settings** (`components/settings/`):
+  - `SettingsPage` renders `SettingsSection`s in `SETTINGS_SECTIONS` order, and `SettingsNav` lists them. Profile and Friends show only with a sharing store.
+  - `openSettings(section)` (ShellProvider) does `router.push(SETTINGS_PATH + "#" + section)`. `settingsReturn.href` is the page you came from, for example `/GamingBacklog/games/`.
+  - `SettingsKey` is `"account" | "profile" | "friends" | "appearance" | "libraries" | "admin"`.
+- **The dialog** (`components/collection/sharing/LibrarySharingDialog.tsx`) holds four parts:
+  1. the profile note with Open Settings;
+  2. **New items** (`VisibilityPicker`, `setDefaultVisibility`);
+  3. **What they see** (field grid, Save; `baseline` = the suggestions while `unsaved`, else the saved rules);
+  4. **Your card** (`CardEditor`) and **All items** ("Make all…" with confirm, via `actions.setVisibility`; this needs the collection context).
+
+  Before anything becomes visible, `ensureRules()` saves the rules on screen. Its users are `CollectionHeader` (⋯ → Sharing) and `PeopleView` (Edit).
+- **`useLibrarySharing(store, c)`** gives `fields`, `sharing`, `profile`, `unsaved`, `setDefaultVisibility` and `saveRules`. `unsaved` means no rule for either audience.
+- **Friends UI today** (`components/settings/FriendsSection.tsx`):
+  - add by handle (`request` → `"pending" | "accepted" | "not_found" | "self"`);
+  - incoming Accept / Decline (`respond`);
+  - outgoing Cancel and accepted Remove with a confirm (`remove`).
+
+  Search on the People tab finds only **public** profiles, so a friend with a private profile can be added only by exact handle.
+- **The profile page** (`ProfilePage`'s `Ready`) already offers Add friend and Accept (`useFriends`), but not Remove.
+- **Text that points at the dialog:** `VisibilityPicker` says "What friends and visitors see is set in ⋯ → Sharing."
+
+#### S9a: Settings → Sharing
+
+✅ 2026-12-19. Done as planned. Fixes made in review:
+- **Fast clicks:** the page keeps what it last chose as a local draft, shown at once, and saves one at a time. Before this, a second quick toggle started from the rules before the first save and wiped the first change.
+- **Unticking every box:** the draft also stops this from bringing the suggestions back (empty rules count as `unsaved`). After a reload, empty rules show the suggestions with the "not saved yet" note again. That's accurate: friends see only titles.
+
+A test covers each fix, and both fail on the old code. `npm run check`: 562.
+
+**Goal:** what friends and visitors see, and the default for new items, are set per library in **Settings → Sharing**, saving as they change. The ⋯ menu's Sharing entry opens that section on the current library.
+
+**Files**
+- `components/settings/SharingSection.tsx` (new), `SharingSection.test.tsx` (new)
+- `components/settings/SettingsSection.tsx`, `SettingsPage.tsx`, `SettingsPage.test.tsx`
+- `lib/sharing/rules.ts` (new), `rules.test.ts` (new)
+- `components/collection/sharing/LibrarySharingDialog.tsx` (switch it to the helper only)
+- `components/collection/CollectionHeader.tsx`, `header.test.tsx`
+- `components/collection/sharing/VisibilityPicker.tsx`, `VisibilityPicker.test.tsx`
+
+**Changes**
+- **`lib/sharing/rules.ts`** (pure):
+  - `suggestedRules(fields: ShareableField[]): Record<Audience, string[]>`, the dialog's `unsaved` baseline (non-locked fields with `defaultFriends` / `defaultPublic`, by `field`).
+  - `sameRules(a, b): boolean`, the dialog's `sameChecks`.
+  - The dialog switches to these. Nothing else in it changes in this step.
+- **Settings:**
+  - `SettingsKey` gains `"sharing"`.
+  - `SETTINGS_SECTIONS` gets `{ key: "sharing", label: "Sharing" }` after Friends.
+  - `SettingsPage` shows it only with a sharing store, like Profile, using the title "Sharing" and the description "What friends and visitors see in each library, and who new items are visible to."
+- **`SharingSection({ store })`:**
+  - **Library switch:** a `PillGroup` of Games / Books / Movies (`SHARED_COLLECTIONS`, labels from `LIBRARIES`). It starts on the library in `settingsReturn.href` (the first `SHARED_COLLECTIONS` entry whose `/<key>/` appears in it), else Games.
+  - **Data:** `useLibrarySharing(store, c)` for the selected library. Loading shows "Loading sharing…"; errors show in the dialog's error style.
+  - **Profile note:** when the profile is private, "Your profile is private: only friends see your shared items, even ones marked Public." with a link button **Profile settings** that scrolls to `#profile` (`location.hash = "profile"`).
+  - **New items:** the `VisibilityPicker` with the dialog's hint. Choosing a value calls `setDefaultVisibility`. When the value isn't Only me and `unsaved`, `saveRules(suggestedRules(fields))` runs first (the same rule as the dialog's `ensureRules`).
+  - **What they see:** the same grid as the dialog: "Always shown:" locked labels, then rows of non-locked fields with Friends and Public checkboxes. Labels come from `COLLECTIONS[c].modal.groups`, as `labelOf` does in the dialog.
+    - Checked state: the saved rules, or `suggestedRules(fields)` while `unsaved`.
+    - Each toggle calls `saveRules(next)` right away, where `next` is the shown checks with that one box changed. While `unsaved`, that first toggle therefore saves all the suggestions plus the change.
+    - While `unsaved`, show "Suggested, not saved yet: friends and visitors see only titles until you change something here." and a small **Use these** button that saves the suggestions as they are.
+    - After a successful save, show a quiet "Saved." `role="status"` for that library (it can stay until the next change).
+- **⋯ menu** (`CollectionHeader`): the Sharing entry becomes `{ label: "Sharing settings", title: "What friends and visitors see", onSelect: () => openSettings("sharing") }`. `LibrarySharingDialog` is no longer opened from the header (remove `sharingOpen` and its render). The People tab still opens it until S9b.
+- **`VisibilityPicker` hint:** "What friends and visitors see is set in Settings → Sharing."
+
+**Don't**
+- Delete `LibrarySharingDialog` or change `PeopleView` (S9b).
+- Change `lib/sharing/store.ts`, `useLibrarySharing` or the database.
+- Move the public / private switch out of Profile.
+- Use casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `rules.test.ts`:
+   - `suggestedRules` picks only non-locked defaults, per audience.
+   - `sameRules` ignores order.
+3. `SharingSection.test.tsx` (memory store):
+   - It starts on the library from `settingsReturn` (mock `useShell`).
+   - Switching libraries loads that library's rules.
+   - With no saved rules it shows the suggestions and the note. Toggling one box saves the suggestions plus that change, and the note goes away.
+   - With saved rules, a toggle saves just that change.
+   - Choosing Friends for new items while unsaved saves the suggested rules first.
+   - A private profile shows the note with Profile settings.
+4. `SettingsPage.test.tsx`: the Sharing section and nav entry appear with a sharing store and not without one.
+5. `header.test.tsx`: ⋯ shows "Sharing settings", which navigates to Settings with `#sharing`.
+6. `npm run verify -- --path /settings/` (and `--db`, desktop and `--mobile`): the section renders, and the grid fits at 375px.
+
+#### S9b: the People tab owns your card and visibility
+
+✅ 2026-12-19. Done as planned, and `LibrarySharingDialog` is gone. Notes:
+- "Nothing shared yet" is tested on a friend's card, because your own card always has its default stats.
+- `ShareStatus` shows `lib.error` even before the data loads.
+- The test stubs `actions` with `as never`, like the other collection tests.
+
+`npm run check`: 567. Checked on `dev:local` as the seeded demo user:
+- "Friends see 28 of your 40 games" (24 friends + 4 public).
+- The private-profile line shows.
+- Edit card opens in place.
+- "Change all" shows the breakdown and the three buttons.
+- Eli's card reads "Nothing shared yet".
+
+**Goal:** "How friends see you" on the People tab is where you check and fix what friends see in this library:
+- your card, edited in place;
+- a line that says how many items friends and visitors actually see, with a one-click fix when it's none;
+- "Make all…".
+
+`LibrarySharingDialog` is deleted.
+
+**Files**
+- `components/collection/people/PeopleView.tsx` and `PeopleView.test.tsx`
+- `components/collection/people/ShareStatus.tsx` (new) and `ShareStatus.test.tsx` (new)
+- `components/collection/people/PersonCard.tsx`
+- `components/collection/sharing/CardEditor.tsx` and `CardEditor.test.tsx`
+- Delete `components/collection/sharing/LibrarySharingDialog.tsx` and `LibrarySharingDialog.test.tsx`.
+
+**Changes**
+- **`PeopleView` (`People`):**
+  - Call `useLibrarySharing(store, c)` (call it `lib`).
+  - Remove the `editing` state, the dialog import and its render.
+- **"How friends see you" section**, top to bottom:
+  1. The `PersonCard` (as now) and an **Edit card** button (was "Edit") with `aria-expanded`. The button toggles the editor; when open, it reads **Done**.
+  2. When open: `<CardEditor store c cfg items fields={lib.fields} rulesFriends={lib.sharing.rules.friends} onSaved={own.reload} />` below the card, inside a `rounded-xl border border-wd bg-card px-4 py-3.5` box. Render it only once `lib.fields && lib.sharing`.
+  3. `<ShareStatus store={store} c={c} lib={lib} />` under the card (and editor).
+- **`CardEditor`:**
+  - Add an optional `onSaved?(): void`, called after a save returns `"ok"`.
+  - Update its doc comment ("Your card" on the People tab).
+  - Nothing else changes.
+- **`ShareStatus({ store, c, lib })`** (new file). It reads `cfg`, `items` and `actions` from `useCollectionCtx()` and `openSettings` from `useShell()`.
+  - **Counts:**
+    - M = `items.length`.
+    - `friendsSee` = items with visibility `friends` or `public`.
+    - `visitorsSee` = items with visibility `public`.
+    - Missing visibility counts as private, as the dialog did.
+    - Nouns: `cfg.noun` / `cfg.nounPlural` ("game" / "games").
+  - **Lines** (`text-[13px] text-muted`, each one a `<p>`):
+    - M = 0: "Nothing in this library yet." Nothing else is shown.
+    - Friends, N > 0: "Friends see N of your M games."
+    - Friends, N = 0: "Friends see none of your M games: all are Only me." Then a **Share with friends** button (accent). It shows an inline confirm in the dialog's confirm style: "Make all M games visible to Friends?" with Confirm and Cancel. Confirm runs `bulk("friends")`.
+    - While `lib.unsaved` and N > 0: "They see only titles: nothing else is chosen yet." Then a link-style button **Choose what they see**, which calls `openSettings("sharing")`.
+    - Visitors, public profile: "Visitors see K of your M games." (K can be 0.)
+    - Visitors, private profile: "Your profile is private, so visitors see nothing." Then a link-style button **Profile settings**, which calls `openSettings("profile")`.
+  - **"All games" disclosure:** a `<details>` whose `<summary>` is "Change all M games". It holds:
+    - the dialog's counts line ("M games: a only me · b friends · c public");
+    - the three **Make all Only me / Friends / Public** buttons;
+    - the same inline confirm and wording as the dialog. Reuse its `noun` logic, with `cfg.noun` / `cfg.nounPlural` in place of "item(s)".
+    - The buttons are disabled when `!actions`.
+  - **`bulk(v)`** (moved from the dialog):
+    1. When v isn't `private` and `lib.unsaved`, first `await lib.saveRules(suggestedRules(lib.fields))`. If that returns false, stop and change nothing (the error shows from `lib.error`).
+    2. Then `actions.setVisibility(ids, v, () => store.setVisibility(c, ids, v))`.
+    3. Clear the confirm either way.
+
+    The counts update from `items`, because the collection state changes.
+  - **Errors:** `lib.error`, in the error box style.
+  - While `lib.sharing` / `lib.profile` load, render nothing. The card already shows.
+- **`PersonCard`:** when `!featured && stats.length === 0`, show `<p className="m-0 text-xs text-dim">Nothing shared yet</p>` below the name row.
+- **Delete** `LibrarySharingDialog.tsx` and its test. Search the code for leftover imports or mentions, such as the `CardEditor` doc comment and the `PeopleView` header comment ("Read-only except Add friend / Accept"). Update them to describe the new layout.
+
+**Don't**
+- Change the friends list, Find people or `PersonAction` (S9c).
+- Change `useLibrarySharing`, `useOwnCard`, `lib/sharing/store.ts` or the database.
+- Add a field grid or new-item default to the People tab (they live in Settings → Sharing).
+- Portal `Modal` (separate follow-up).
+- Use casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `ShareStatus.test.tsx`:
+   - Render inside a `CollectionContext.Provider` like `PeopleView.test.tsx`, with `actions` as a stub whose `setVisibility` is a `vi.fn` that runs its third argument.
+   - N = 0 shows "Friends see none of your 3 games: all are Only me." Share with friends asks first; Cancel changes nothing.
+   - Confirm saves the suggested rules (store state) and calls `setVisibility` with every id and `"friends"`.
+   - When saving the suggested rules fails, `setVisibility` isn't called and the error shows (the old dialog test "changes nothing when saving the suggested rules fails").
+   - N > 0 shows "Friends see N of your M games." and no Share button.
+   - Unsaved rules with N > 0 show the titles-only line, and Choose what they see calls `openSettings("sharing")`.
+   - Public profile shows "Visitors see K of your M games."; private shows the line, and Profile settings calls `openSettings("profile")`.
+   - "Change all 3 games" → Make all Public → confirm wording → `setVisibility` called with `"public"` (the old bulk test).
+   - M = 0 shows "Nothing in this library yet." and no buttons.
+3. `PeopleView.test.tsx`:
+   - Edit card opens the editor in place (`CardEditor`'s "Save card" appears; no `role="dialog"`), and Done closes it.
+   - Saving a featured stat change updates your own card (call `own.reload` through `onSaved`).
+   - Your own card with nothing shared shows "Nothing shared yet".
+   - Existing tests still pass.
+4. `CardEditor.test.tsx`: `onSaved` is called after a successful save, and not after `not_found`.
+5. Run `MSYS_NO_PATHCONV=1 npm run verify -- --db --path "/games/?view=people"`, on desktop and with `--mobile`.
+   - `verify` signs in as its own user, so it has no friends. That's fine.
+   - The status lines render, Edit card opens in place, and nothing overflows at 390px.
+   - `MSYS_NO_PATHCONV` stops Git Bash from rewriting the path.
+
+#### S9c: friends live in the People tab
+
+✅ 2026-12-21. Done as planned. `FriendRequests` takes only `friendsApi`: the planned `c` prop would have been unused.
+
+Fixed in review:
+- The handle offer now follows the searched query, not the text being typed.
+- It's hidden for someone who's already a friend or has a request pending.
+
+A test covers both and fails on the old code. `npm run check`: 571.
+
+Checked on `dev:local` as `demo@seed.test`:
+- Requests shows Iván (Accept / Decline) and Julia (Cancel).
+- `pablo_h` (private profile) gets Send request, then "Request sent to @pablo_h." Canceling it put the seed data back as it was.
+- Ana's profile shows Friends and Remove friend; the first click asks "Remove?".
+- Settings lists Account, Profile, Sharing, Appearance, Libraries.
+
+**Goal:** friend requests and adding someone by handle happen on the People tab, and removing a friend happens on their profile page. Settings → Friends goes away.
+
+**Files**
+- `components/collection/people/PeopleView.tsx`, `PeopleView.test.tsx`
+- `components/collection/people/FriendRequests.tsx` (new), `FriendRequests.test.tsx` (new)
+- `components/profile/ProfilePage.tsx`, `ProfilePage.test.tsx`
+- `components/settings/SettingsPage.tsx`, `SettingsSection.tsx`, `SettingsPage.test.tsx`
+- Delete `components/settings/FriendsSection.tsx` and `FriendsSection.test.tsx`.
+
+**Changes**
+- **`FriendRequests({ friendsApi, c })`** (new, in `people/`), rendered by `People` as a section between "How friends see you" and "Friends":
+  - Shown only when `friendsApi.friends` has pending entries; otherwise it renders nothing.
+  - `<section aria-label="Requests">` with the same `heading` style, "Requests".
+  - **Incoming first:** each one is a row in `FriendsSection`'s `row` style.
+    - The row shows display name / `@handle` and "Wants to be friends".
+    - It has **Accept** (accent) and **Decline** (secondary), with `aria-label`s "Accept @handle" and "Decline @handle".
+    - They call `respond(userId, true / false)`.
+  - **Then outgoing:** each row shows "Request sent", with **Cancel** (`aria-label` "Cancel @handle") calling `remove(userId)`.
+  - Pending rows aren't links: the other person's profile may be private.
+- **`FindPeople`: add by handle.**
+  - A typed query is a handle when it matches `^@?[a-z0-9_]{3,20}$` once trimmed and lowercased.
+  - After a search finishes (`results` not null), when the query is a handle and no result has that handle (yourself excluded), show a row under the results: "Not in public profiles? Send a request to @handle" with **Send request** (accent).
+  - **Send request:**
+    - Calls `friendsApi.request(handle)`.
+    - Then shows a `role="status"` line in `FriendsSection`'s wording:
+      - `pending` → "Request sent to @h."
+      - `accepted` → "You and @h are now friends."
+      - `not_found` → "No one has that handle."
+      - `self` → "That's your own handle."
+    - Disable the button while the request is running.
+  - **Results:** "No public profiles match." stays, and the handle row shows under it when it applies. The existing results logic is unchanged.
+- **`ProfilePage`'s `FriendButton`:**
+  - When `entry.status === "accepted"`, replace the disabled "Friends" button with:
+    - a muted "Friends" label;
+    - a **Remove friend** button with `FriendsSection`'s arm-then-confirm (`dangerButton(armed)`: first click "Remove friend", which turns into "Remove?"; blur disarms; the second click runs `remove(profile.userId).then(onChanged)`).
+  - Use `useFriends`'s `remove`.
+- **Settings:**
+  - Remove the `friends` entry from `SettingsKey` and `SETTINGS_SECTIONS`, the Friends section render, and its filter case in `SettingsPage`.
+  - Update `SettingsPage`'s header comment.
+  - An old `#friends` hash falls back to the first section, which the existing `current` logic already does.
+- **Delete** `FriendsSection.tsx` and its test after moving the cases still relevant to `FriendRequests.test.tsx` / `PeopleView.test.tsx` (see Verify).
+
+**Don't**
+- Change `useFriends`, `lib/sharing/store.ts` or the database.
+- Make friend cards on the People tab anything but whole-card links (no remove button on them).
+- Touch the sharing status or card editor (S9b).
+- Use casts, `any` or `eslint-disable`.
+
+**Verify**
+1. `npm run check` passes; lint baseline stays `{}`.
+2. `FriendRequests.test.tsx` (memory store, `useFriends`):
+   - Incoming rows come before outgoing.
+   - Accept turns an incoming request into a friend: the row leaves Requests.
+   - Decline removes the row.
+   - Cancel removes an outgoing request.
+   - With no pending entries, nothing renders.
+3. `PeopleView.test.tsx`:
+   - The Requests section shows with an incoming request, and Accept moves that person into Friends.
+   - Searching an exact handle of a private profile offers "Send request to @handle". Sending shows "Request sent to @h." and the request is in the store.
+   - `not_found` and `self` show their messages.
+   - A handle that's already among the public results doesn't get the extra row.
+4. `ProfilePage.test.tsx`:
+   - For an accepted friend, Remove friend asks first ("Remove?"), and the second click removes the friendship (store state).
+   - Blur disarms it.
+5. `SettingsPage.test.tsx`: no Friends section or nav entry.
+6. Run `MSYS_NO_PATHCONV=1 npm run verify -- --db --path "/games/?view=people"` and the same with `--mobile`. Also run `npm run verify -- --db settings`.
+7. The main session does the browser check as `demo@seed.test` in review:
+   - Requests shows the seeded pending requests.
+   - Searching an exact private handle offers Send request.
+   - A friend's profile shows Remove friend.
+

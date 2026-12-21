@@ -9,7 +9,7 @@ import { SharedTrips } from "@/components/profile/SharedTrips";
 import { useShell } from "@/components/shell/ShellProvider";
 import { TopBar } from "@/components/shell/TopBar";
 import { useCollectionTheme } from "@/components/shell/useCollectionTheme";
-import { accentButton, secondaryButton } from "@/components/ui/Pills";
+import { accentButton, dangerButton, secondaryButton } from "@/components/ui/Pills";
 import { LIBRARIES } from "@/config/libraries";
 import { useAuth } from "@/lib/auth";
 import type { CollectionStore } from "@/lib/data/store";
@@ -242,7 +242,8 @@ function Ready({ profile, shared, trips, initialTab, isOwner, mode, setMode, vie
 }
 
 function FriendButton({ profile, sharing, onChanged }: { profile: ReadyProps["profile"]; sharing: SharingStore; onChanged(): void }) {
-  const { friends, error, request, respond } = useFriends(sharing);
+  const { friends, error, request, respond, remove } = useFriends(sharing);
+  const [armed, setArmed] = useState(false);
   const entry = friends?.find((f) => f.userId === profile.userId);
   if (!friends) return null;
   let button;
@@ -262,9 +263,22 @@ function FriendButton({ profile, sharing, onChanged }: { profile: ReadyProps["pr
     );
   } else if (entry.status === "accepted") {
     button = (
-      <button type="button" disabled className={secondaryButton + small}>
-        Friends
-      </button>
+      <div className="flex items-center gap-2.5">
+        <span className="text-xs text-muted">Friends</span>
+        <button
+          type="button"
+          onClick={() => {
+            if (armed) {
+              setArmed(false);
+              void remove(profile.userId).then(onChanged);
+            } else setArmed(true);
+          }}
+          onBlur={() => setArmed(false)}
+          className={dangerButton(armed) + " rounded-[9px]" + small}
+        >
+          {armed ? "Remove?" : "Remove friend"}
+        </button>
+      </div>
     );
   } else if (entry.incoming) {
     button = (

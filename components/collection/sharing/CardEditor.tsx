@@ -13,7 +13,7 @@ const MAX_STATS = 4;
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
 const sees = (it: Item) => it.visibility === "friends" || it.visibility === "public";
 
-/** "Your card" in the Sharing dialog: up to four stats, and the featured item (set from the item's form). */
+/** "Your card" on the People tab: up to four stats, and the featured item (set from the item's form). */
 export function CardEditor({
   store,
   c,
@@ -21,6 +21,7 @@ export function CardEditor({
   items,
   fields,
   rulesFriends,
+  onSaved,
 }: {
   store: SharingStore;
   c: SharedCollection;
@@ -28,6 +29,8 @@ export function CardEditor({
   items: Item[];
   fields: ShareableField[];
   rulesFriends: string[];
+  /** Called after a save returns "ok". */
+  onSaved?(): void;
 }) {
   const my = useMyCard(store, c);
   const [edited, setEdited] = useState<string[] | null>(null);
@@ -69,6 +72,7 @@ export function CardEditor({
       setCleared(false);
       setGone(false);
       setSaved(true);
+      onSaved?.();
     } else if (result === "not_found") {
       setCleared(false);
       setGone(true);

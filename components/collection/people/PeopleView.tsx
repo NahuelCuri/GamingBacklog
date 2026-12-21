@@ -1,20 +1,24 @@
 "use client";
 
-// The People tab: your own card as friends see it, your friends' cards, and a search for
-// public profiles. Read-only except Add friend / Accept. See docs/SHARING_PLAN.md, S8.
+// The People tab: your own card as friends see it (edited in place, with what friends actually
+// see and "Change all"), friend requests, your friends' cards, and a search for public profiles.
+// Friends are added by search or by exact handle, and requests are answered here. See docs/SHARING_PLAN.md, S8 and S9.
 import { useMemo, useState, type FormEvent } from "react";
 import { accentButton, secondaryButton } from "@/components/ui/Pills";
 import { withBase } from "@/lib/paths";
 import { buildCard } from "@/lib/sharing/cards";
 import { SHARED_COLLECTIONS, type Friend, type ProfileReader, type SharedCollection, type SharingStore } from "@/lib/sharing/store";
-import { useFriends, useOwnCard, type FriendsApi, usePeople, useProfile, useProfileSearch } from "@/lib/sharing/useSharing";
+import { useFriends, useLibrarySharing, useOwnCard, type FriendsApi, usePeople, useProfile, useProfileSearch } from "@/lib/sharing/useSharing";
 import { useCollectionCtx } from "../CollectionContext";
-import { LibrarySharingDialog } from "../sharing/LibrarySharingDialog";
+import { CardEditor } from "../sharing/CardEditor";
+import { FriendRequests } from "./FriendRequests";
 import { PersonCard } from "./PersonCard";
+import { ShareStatus } from "./ShareStatus";
 
 const errorBox = "rounded-[9px] border border-neg/25 bg-neg/8 px-3 py-2.5 text-xs text-neg";
 const heading = "m-0 mb-3 text-[13px] font-semibold tracking-[.04em] text-muted uppercase";
 const small = " px-3 py-1.5 text-xs";
+const HANDLE = /^@?[a-z0-9_]{3,20}$/;
 const grid = "grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))]";
 
 export function PeopleView({ store, reader }: { store: SharingStore; reader: ProfileReader }) {
@@ -29,6 +33,7 @@ const profileHref = (handle: string, c: SharedCollection) => withBase(`/u/?h=${h
 function People({ store, reader, c }: { store: SharingStore; reader: ProfileReader; c: SharedCollection }) {
   const { cfg, items } = useCollectionCtx();
   const [editing, setEditing] = useState(false);
+  const lib = useLibrarySharing(store, c);
   const friendsApi = useFriends(store);
   const { profile, error: profileError } = useProfile(store);
   const own = useOwnCard(store, c, items);
@@ -70,11 +75,21 @@ function People({ store, reader, c }: { store: SharingStore; reader: ProfileRead
               <div className="min-w-0 flex-1 basis-[290px] sm:max-w-[420px]">
                 <PersonCard cfg={cfg} name={profile.displayName} handle={profile.handle} href={profileHref(profile.handle, c)} card={ownCard} label="You" />
               </div>
-              <button type="button" onClick={() => setEditing(true)} className={secondaryButton + small}>
-                Edit
+              <button type="button" aria-expanded={editing} onClick={() => setEditing((e) => !e)} className={secondaryButton + small}>
+                {editing ? "Done" : "Edit card"}
               </button>
             </div>
+            {editing && lib.fields && lib.sharing && (
+              <div className="mt-3 rounded-xl border border-wd bg-card px-4 py-3.5 sm:max-w-[420px]">
+                <CardEditor store={store} c={c} cfg={cfg} items={items} fields={lib.fields} rulesFriends={lib.sharing.rules.friends} onSaved={own.reload} />
+              </div>
+            )}
+            <div className="mt-3">
+              <ShareStatus store={store} c={c} lib={lib} />
+            </div>
           </section>
+
+          <FriendRequests friendsApi={friendsApi} />
 
           <section aria-label="Friends">
             <h2 className={heading}>Friends</h2>
@@ -98,15 +113,6 @@ function People({ store, reader, c }: { store: SharingStore; reader: ProfileRead
           <FindPeople reader={reader} friendsApi={friendsApi} c={c} selfId={profile.userId} />
         </>
       )}
-      {editing && (
-        <LibrarySharingDialog
-          store={store}
-          onClose={() => {
-            setEditing(false);
-            own.reload();
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -119,6 +125,23 @@ function FindPeople({ reader, friendsApi, c, selfId }: { reader: ProfileReader; 
     search.search(text);
   };
   const results = search.results?.filter((p) => p.userId !== selfId) ?? null;
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  // The searched query, not what's being typed: the offer belongs to the results shown.
+  const searched = search.query.trim().toLowerCase();
+  const asHandle = HANDLE.test(searched) ? searched.replace(/^@/, "") : null;
+  const offerHandle =
+    !!results && !!asHandle && !results.some((p) => p.handle === asHandle) && !friendsApi.friends?.some((f) => f.handle === asHandle);
+  const sendRequest = async (h: string) => {
+    setSending(true);
+    const result = await friendsApi.request(h);
+    setSending(false);
+    if (result === "pending") setMessage(`Request sent to @${h}.`);
+    else if (result === "accepted") setMessage(`You and @${h} are now friends.`);
+    else if (result === "not_found") setMessage("No one has that handle.");
+    else if (result === "self") setMessage("That's your own handle.");
+    else setMessage("");
+  };
   const stateOf = (userId: string): Friend | undefined => friendsApi.friends?.find((f) => f.userId === userId);
 
   return (
@@ -139,6 +162,9 @@ function FindPeople({ reader, friendsApi, c, selfId }: { reader: ProfileReader; 
           Search
         </button>
       </form>
+      <div role="status" className="mb-2 text-[11.5px] text-muted empty:hidden">
+        {message}
+      </div>
       {search.error && (
         <div role="alert" className={errorBox}>
           {search.error}
@@ -173,6 +199,16 @@ function FindPeople({ reader, friendsApi, c, selfId }: { reader: ProfileReader; 
             );
           })}
         </ul>
+      )}
+      {offerHandle && asHandle && (
+        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-wd bg-card px-4 py-2.5">
+          <span className="min-w-0 flex-1 basis-[160px] text-[13px] text-muted">
+            Not in public profiles? Send a request to <span className="font-mono">@{asHandle}</span>
+          </span>
+          <button type="button" disabled={sending} onClick={() => void sendRequest(asHandle)} className={accentButton + small}>
+            Send request
+          </button>
+        </div>
       )}
     </section>
   );
