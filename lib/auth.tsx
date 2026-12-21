@@ -4,7 +4,7 @@
 // session is persisted by supabase-js in localStorage, so it is shared with
 // the legacy app on the same origin.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { isAuthApiError, type Session } from "@supabase/supabase-js";
 import { errorMessage, getSupabase } from "@/lib/supabase";
 
 export type AuthStatus = "loading" | "unconfigured" | "signedOut" | "signedIn";
@@ -37,6 +37,9 @@ export function validateCredentials(email: string, password: string): string | n
   return null;
 }
 
+/** The server rejects the stored session: its user was deleted or it was revoked. Not a network failure. */
+const sessionGone = (e: unknown): boolean => isAuthApiError(e) && (e.status === 401 || e.status === 403);
+
 const toUser = (s: Session | null): AuthUser | null => (s ? { id: s.user.id, email: s.user.email ?? "" } : null);
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -56,10 +59,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser((cur) => (cur && next && cur.id === next.id ? cur : next));
       setStatus(next ? "signedIn" : "signedOut");
     };
-    sb.auth
-      .getSession()
-      .then(({ data }) => apply(data.session))
-      .catch(() => apply(null));
+    // The stored session is trusted without asking the server, so a deleted user's
+    // session would stay "signed in" with every query failing. Check it once, and
+    // drop it here only when the server rejects it (offline keeps the session).
+    const restore = async () => {
+      const { data } = await sb.auth.getSession();
+      apply(data.session);
+      if (!data.session) return;
+      const { error } = await sb.auth.getUser();
+      if (!sessionGone(error)) return;
+      await sb.auth.signOut({ scope: "local" }).catch(() => undefined);
+      apply(null);
+    };
+    restore().catch(() => apply(null));
     const { data } = sb.auth.onAuthStateChange((_evt, s) => apply(s));
     return () => {
       active = false;
