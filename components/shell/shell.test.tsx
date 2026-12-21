@@ -125,6 +125,34 @@ describe("library picker", () => {
     expect(overlay().style.pointerEvents).toBe("none");
   });
 
+  // Profile and Settings open no library, but they aren't home: the brand must still go home.
+  it.each(["/u/", "/settings/"])("goes home from %s", (from) => {
+    pathname = from;
+    render(
+      <ShellProvider>
+        <HomeLink />
+      </ShellProvider>,
+    );
+    fireEvent.click(screen.getByText("home"));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(router.push).toHaveBeenCalledWith("/");
+  });
+
+  it("does nothing when already home", () => {
+    render(
+      <ShellProvider>
+        <HomeLink />
+      </ShellProvider>,
+    );
+    fireEvent.click(screen.getByText("home"));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it("lifts the going-home cover as soon as the route arrives, not before", () => {
     pathname = "/games/";
     const tree = () => (
