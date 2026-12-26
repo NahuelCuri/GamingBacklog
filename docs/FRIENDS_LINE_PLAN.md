@@ -10,7 +10,7 @@ No database change: everything comes from `<c>_shared`, which already returns on
 
 - **Where (proposed):** the expanded row in the Library tab (`ItemTable`), under the review. Not in the collapsed rows. Games, books and movies only.
 - **Who:** accepted friends who share the item with you. Strangers with public profiles are left out.
-- **Click (proposed):** a dialog over your library with the friend's item: name, title, and the fields they share (status, score, details, review), plus "See their library" → `/u/?h=<handle>&t=<collection>`. You keep your place. The alternative is going straight to their profile page with the item open.
+- **Click (decided 2026-12-26):** a modal over your library, for a quick look: the friend's name, the title, and the fields they share (status, score, details, review). Escape, a click outside or Close shuts it, and the library is as you left it: same row open, same scroll, focus back on the name. A small "See their library" link → `/u/?h=<handle>&t=<collection>`.
 - **Wording**, from the friend's status:
 
   | Library | In progress | Done | Backlog | Other / not shared |
