@@ -5,7 +5,7 @@ import { useState, type KeyboardEvent } from "react";
 import { parseSpoilers } from "@/lib/collection";
 
 const base = "rounded-[4px] box-decoration-clone px-[3px] transition-colors duration-150";
-const hidden = " bg-text3 text-transparent select-none";
+const hidden = " bg-text3/25 text-transparent select-none";
 
 /** `covered`: a plain bar that can't be opened, for pictures. */
 export function SpoilerText({ text, covered = false }: { text: string; covered?: boolean }) {
@@ -41,13 +41,13 @@ function Spoiler({ text }: { text: string }) {
       tabIndex={0}
       aria-label={open ? undefined : "Spoiler, show"}
       aria-expanded={open}
-      title={open ? "Hide spoiler" : undefined}
+      title={open ? "Hide spoiler" : "Show spoiler"}
       onClick={(e) => {
         e.stopPropagation();
         toggle();
       }}
       onKeyDown={onKeyDown}
-      className={base + " cursor-pointer" + (open ? " bg-wc" : hidden)}
+      className={base + " cursor-pointer" + (open ? " bg-wc" : hidden + " hover:bg-text3/40")}
     >
       {text}
     </span>

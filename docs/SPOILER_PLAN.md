@@ -1,6 +1,6 @@
 # Plan: spoiler text
 
-Status: in progress on `feat/spoilers` (2026-12-27).
+Status: P1 and P2 done, not released, on `feat/spoilers` (2026-12-27).
 
 **Goal:** mark part of a review as a spoiler, like Reddit. It shows as a solid bar until you click it.
 
@@ -42,7 +42,7 @@ If FRIENDS_LINE_PLAN F3 lands first, `SharedLibrary`'s review moves to the share
    - `parseSpoilers(text: string): TextPart[]`: splits on `>!…!<`, shortest match, across lines. Marks are dropped from spoiler parts. No empty parts. An unclosed `>!` and an empty `>!!<` stay as normal text; an empty one must not swallow a later spoiler (`>!!< a >!b!<` hides only `b`).
 2. `SpoilerText({ text, covered = false }: { text: string; covered?: boolean })`: normal parts as text, spoiler parts as `Spoiler`. No wrapper element.
    - `Spoiler` is a `<span role="button" tabIndex={0}>`, not a `<button>`: a button is an inline block and wouldn't wrap across lines like the text around it. Local `useState` for open.
-   - Covered: `aria-label="Spoiler, show"`, `aria-expanded={false}`, text transparent and not selectable on a solid `bg-text3` bar. Open: no `aria-label`, `aria-expanded`, a faint `bg-wc`, `title="Hide spoiler"`. Both: `cursor-pointer rounded-[4px] px-[3px]`, `box-decoration-clone`, a short colour transition.
+   - Covered: `aria-label="Spoiler, show"`, `aria-expanded={false}`, text transparent and not selectable on a `bg-text3/25` bar (solid was too bright), `title="Show spoiler"`. Open: no `aria-label`, `aria-expanded`, a faint `bg-wc`, `title="Hide spoiler"`. Both: `cursor-pointer rounded-[4px] px-[3px]`, `box-decoration-clone`, a short colour transition.
    - Click, Enter and Space toggle it. Space must not scroll. Stop propagation of the click and of those keys, so a row behind it doesn't react.
    - `covered`: a plain `<span>` with the covered look, no role, no tabIndex, no handlers (share image).
    - Reset when the text changes: key each spoiler by its index and text.
@@ -56,7 +56,7 @@ If FRIENDS_LINE_PLAN F3 lands first, `SharedLibrary`'s review moves to the share
 
 **Verify:** `npm run check`; `npm run verify -- games`.
 
-### P2: the Spoiler button
+### P2: the Spoiler button ✅ (2026-12-27)
 
 **Goal:** select text in "My thoughts", press Spoiler, and it's wrapped in marks.
 
@@ -67,7 +67,8 @@ If FRIENDS_LINE_PLAN F3 lands first, `SharedLibrary`'s review moves to the share
    - A selection is wrapped in marks; the same words stay selected, without the marks.
    - Spaces and line breaks at the selection's ends stay outside the marks.
    - Nothing (or only whitespace) selected: insert `>!!<` at `start`, cursor between the marks.
-   - The selection is already a spoiler (the marks are selected with it, or sit right outside it): remove the marks and keep the words selected.
+   - The selection or cursor is inside one spoiler: remove its marks and select its words.
+   - The selection runs into other spoilers: they join into one. Marks never nest, since the text after the inner one would show (review fix).
 2. `ItemModal`, `longtext` case, only when `f.key === cfg.detail.reviewField` and the library is in `SHARED_COLLECTIONS` (so not expenses, nor a book's synopsis): the label row becomes a flex row with the label on the left and a small `type="button"` "Spoiler" on the right, in the `chipBtn` style, `title="Hide the selected text until it's clicked"`. The other longtext fields don't change.
    - A ref to the textarea. On click: read its selection, `set(f.key, next.text)`, then focus it and restore the selection once React has written the new value.
    - `onMouseDown` prevents default, so the selection stays visible.
