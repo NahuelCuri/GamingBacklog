@@ -1,6 +1,6 @@
 # Plan: sharing with friends and the public
 
-Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People tab and profile cards) on production 2026-12-19 (`d0b33e0`). S9 (moving the sharing settings) done 2026-12-21 on branch `sharing/s9`, not released.
+Status: S1–S7 done and on production (S1, S2 since 2026-12-15; S7a database since 2026-12-19; S3–S7d app released 2026-12-19 as `175cacd`, MCP redeployed the same day). S8 (People tab and profile cards) on production 2026-12-19 (`d0b33e0`). S9 (moving the sharing settings) on production 2026-12-21 (`1f6e06f`).
 
 The design (three layers: profile, item `visibility`, field rules; the tables; the `*_shared` views) is in `SCHEMA_REDESIGN_PLAN.md`, section "Sharing: friends and public". This plan turns it into steps. Where the two differ, this plan wins: it was written later, against the schema as it stands after the redesign's step 4.
 
@@ -1223,7 +1223,7 @@ S7a is expanded below. S7b–d are expanded just before each is done; their note
 Done by the `implementer`, reviewed by the main session. `npm run check` 453 tests, `test:db` 126, lint baseline `{}`.
 - **Plan gaps fixed during the step:** `tests/rows.test.ts` asserted trips never have `visibility`; it now checks trips round-trip a valid value and drop a missing or invalid one.
 - **Added in review (for S7c):** `TripSharing.saved`, true when the trip has any rule or settings row, so a trip saved with nothing but the name isn't mistaken for one never set up. Unit and db cases cover it.
-- **Note:** the MCP's `list_trips` now returns `visibility` too (shared `rows.ts`); it changes nothing until the Edge Function is redeployed.
+- **Note:** the shared `rows.ts` now reads trip `visibility`, but the MCP's `list_trips` picks its fields explicitly and does not return it.
 
 **Goal:** the app can read and write everything S7a stores, behind `lib/sharing/store.ts` and `lib/trips/store.ts`, with memory versions for component tests. No UI.
 

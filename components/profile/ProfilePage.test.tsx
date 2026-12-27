@@ -97,6 +97,12 @@ describe("ProfilePage", () => {
     expect(screen.getByText("Great run after run.")).toBeTruthy();
   });
 
+  it("covers a spoiler in a shared review", async () => {
+    view(reader([shared("games", { id: "g1", title: "Hades", review: "At the end >!he gets out!<." })]));
+    fireEvent.click(await screen.findByRole("button", { name: /Hades/ }));
+    expect(screen.getByRole("button", { name: "Spoiler, show" }).textContent).toBe("he gets out");
+  });
+
   it("lets a signed-in stranger send a friend request", async () => {
     const me: Profile = { userId: "viewer", handle: "viewer_y", displayName: null, isPublic: false };
     const sharing = memorySharingStore({ profile: me, people: [owner] });

@@ -3,6 +3,7 @@
 // Add / edit form, generated from cfg.modal.groups. Conditional groups slide
 // open and closed; hiding a group blanks its fields.
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { flushSync } from "react-dom";
 import { CaretRightIcon, CloseIcon } from "@/components/icons";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { accentButton, closeButton, dangerButton, neutralButton, secondaryButton, toggleChip } from "@/components/ui/Pills";
@@ -10,6 +11,7 @@ import {
   comboSuggestions, enumNext, fieldsHiddenBy, findDuplicate, groupVisible, isDraftValid, itemFromDraft, tagInputKey,
   tagSuggestions, withTag, withoutTag, type Draft,
 } from "@/lib/collection";
+import { wrapSpoiler } from "@/lib/collection/spoilers";
 import type { Item, ModalField } from "@/lib/collection/types";
 import { useDialog } from "@/lib/hooks/useDialog";
 import { applyLookup, cleanIsbn, lookupIsbn } from "@/lib/lookup";
@@ -117,6 +119,16 @@ export function ItemModal({
       const cleared = Object.fromEntries(fieldsHiddenBy(cfg, m.draft, key, v).map((k) => [k, ""]));
       return { ...m, draft: { ...m.draft, [key]: v, ...cleared } };
     });
+
+  const review = useRef<HTMLTextAreaElement>(null);
+  const markSpoiler = (key: string) => {
+    const el = review.current;
+    if (!el) return;
+    const next = wrapSpoiler(el.value, el.selectionStart, el.selectionEnd);
+    flushSync(() => set(key, next.text)); // the selection needs the new value in place
+    el.focus();
+    el.setSelectionRange(next.start, next.end);
+  };
 
   const save = () => {
     if (!valid || !actions) return;
@@ -245,11 +257,29 @@ export function ItemModal({
             <DatePicker value={String(v ?? "")} placeholder={f.placeholder || f.label} onChange={(iso) => set(f.key, iso)} />
           </>
         );
-      case "longtext":
+      case "longtext": {
+        // Only reviews that can be shared: not an expense's notes, nor a book's synopsis.
+        const spoilers = f.key === cfg.detail.reviewField && c !== null;
         return (
           <>
-            <div className={lab}>{f.label}</div>
+            {spoilers ? (
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <div className={lab + " mb-0!"}>{f.label}</div>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => markSpoiler(f.key)}
+                  title="Hide the selected text until it's clicked"
+                  className={chipBtn}
+                >
+                  Spoiler
+                </button>
+              </div>
+            ) : (
+              <div className={lab}>{f.label}</div>
+            )}
             <textarea
+              ref={spoilers ? review : undefined}
               className={input + " min-h-[88px] text-[13.5px] leading-[1.55]" + (docked ? " resize-none [field-sizing:content]" : " resize-y")}
               value={String(v ?? "")}
               onChange={(e) => set(f.key, e.target.value)}
@@ -258,6 +288,7 @@ export function ItemModal({
             />
           </>
         );
+      }
       case "tags": {
         const tags = (v as string[]) || [];
         const tiKey = tagInputKey(f.key);
