@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { CloseIcon, PlusIcon } from "@/components/icons";
 import { CountUp } from "@/components/ui/CountUp";
 import { Pill, PillGroup, accentButton, neutralButton, tagChip } from "@/components/ui/Pills";
+import { SpoilerText } from "@/components/ui/SpoilerText";
 import {
   REEL, defaultRouletteState, pickRandom, pickSuggestions, pool as buildPool, primaryKey, pushRecent, reelCard, reelStrip, reelTarget,
   tagCloud, winnerActive, type RouletteState,
@@ -333,7 +334,7 @@ export function RouletteView() {
             </div>
             {!!String(winner[cfg.detail.reviewField] ?? "").trim() && (
               <div className="g-rise mt-[14px] text-[13px] leading-[1.6] text-text3 italic" style={rise(3)}>
-                {String(winner[cfg.detail.reviewField])}
+                <SpoilerText text={String(winner[cfg.detail.reviewField])} />
               </div>
             )}
             <div className="g-rise mt-[18px] flex flex-wrap gap-[9px]" style={rise(4)}>

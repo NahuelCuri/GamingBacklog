@@ -30,7 +30,7 @@ No database change: the marks are part of the text.
 
 If FRIENDS_LINE_PLAN F3 lands first, `SharedLibrary`'s review moves to the shared detail component; use `SpoilerText` there.
 
-### P1: show spoilers
+### P1: show spoilers ✅ (2026-12-27)
 
 **Goal:** `>!text!<` in a review shows as a bar that opens on click, in the four places above.
 

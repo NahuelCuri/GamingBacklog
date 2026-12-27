@@ -4,6 +4,7 @@
 // (review, actions, metadata, search links), and paging.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, CaretRightIcon, GlobeIcon } from "@/components/icons";
+import { SpoilerText } from "@/components/ui/SpoilerText";
 import { cellValue, cornerLink, detailRows, reviewOf, type LibraryFilters, type VisibleRows } from "@/lib/collection";
 import type { CollectionConfig, Item } from "@/lib/collection/types";
 import { flash, play } from "@/lib/motion";
@@ -272,7 +273,7 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
                       <div>
                         <div className="mb-2 text-[11px] font-semibold tracking-[.08em] text-dim uppercase">{cfg.reviewLabel}</div>
                         <div className="max-w-[68ch] text-[13px] leading-[1.65] text-pretty" style={{ color: review ? "var(--text3)" : "var(--dim)", fontStyle: review ? "italic" : "normal" }}>
-                          {review ?? cfg.reviewEmpty}
+                          {review ? <SpoilerText text={review} /> : cfg.reviewEmpty}
                         </div>
                         <div className="mt-4 flex gap-2">
                           <button type="button" onClick={() => openEdit(g)} className={smallButton + " border-none bg-accent text-on-accent hover:brightness-110"}>
