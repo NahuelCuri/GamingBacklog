@@ -3,7 +3,7 @@
 // Per-item shareable card: choose which details appear, add a caption,
 // copy or download as PNG.
 import { useRef, useState } from "react";
-import { SpoilerText } from "@/components/ui/SpoilerText";
+import { RichText } from "@/components/ui/RichText";
 import { cardFileName, defaultCardSelection, shareCard } from "@/lib/collection";
 import type { Item } from "@/lib/collection/types";
 import { useCollectionCtx } from "../CollectionContext";
@@ -129,7 +129,7 @@ export function ShareCardDialog({ item, onClose }: { item: Item; onClose(): void
             <div className="mt-6 py-[2px] pl-[15px]" style={{ borderLeft: "2px solid color-mix(in srgb, var(--accent) 55%, transparent)" }}>
               <div className={label + " mb-[7px]"}>{c.review.label}</div>
               <div className="text-[13.5px] leading-[1.6] text-text3 italic">
-                <SpoilerText text={c.review.text} covered />
+                <RichText text={c.review.text} covered />
               </div>
             </div>
           )}

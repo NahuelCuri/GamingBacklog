@@ -39,7 +39,7 @@ The main session then checks both on `dev:local`: write, undo, paste, save, reop
 
 FRIENDS_LINE_PLAN comes after this, so the friend's card uses `RichText` from the start.
 
-### R1: showing formatting
+### R1: showing formatting ✅ (2026-12-27)
 
 **Goal:** bold, bullets and line breaks show in the four places reviews appear, with spoilers working as before.
 
@@ -71,3 +71,34 @@ FRIENDS_LINE_PLAN comes after this, so the friend's card uses `RichText` from th
 **Don't:** touch the item form or `wrapSpoiler` (R2), add a library, use `dangerouslySetInnerHTML`, or change the italic look.
 
 **Verify:** `npm run check`; `npm run verify -- games`.
+
+### R2: the editor
+
+**Goal:** "My thoughts" for games, books and movies shows bold, bullets and spoilers as you write them. The draft still holds the marked text.
+
+**Files:** `package.json` and lockfile, `lib/collection/reviewDoc.ts` and test (new), `components/collection/ReviewEditor.tsx` and test (new), `components/collection/ReviewField.tsx` (new), `components/collection/ItemModal.tsx`, `components/collection/ItemModal.spoiler.test.tsx` (rename to `ItemModal.review.test.tsx`), `lib/collection/spoilers.ts` and test, `lib/hooks/useDialog.ts`, `app/globals.css`.
+
+**Changes**
+1. Dependencies, all the same version, `^3.35.3`: `@tiptap/react`, `@tiptap/core`, `@tiptap/pm`, `@tiptap/extension-document`, `-paragraph`, `-text`, `-bold`, `-list`, and `@tiptap/extensions` (`UndoRedo`, `Placeholder`). Not `starter-kit`.
+2. `reviewDoc.ts`, pure, only type imports from Tiptap (`JSONContent`), **not** re-exported from `lib/collection/index.ts`:
+   - `toDoc(text: string): JSONContent`: `parseRich` lines to a `doc`; a line is a `paragraph`, neighbouring bullets share a `bulletList` of `listItem`s with one paragraph each. Marks `bold` and `spoiler`. `""` gives one empty paragraph.
+   - `fromDoc(doc: JSONContent): string`: back to `RichLine[]`, then `writeRich`. Spoiler text that touches the spoiler text before it, on the same line or at the end of the last line that has text, is the same spoiler; otherwise it gets a new number.
+3. `ReviewEditor.tsx` (default export; the only file importing Tiptap at run time). Props `{ value: string; onChange(text: string): void; label: string; placeholder?: string; className: string; head: ReactNode; autoFocus?: boolean }`; `head` is the field's label, shown left of the buttons.
+   - Schema: Document, Paragraph, Text, Bold, BulletList, ListItem with `content: "paragraph"` (no nesting, so Tab leaves the editor), a `Spoiler` mark (`span[data-spoiler]`, tinted `bg-text3/25` and rounded, text readable; an input rule turns a typed `>!text!<` into one; `toggleMark`), UndoRedo, Placeholder. Shift+Enter does what Enter does.
+   - `onUpdate` calls `onChange(fromDoc(json))`. If the document equals the one built from the text it was opened with, pass that original text back unchanged, so undoing everything leaves the draft clean. Never call `onChange` on mount.
+   - When `value` changes from outside (another draft in the docked panel, a field blanked by a status change), replace the content without emitting and without adding to the undo history.
+   - Paste: plain text goes through `toDoc` (`clipboardTextParser`), keeping blank lines and reading marks; copying as plain text gives the marked text (`clipboardTextSerializer`). In pasted HTML a `<br>` starts a new line; anything outside the schema loses its formatting but keeps its words.
+   - Attributes: `role="textbox"`, `aria-multiline="true"`, `aria-label={label}`, and `className`, the text box's look.
+   - Buttons, right of the label: **B** ("Bold", title with the shortcut), a list icon ("Bulleted list"), "Spoiler". `chipBtn` look, `aria-pressed` and an accent tint when active (`useEditorState`), `onMouseDown` prevents default so the selection stays.
+4. `ReviewField.tsx`: loads `ReviewEditor` with a dynamic `import()` when it mounts, keeping it in module scope so the next form has it at once. Until then, or if loading fails, it shows today's textarea with the label and no buttons. If the textarea has focus when the editor arrives, the editor takes the focus, cursor at the end.
+5. `ItemModal.tsx`: `ReviewField` when `f.key === cfg.detail.reviewField && c !== null`; other long texts keep the textarea. Remove `markSpoiler`, the ref and `flushSync`. Remove `wrapSpoiler` and its tests.
+6. `useDialog.ts`: add `[contenteditable="true"]` to `FOCUSABLE`.
+7. `globals.css`: give the editor the textarea's focus ring, the 16px size on phones (iOS zooms in on smaller text), list bullets and the placeholder colour.
+8. Tests:
+   - `reviewDoc`: `fromDoc(toDoc(t)) === t` for text in the standard form, with blank lines, bullets, bold and spoilers over several lines; a spoiler over two lines is one; two apart on a line are two.
+   - `ReviewEditor` (jsdom): shows `<strong>`, `<li>` and the spoiler without marks; no `onChange` on mount; each button changes the text and pressing it again takes it back; undo after a button gives the exact original text; a new `value` from outside replaces the content without `onChange`; plain and HTML paste keep line breaks.
+   - Item form: the buttons are there once for a book (by the review, not the synopsis), not for expenses; saving a game with an untouched review saves the same text; if the editor can't load, the textarea works.
+
+**Don't:** change how reviews are shown (R1), the MCP, the database, or expense/trip notes. Don't store HTML or JSON. If jsdom lacks something Tiptap needs, stub it in the test file only.
+
+**Verify:** `npm run check`; `npm run verify -- games books`; `npm run build` with the editor in its own chunk, not in the page's first load.

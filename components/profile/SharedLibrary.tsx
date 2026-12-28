@@ -11,7 +11,7 @@ import type { Item, TableColumn } from "@/lib/collection/types";
 import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import type { SharedCollection } from "@/lib/sharing/store";
 import { textInput } from "@/components/ui/Pills";
-import { SpoilerText } from "@/components/ui/SpoilerText";
+import { RichText } from "@/components/ui/RichText";
 
 const SEARCH_ABOVE = 12;
 
@@ -86,7 +86,7 @@ export function SharedLibrary({ collection, items }: { collection: SharedCollect
                   <div>
                     <div className="mb-2 text-[11px] font-semibold tracking-[.08em] text-dim uppercase">{cfg.reviewLabel}</div>
                     <div className="max-w-[68ch] text-[13px] leading-[1.65] text-pretty text-text3 italic">
-                      <SpoilerText text={review} />
+                      <RichText text={review} />
                     </div>
                   </div>
                 )}
