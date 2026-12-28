@@ -1,6 +1,6 @@
 # Plan: formatting in reviews
 
-Status: approved 2026-12-27, in progress. Steps are expanded just before each is done.
+Status: R1 and R2 done 2026-12-27 on `feat/review-formatting`, not merged. Not checked: a real phone keyboard, Firefox, Safari, pasting from Word or Google Docs.
 
 **Goal:** "My thoughts" can have paragraphs, **bold** and bulleted lists, next to the spoilers it already has (SPOILER_PLAN). While writing, you see the formatting itself, never the marks (decided 2026-12-27).
 
@@ -72,7 +72,7 @@ FRIENDS_LINE_PLAN comes after this, so the friend's card uses `RichText` from th
 
 **Verify:** `npm run check`; `npm run verify -- games`.
 
-### R2: the editor
+### R2: the editor ✅ (2026-12-27)
 
 **Goal:** "My thoughts" for games, books and movies shows bold, bullets and spoilers as you write them. The draft still holds the marked text.
 
