@@ -1,6 +1,6 @@
 # Plan: formatting in reviews
 
-Status: draft 2026-12-27. Decisions marked **(proposed)** need the user's OK. Steps are expanded just before each is done.
+Status: approved 2026-12-27, in progress. Steps are expanded just before each is done.
 
 **Goal:** "My thoughts" can have paragraphs, **bold** and bulleted lists, next to the spoilers it already has (SPOILER_PLAN). While writing, you see the formatting itself, never the marks (decided 2026-12-27).
 
@@ -13,7 +13,7 @@ No database change: the text is stored with marks in it, like spoilers. The user
 - **Not included:** headings, links, images, sizes, colours, numbered or nested lists. Pasted text keeps bold and bullets and loses the rest.
 - **Line breaks:** shown as written. Today they collapse, so a review in paragraphs reads as one block. A blank line leaves a gap.
 - **Stray characters stay text:** a bold mark needs a partner on the same line and no space just inside it. A review that already has a matching pair will show formatted.
-- **Editor library (proposed): Tiptap** (MIT, supports React 19), instead of a plain text box, which can only show raw text. Writing our own on the browser's `contenteditable` would mean handling cursor, undo, paste and phone keyboards ourselves. Tiptap brings undo, shortcuts, and Enter continuing or ending a list. Measured with only the parts we need: about 116 KB gzipped, loaded only when a form with a review opens. Until it loads, or if it can't, the plain text box is shown.
+- **Editor library: Tiptap** (decided 2026-12-27) (MIT, supports React 19), instead of a plain text box, which can only show raw text. Writing our own on the browser's `contenteditable` would mean handling cursor, undo, paste and phone keyboards ourselves. Tiptap brings undo, shortcuts, and Enter continuing or ending a list. Measured with only the parts we need: about 116 KB gzipped, loaded only when a form with a review opens. Until it loads, or if it can't, the plain text box is shown.
 - **Buttons:** **B**, list and Spoiler on the "My thoughts" label, each lit when the cursor is inside that format. Ctrl/Cmd+B for bold.
 - **Spoilers while writing:** readable, on a tinted background, so you can edit them. They're covered everywhere else.
 - **Undo:** Ctrl+Z undoes typing and buttons alike. This replaces today's Spoiler button, which sets the value from code and so loses the browser's undo history.
@@ -38,3 +38,36 @@ No database change: the text is stored with marks in it, like spoilers. The user
 The main session then checks both on `dev:local`: write, undo, paste, save, reopen, share image, a friend's profile, the roulette, and light mode at phone width. Typing on a real phone keyboard needs the user.
 
 FRIENDS_LINE_PLAN comes after this, so the friend's card uses `RichText` from the start.
+
+### R1: showing formatting
+
+**Goal:** bold, bullets and line breaks show in the four places reviews appear, with spoilers working as before.
+
+**Files:** `lib/collection/richText.ts` (new), `lib/collection/richText.test.ts` (new), `lib/collection/index.ts`, `components/ui/RichText.tsx` and `components/ui/RichText.test.tsx` (`git mv` from `SpoilerText*`), `components/collection/ItemTable.tsx`, `components/collection/RouletteView.tsx`, `components/profile/SharedLibrary.tsx`, `components/collection/share/ShareCardDialog.tsx`, `components/profile/ProfilePage.test.tsx`.
+
+**Changes**
+1. `richText.ts` (re-export from `index.ts`):
+   ```ts
+   /** `spoiler`: which spoiler the text belongs to; the same number on several lines is one spoiler. */
+   export interface RichRun { text: string; bold: boolean; spoiler: number | null }
+   /** One line of the text. A blank line has no runs. */
+   export interface RichLine { bullet: boolean; runs: RichRun[] }
+   export function parseRich(text: string): RichLine[]
+   export function writeRich(lines: RichLine[]): string
+   ```
+   - `parseRich`: turn `\r\n` into `\n`. Call `parseSpoilers` on the whole text first, numbering the spoiler parts 0, 1, 2…, then split into lines while keeping which characters belong to which spoiler. On each line, now without spoiler marks: a leading `- ` or `* ` makes it a bullet and is dropped (also when it's inside a spoiler). Then `**bold**` with `/\*\*(\S|\S.*?\S)\*\*(?!\*)/g`; the marks are dropped. Bold may start or end inside a spoiler: every character keeps its own spoiler number, so nothing hidden can show. Merge neighbouring characters with the same bold and spoiler into one run; no empty runs. `""` gives `[]`.
+   - `writeRich`: the reverse, lines joined by `\n`, bullets written as `- `. Each spoiler number gets one `>!` before its first character and one `!<` after its last, even when it crosses lines (after the `- ` of a bullet, not before). Each stretch of bold in a line, across runs, gets one pair of `**`, with spaces at its ends moved outside; bold that is only spaces gets none. Where marks meet: close bold, close spoiler, open spoiler, open bold. Spoiler text must not contain `>!` or `!<`, or the rest would show: remove them from it, repeating until none are left (`!!<<` leaves another after one pass), also when split over two runs.
+2. `RichText({ text, covered = false }: { text: string; covered?: boolean })` replaces `SpoilerText`, with its bar look, click, keys, labels and stopped propagation unchanged.
+   - Lines that aren't bullets are `<div>`s; a blank one holds a `<br />` so it keeps its height. Neighbouring bullets share one `<ul className="list-disc pl-[1.4em]">` with an `<li>` each. Bold is `<strong className="font-bold">`.
+   - Neighbouring runs with the same spoiler number on a line are inside one spoiler span, so bold in a spoiler doesn't split the bar.
+   - Which spoilers are open lives in `RichText`, by number: opening one opens every piece of it, on all its lines. It resets when `text` changes.
+3. Use `RichText` in the four places (`covered` in `ShareCardDialog`). They stay italic. `SpoilerText` is gone.
+4. Tests:
+   - `parseRich`: plain; two lines; a blank line; `- ` and `* ` bullets; `-x` and `5 * 3 * 2` stay text; bold; `**` unclosed, `** a **` and `****` stay text; `*word*` stays text; `***x***` is bold `*x*`; a spoiler over lines and bullets has one number; bold in a spoiler, around one, and crossing its edge.
+   - `writeRich`: for a list of samples of all of the above, `parseRich(writeRich(parseRich(t)))` equals `parseRich(t)`; for text in the standard form, `writeRich(parseRich(t)) === t`; spaces at the ends of bold; `!<` typed inside a spoiler, whole, nested (`!!<<`) and split over runs, never leaves part of it outside.
+   - `RichText`: the existing `SpoilerText` tests, moved; bold, list and blank line render; a spoiler over two bullets opens both with one click; bold in a spoiler is one button; opening resets on new text; `covered` with several lines has no button.
+   - `ProfilePage.test.tsx`: still passes; add bold to the shared review it uses.
+
+**Don't:** touch the item form or `wrapSpoiler` (R2), add a library, use `dangerouslySetInnerHTML`, or change the italic look.
+
+**Verify:** `npm run check`; `npm run verify -- games`.
