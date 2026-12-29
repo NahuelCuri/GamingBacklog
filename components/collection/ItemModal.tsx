@@ -3,21 +3,20 @@
 // Add / edit form, generated from cfg.modal.groups. Conditional groups slide
 // open and closed; hiding a group blanks its fields.
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { flushSync } from "react-dom";
 import { CaretRightIcon, CloseIcon } from "@/components/icons";
 import { DatePicker } from "@/components/ui/DatePicker";
-import { accentButton, closeButton, dangerButton, neutralButton, secondaryButton, toggleChip } from "@/components/ui/Pills";
+import { accentButton, formChip, closeButton, dangerButton, neutralButton, secondaryButton, toggleChip } from "@/components/ui/Pills";
 import {
   comboSuggestions, enumNext, fieldsHiddenBy, findDuplicate, groupVisible, isDraftValid, itemFromDraft, tagInputKey,
   tagSuggestions, withTag, withoutTag, type Draft,
 } from "@/lib/collection";
-import { wrapSpoiler } from "@/lib/collection/spoilers";
 import type { Item, ModalField } from "@/lib/collection/types";
 import { useDialog } from "@/lib/hooks/useDialog";
 import { applyLookup, cleanIsbn, lookupIsbn } from "@/lib/lookup";
 import { SHARED_COLLECTIONS } from "@/lib/sharing/store";
 import { useMyCard, useSharingStore } from "@/lib/sharing/useSharing";
 import { useCollectionCtx } from "./CollectionContext";
+import { ReviewField } from "./ReviewField";
 import { VisibilityPicker } from "./sharing/VisibilityPicker";
 
 export interface ModalState {
@@ -33,8 +32,6 @@ const label = "mb-[7px] text-[11px] font-semibold tracking-[.06em] text-muted up
 /** Docked labels read as quiet secondary text, so the panel doesn't shout next to the table. */
 const dockLabel = "mb-1.5 text-[12.5px] text-muted";
 const input = "w-full rounded-[9px] border border-wh bg-inset px-3 py-2.5 text-sm text-text";
-const chipBtn =
-  "cursor-pointer rounded-[20px] border border-wd bg-chip px-2.5 py-1 text-[11.5px] text-muted2 transition-[color,border-color] duration-150 hover:border-wi hover:text-text";
 
 export function ItemModal({
   modal,
@@ -119,16 +116,6 @@ export function ItemModal({
       const cleared = Object.fromEntries(fieldsHiddenBy(cfg, m.draft, key, v).map((k) => [k, ""]));
       return { ...m, draft: { ...m.draft, [key]: v, ...cleared } };
     });
-
-  const review = useRef<HTMLTextAreaElement>(null);
-  const markSpoiler = (key: string) => {
-    const el = review.current;
-    if (!el) return;
-    const next = wrapSpoiler(el.value, el.selectionStart, el.selectionEnd);
-    flushSync(() => set(key, next.text)); // the selection needs the new value in place
-    el.focus();
-    el.setSelectionRange(next.start, next.end);
-  };
 
   const save = () => {
     if (!valid || !actions) return;
@@ -258,29 +245,27 @@ export function ItemModal({
           </>
         );
       case "longtext": {
-        // Only reviews that can be shared: not an expense's notes, nor a book's synopsis.
-        const spoilers = f.key === cfg.detail.reviewField && c !== null;
+        const box = input + " min-h-[88px] text-[13.5px] leading-[1.55]";
+        const resize = docked ? "resize-none [field-sizing:content]" : "resize-y";
+        // Only reviews that can be shared are formatted: not an expense's notes, nor a book's synopsis.
+        if (f.key === cfg.detail.reviewField && c !== null) {
+          return (
+            <ReviewField
+              value={String(v ?? "")}
+              onChange={(text) => set(f.key, text)}
+              label={f.label}
+              placeholder={f.placeholder}
+              className={box}
+              textareaClassName={resize}
+              head={<div className={lab + " mb-0!"}>{f.label}</div>}
+            />
+          );
+        }
         return (
           <>
-            {spoilers ? (
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <div className={lab + " mb-0!"}>{f.label}</div>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => markSpoiler(f.key)}
-                  title="Hide the selected text until it's clicked"
-                  className={chipBtn}
-                >
-                  Spoiler
-                </button>
-              </div>
-            ) : (
-              <div className={lab}>{f.label}</div>
-            )}
+            <div className={lab}>{f.label}</div>
             <textarea
-              ref={spoilers ? review : undefined}
-              className={input + " min-h-[88px] text-[13.5px] leading-[1.55]" + (docked ? " resize-none [field-sizing:content]" : " resize-y")}
+              className={box + " " + resize}
               value={String(v ?? "")}
               onChange={(e) => set(f.key, e.target.value)}
               aria-label={f.label}
@@ -336,7 +321,7 @@ export function ItemModal({
                     type="button"
                     aria-label={"Add tag " + t}
                     onClick={() => setModal((m) => m && { ...m, draft: withTag(m.draft, f.key, t) })}
-                    className={chipBtn}
+                    className={formChip}
                   >
                     + {t}
                   </button>
@@ -388,7 +373,7 @@ export function ItemModal({
             {suggest.length > 0 && (
               <div className="mt-[9px] flex flex-wrap gap-1.5">
                 {suggest.map((s) => (
-                  <button key={s} type="button" onClick={() => set(f.key, s)} className={chipBtn}>
+                  <button key={s} type="button" onClick={() => set(f.key, s)} className={formChip}>
                     {s}
                   </button>
                 ))}

@@ -98,9 +98,10 @@ describe("ProfilePage", () => {
   });
 
   it("covers a spoiler in a shared review", async () => {
-    view(reader([shared("games", { id: "g1", title: "Hades", review: "At the end >!he gets out!<." })]));
+    view(reader([shared("games", { id: "g1", title: "Hades", review: "At the **end** >!he gets out!<." })]));
     fireEvent.click(await screen.findByRole("button", { name: /Hades/ }));
     expect(screen.getByRole("button", { name: "Spoiler, show" }).textContent).toBe("he gets out");
+    expect(screen.getByText("end").tagName).toBe("STRONG");
   });
 
   it("lets a signed-in stranger send a friend request", async () => {

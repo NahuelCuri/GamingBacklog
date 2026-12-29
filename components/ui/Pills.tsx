@@ -132,6 +132,10 @@ export const toggleChip = (on: boolean, off = "border-wf bg-chip text-text2") =>
   "cursor-pointer border transition-[color,background-color,border-color,transform] duration-200 active:scale-[.97] " +
   (on ? "border-accent bg-accent text-on-accent" : off + " hover:border-wi hover:text-text");
 
+/** Small rounded button inside a form: tag suggestions, text formatting. */
+export const formChip =
+  "cursor-pointer rounded-[20px] border border-wd bg-chip px-2.5 py-1 text-[11.5px] text-muted2 transition-[color,border-color] duration-150 hover:border-wi hover:text-text";
+
 /** Icon-only close button in dialog headers. */
 export const closeButton =
   "flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-muted transition-colors duration-150 hover:bg-wc hover:text-text";
