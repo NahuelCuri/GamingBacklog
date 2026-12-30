@@ -153,9 +153,67 @@ Update existing tests and snapshots that name the old colours to the tokens; don
 
 ### C3. [opus] `library_palettes` table and store
 
-- Migration: `user_id` (references `auth.users`, cascade), `collection` (the five libraries), `palette` (`^[a-z]{2,20}$`), `updated_at`; primary key `(user_id, collection)`. RLS in the same migration: only the owner reads and writes; anonymous gets nothing.
-- `lib/palettes/store.ts`: load, set one, set all, reset.
-- `tests/db`: owner, other user, anonymous, a bad library and a bad key.
+**Goal:** the account can remember a palette per library. Nothing on screen uses it yet (C4). Built by the main session: it is a new table with RLS.
+
+**Files:** a new migration (`npx supabase migration new library_palettes`), `lib/db/types.ts` (generated), `lib/palettes/store.ts`, `lib/palettes/store.test.ts`, `lib/palettes/usePaletteStore.ts`, `tests/db/library-palettes.db.test.ts`, and the data-layer lists in `eslint.config.mjs` if the new folder needs listing as `lib/sharing` is.
+
+**Changes**
+
+1. Migration, in one transaction:
+
+   ```sql
+   begin;
+
+   -- The palette someone picked for a library. No row = that library's default,
+   -- which lives in the app (config/palettes.ts), as do the palettes themselves:
+   -- the check is only on the key's shape, so adding one needs no migration.
+   create table public.library_palettes (
+     user_id    uuid not null references auth.users on delete cascade,
+     collection text not null check (collection in ('games', 'books', 'movies', 'expenses', 'trips')),
+     palette    text not null check (palette ~ '^[a-z]{2,20}$'),
+     updated_at timestamptz not null default now(),
+     primary key (user_id, collection)
+   );
+
+   create trigger library_palettes_set_updated_at before update on public.library_palettes
+     for each row execute function public.set_updated_at();
+
+   -- Private: only the owner reads or writes. No anon access at all.
+   alter table public.library_palettes enable row level security;
+
+   create policy library_palettes_own on public.library_palettes
+     for all to authenticated
+     using (user_id = (select auth.uid()))
+     with check (user_id = (select auth.uid()));
+
+   revoke all on public.library_palettes from public, anon, authenticated;
+   grant select, insert, update, delete on public.library_palettes to authenticated;
+
+   commit;
+   ```
+
+   Why not a column on `library_settings`: that table only takes the three shareable libraries and carries `default_visibility`, which must not exist for expenses.
+2. `lib/palettes/store.ts`:
+   - `export type PaletteChoices = Record<LibraryKey, PaletteKey>` (always complete: defaults filled in).
+   - `export interface PaletteStore { load(): Promise<PaletteChoices>; save(changes: Partial<PaletteChoices>): Promise<void> }`.
+   - `load` starts from `DEFAULT_PALETTE` and applies the rows it recognises. An unknown library or palette key (written by a newer version of the app) is skipped, not an error.
+   - `save` sends only what changed: upserts the libraries whose palette differs from the default (`onConflict: "user_id,collection"`), then deletes the rows of those set back to their default. "Apply to all" and "Reset colours" are both one `save`. An empty change sends nothing. Errors throw.
+   - `supabasePaletteStore(sb: DB, uid: string): PaletteStore`, always filtering by `user_id` as well as relying on RLS.
+   - An `isPaletteKey(v: unknown): v is PaletteKey` guard goes in `config/palettes.ts`; C4 uses it for the device copy too.
+3. `lib/palettes/usePaletteStore.ts`: `usePaletteStore(): PaletteStore | null`, built like `useSharingStore` (null when signed out or without a database).
+4. `store.test.ts`, with a stubbed client as in `lib/sharing/store.test.ts`: defaults with no rows; known rows applied; unknown keys skipped; `save` splits upserts and deletes; empty `save` sends nothing; an error throws.
+5. `tests/db/library-palettes.db.test.ts`:
+   - the owner inserts, changes and deletes; `updated_at` moves; all five libraries are accepted;
+   - another user, **a friend** and a user viewing **a public profile** read no rows, and can't insert for, update or delete the owner's;
+   - the owner can't move a row to another user;
+   - anonymous is denied select, insert, update and delete;
+   - a bad library (`wines`) and bad keys (empty, uppercase, `a;b`, 21 letters) are refused with `23514`;
+   - deleting the user deletes the rows;
+   - `supabasePaletteStore` against the real table: load, save two, reset one, load again.
+
+**Don't:** push the migration to production, add palettes to any `*_shared` view or to the MCP server, or make them readable from a profile.
+
+**Verify:** `npm run db:reset` (it empties the local database: re-run `npm run db:seed` afterwards), `npm run db:types`, `npm run test:db`, `npm run check`.
 
 ### C4. The picker
 
