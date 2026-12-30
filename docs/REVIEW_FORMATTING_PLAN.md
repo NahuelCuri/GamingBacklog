@@ -1,6 +1,6 @@
 # Plan: formatting in reviews
 
-Status: R1 and R2 done 2026-12-27 on `feat/review-formatting`, not merged. Not checked: a real phone keyboard, Firefox, Safari, pasting from Word or Google Docs.
+Status: R1 and R2 done 2026-12-27, released 2026-12-29 (`665821e`). Not checked: a real phone keyboard, Firefox, Safari, pasting from Word or Google Docs.
 
 **Goal:** "My thoughts" can have paragraphs, **bold** and bulleted lists, next to the spoilers it already has (SPOILER_PLAN). While writing, you see the formatting itself, never the marks (decided 2026-12-27).
 
