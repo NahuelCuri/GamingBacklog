@@ -66,7 +66,7 @@ export function spend(items: Item[], sel: Selector, priceField = "price"): numbe
 /** conic-gradient for an ordered list of parts; a neutral fill when all are zero. */
 export function donutFromParts(parts: { value: number; color: string }[]): string {
   const total = parts.reduce((a, p) => a + p.value, 0);
-  if (!total) return "rgba(255,255,255,.07)";
+  if (!total) return "var(--we)";
   let acc = 0;
   const stops = parts.map((p) => {
     const a = (acc / total) * 100;

@@ -5,8 +5,9 @@
 // the legacy colour-wipe transition.
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { COLLECTIONS, isCollectionKey } from "@/config/collections";
 import { LIBRARIES, LIBRARY_KEYS, type LibraryKey } from "@/config/libraries";
+import { NEUTRAL } from "@/config/palettes";
+import { useLibraryColors } from "@/components/shell/useLibraryColors";
 import { useAuth } from "@/lib/auth";
 import { loadVisibleLibs, saveVisibleLibs, toggleLib as toggleLibPure } from "@/lib/prefs";
 import { rememberLast } from "@/lib/home";
@@ -59,9 +60,6 @@ export function libraryFromPath(pathname: string | null): LibraryKey | null {
   const seg = (pathname || "/").split("/").filter(Boolean)[0];
   return seg && (LIBRARY_KEYS as string[]).includes(seg) ? (seg as LibraryKey) : null;
 }
-
-/** The Trip Planner's own background (components/trips/styles). */
-const TRIPS_BG = "#0c0e0f";
 
 const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -189,6 +187,7 @@ export function useShell(): ShellContextValue {
  */
 function WipeOverlay({ phase, target, from, into, light }: { phase: WipePhase; target: LibraryKey | null; from?: WipeOrigin; into?: LibraryKey; light: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const colors = useLibraryColors();
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || typeof el.animate !== "function") return;
@@ -233,12 +232,11 @@ function WipeOverlay({ phase, target, from, into, light }: { phase: WipePhase; t
       el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: WIPE_MS, easing: "ease-out", fill: "forwards" });
     }
   }, [phase, from, into]);
-  const theme = target && isCollectionKey(target) ? COLLECTIONS[target].theme : null;
-  const fill = light ? "#f2f4ef" : theme?.bg || "#0d0f0e";
+  const neutral = NEUTRAL[light ? "light" : "dark"];
+  const fill = target ? colors[target].bg : neutral.bg;
   const bar = light ? "#e6e9e3" : "#050605";
-  const accent = !target ? (light ? "#7c847e" : "#d6d8d6") : theme?.accent || LIBRARIES.find((l) => l.key === target)!.color;
+  const accent = target ? colors[target].accent : neutral.accent;
   if (into) {
-    const source = isCollectionKey(into) ? COLLECTIONS[into].theme.bg : TRIPS_BG;
     return (
       <div
         ref={ref}
@@ -246,7 +244,7 @@ function WipeOverlay({ phase, target, from, into, light }: { phase: WipePhase; t
         style={{
           // Home is usable while the colour closes into its tile.
           position: "fixed", inset: 0, zIndex: "var(--z-wipe)", pointerEvents: phase === "cover" ? "auto" : "none",
-          transform: phase ? "none" : "translateX(-101%)", opacity: 0, background: light ? "#f2f4ef" : source,
+          transform: phase ? "none" : "translateX(-101%)", opacity: 0, background: colors[into].bg,
         }}
       />
     );

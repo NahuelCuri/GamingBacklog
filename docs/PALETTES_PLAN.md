@@ -107,7 +107,9 @@ Added in review: `--fab-accent`, the dark accent also in light mode, for the lib
 
 `--dim` is not in the test: it is about 3:1 today in every library, and changing it is a separate job.
 
-### C2. Every library colour follows the palette
+### C2. Every library colour follows the palette ✅ 2026-12-30
+
+Also done: the export-backup dialog's library dots (missed in the list below), and an empty donut's ring, which was white on white in light mode.
 
 **Goal:** no screen reads a library colour from anywhere but `config/palettes.ts`, so switching a palette recolours all of it. Dark mode with the default palettes looks the same as today, apart from the small shifts listed under "Accepted dark changes".
 

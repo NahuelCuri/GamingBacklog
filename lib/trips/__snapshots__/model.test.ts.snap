@@ -81,7 +81,7 @@ exports[`trip model (frozen from the legacy planner) > derives budget and filter
 {
   "budget": {
     "budgetDisp": "$4,200",
-    "color": "#5fb8b0",
+    "color": "var(--accent)",
     "overDisp": "",
     "pct": "2.976190476190476%",
     "spent": 125,

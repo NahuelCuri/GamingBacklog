@@ -187,7 +187,7 @@ export function cellValue(cfg: CollectionConfig, col: TableColumn, g: Item, m: M
   if (col.kind === "money") {
     const t = g[cfg.statusField];
     const sign = t === "income" ? "+" : t === "expense" ? "−" : "";
-    const color = t === "income" ? ACC : t === "expense" ? "#d98f8f" : "var(--muted)";
+    const color = t === "income" ? ACC : t === "expense" ? "var(--neg)" : "var(--muted)";
     return { kind: "value", text: sign + m.money(v), color, strong: true };
   }
   // Empty numbers stay blank: a column of dashes is noise.

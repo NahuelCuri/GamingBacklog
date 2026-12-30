@@ -89,7 +89,7 @@ function Undated({ items, noun }: { items: Item[]; noun: string }) {
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted">
       <span>
-        <span className="font-mono text-[#e0b86a]">{items.length}</span> <span>{`finished ${noun} without a date don't count:`}</span>
+        <span className="font-mono text-note">{items.length}</span> <span>{`finished ${noun} without a date don't count:`}</span>
       </span>
       {shown.map((g) => (
         <button

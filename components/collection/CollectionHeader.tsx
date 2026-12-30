@@ -8,6 +8,7 @@ import { COLLECTION_KEYS } from "@/config/collections";
 import { LIBRARIES } from "@/config/libraries";
 import { DotsIcon, GearIcon } from "@/components/icons";
 import { useShell } from "@/components/shell/ShellProvider";
+import { useLibraryColors } from "@/components/shell/useLibraryColors";
 import { Modal } from "@/components/ui/Modal";
 import { Pill, PillGroup, accentButton, chipButton, secondaryButton } from "@/components/ui/Pills";
 import { useAuth } from "@/lib/auth";
@@ -318,7 +319,7 @@ function ImportDialog({
       </div>
 
       {dupes.length > 0 && (
-        <p className="mt-3 mb-0 text-xs leading-[1.6] text-pretty text-[#e0b86a]">
+        <p className="mt-3 mb-0 text-xs leading-[1.6] text-pretty text-note">
           {`${dupes.length} new ${dupes.length === 1 ? cfg.noun : noun} share a title with one you have: ${dupes.slice(0, 4).join(", ")}${dupes.length > 4 ? "…" : ""}.`}
         </p>
       )}
@@ -378,6 +379,7 @@ function ExportDialog({
   const options = LIBRARIES.filter((l): l is (typeof LIBRARIES)[number] & { key: CollectionKey } =>
     (COLLECTION_KEYS as string[]).includes(l.key) && (l.key === current || libs.includes(l.key)),
   );
+  const colors = useLibraryColors();
   const [picked, setPicked] = useState<Set<CollectionKey>>(() => new Set([current]));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -419,7 +421,7 @@ function ExportDialog({
         {options.map((o) => (
           <label key={o.key} className="flex cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13.5px] text-text2 hover:bg-wc">
             <input type="checkbox" checked={picked.has(o.key)} onChange={() => toggle(o.key)} className="size-4 cursor-pointer accent-(--accent)" />
-            <span className="size-2 rounded-full" style={{ background: o.color }} aria-hidden />
+            <span className="size-2 rounded-full" style={{ background: colors[o.key].accent }} aria-hidden />
             <span>{o.label}</span>
           </label>
         ))}

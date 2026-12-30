@@ -230,7 +230,7 @@ export function ItemModal({
             )}
             {f.warnRatio && <RatioWarning value={v} other={draft[f.warnRatio.vs]} times={f.warnRatio.times} otherLabel={f.warnRatio.vsLabel} />}
             {dup && (
-              <div className="mt-[7px] flex items-center gap-1.5 text-xs leading-[1.5] text-[#e0b86a]">
+              <div className="mt-[7px] flex items-center gap-1.5 text-xs leading-[1.5] text-note">
                 <span aria-hidden>⚠</span>“{String(dup[titleKey])}” is already in your backlog.
               </div>
             )}
@@ -651,7 +651,7 @@ function RatioWarning({ value, other, times, otherLabel }: { value: unknown; oth
   const a = Number(value), b = Number(other);
   if (!(a > 0 && b > 0) || a / b < times) return null;
   return (
-    <div role="status" className="mt-[7px] flex gap-1.5 text-xs leading-[1.5] text-[#e0b86a]">
+    <div role="status" className="mt-[7px] flex gap-1.5 text-xs leading-[1.5] text-note">
       <span aria-hidden>⚠</span>
       {`That's ${Math.round(a / b)}× the ${otherLabel} (${b}). A typo?`}
     </div>

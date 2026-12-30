@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LIBRARY_KEYS } from "./libraries";
-import { DEFAULT_PALETTE, PALETTES, paletteCss } from "./palettes";
+import { DEFAULT_PALETTE, NEUTRAL, PALETTES, libraryColors, paletteCss } from "./palettes";
 
 /** WCAG 2 contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -21,11 +21,15 @@ function contrast(a: string, b: string): number {
 const css = readFileSync(resolve(__dirname, "../app/globals.css"), "utf8");
 const lightBlock = /^:root\[data-theme="light"\] \{([^}]*)\}/m.exec(css)?.[1] ?? "";
 
-function lightNeutral(token: string): string {
-  const value = new RegExp(`--${token}:\\s*(#[0-9a-f]{6})`).exec(lightBlock)?.[1];
-  if (!value) throw new Error(`no light --${token} in globals.css`);
+const darkBlock = /^:root \{([^}]*)\}/m.exec(css)?.[1] ?? "";
+
+function token(block: string, name: string): string {
+  const value = new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`).exec(block)?.[1];
+  if (!value) throw new Error(`no --${name} in globals.css`);
   return value;
 }
+
+const lightNeutral = (name: string) => token(lightBlock, name);
 
 const lightGrounds = [lightNeutral("bg"), lightNeutral("card")];
 
@@ -39,6 +43,8 @@ describe("contrast", () => {
     for (const ground of lightGrounds) {
       expect(contrast(lightNeutral("muted"), ground)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(lightNeutral("text"), ground)).toBeGreaterThanOrEqual(7);
+      expect(contrast(lightNeutral("neg"), ground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(lightNeutral("note"), ground)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -49,6 +55,8 @@ describe("contrast", () => {
           expect(contrast(color, ground)).toBeGreaterThanOrEqual(4.5);
         }
         expect(contrast(dark.text, ground)).toBeGreaterThanOrEqual(7);
+        expect(contrast(dark.accent3, ground)).toBeGreaterThanOrEqual(3);
+        expect(contrast(dark.accent4, ground)).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrast(dark.onAccent, dark.accent)).toBeGreaterThanOrEqual(4.5);
     });
@@ -57,6 +65,8 @@ describe("contrast", () => {
       for (const ground of lightGrounds) {
         expect(contrast(light.accent, ground)).toBeGreaterThanOrEqual(4.5);
         expect(contrast(light.accent2, ground)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(light.accent3, ground)).toBeGreaterThanOrEqual(3);
+        expect(contrast(light.accent4, ground)).toBeGreaterThanOrEqual(4.5);
       }
       expect(contrast(light.onAccent, light.accent)).toBeGreaterThanOrEqual(4.5);
     });
@@ -89,6 +99,34 @@ describe("palettes", () => {
       for (const root of [':root:not([data-theme="light"])', ':root[data-theme="light"]']) {
         expect(out).toContain(`${root}${at}, ${root} ${at}{--`);
       }
+    }
+  });
+});
+
+describe("library colours", () => {
+  it("has the same neutrals as the stylesheet", () => {
+    expect(NEUTRAL.dark).toEqual({ bg: token(darkBlock, "bg"), accent: token(darkBlock, "accent") });
+    const noLibrary = /^:root\[data-theme="light"\]:not\(\[data-collection\]\) \{([^}]*)\}/m.exec(css)?.[1] ?? "";
+    expect(NEUTRAL.light).toEqual({ bg: lightNeutral("bg"), accent: token(noLibrary, "accent") });
+  });
+
+  it("follows the chosen palette and the theme", () => {
+    const chosen = { ...DEFAULT_PALETTE, games: "pink" } as const;
+    const pink = PALETTES.find((p) => p.key === "pink")!;
+    expect(libraryColors(chosen, "dark").games).toEqual({ accent: pink.dark.accent, onDark: pink.dark.accent, bg: pink.dark.bg });
+    expect(libraryColors(chosen, "light").games).toEqual({ accent: pink.light.accent, onDark: pink.dark.accent, bg: NEUTRAL.light.bg });
+  });
+
+  // A fixed colour here would not move with the palette. oklch() category colours are meant to stay.
+  it("are written nowhere else in the library configs and logic", () => {
+    const root = resolve(__dirname, "..");
+    const sources = (dir: string) =>
+      readdirSync(resolve(root, dir))
+        .filter((f) => f.endsWith(".ts") && !f.includes(".test."))
+        .map((f) => `${dir}/${f}`);
+    for (const file of [...sources("config/collections"), "config/libraries.ts", ...sources("lib/collection")]) {
+      const fixed = readFileSync(resolve(root, file), "utf8").match(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b|rgba?\(/gi);
+      expect(fixed, file).toBeNull();
     }
   });
 });

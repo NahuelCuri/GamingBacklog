@@ -14,8 +14,6 @@ import type {
 } from "./types";
 
 export interface StatsContext {
-  /** Active accent color, substituted for `{accent}` in donut segments. */
-  accent: string;
   /** Year filter for money donuts ('all' or a year). */
   spendYear?: string;
   money?: MoneyFormat;
@@ -312,13 +310,12 @@ export function tagAverages(items: Item[], tagField: string, ratingField: string
     .sort((a, b) => b.avg - a.avg || b.cnt - a.cnt);
 }
 
-function statusDonut(cfg: CollectionConfig, items: Item[], spec: StatusDonutSpec, ctx: StatsContext): Widget {
+function statusDonut(cfg: CollectionConfig, items: Item[], spec: StatusDonutSpec): Widget {
   const total = items.length;
-  const sub = (c: string) => c.replace("{accent}", ctx.accent);
   const segs = spec.segments.map((sg) => ({
     count: items.filter((x) => x[cfg.statusField] === sg.status).length,
-    color: sub(sg.color),
-    legendColor: sub(sg.legendColor || sg.color),
+    color: sg.color,
+    legendColor: sg.legendColor || sg.color,
     label: statusMeta(cfg, sg.status).label,
   }));
   const centerCount = items.filter((x) => x[cfg.statusField] === spec.center.status).length;
@@ -555,7 +552,7 @@ export function buildWidget(cfg: CollectionConfig, items: Item[], spec: WidgetSp
     case "histogram": return histogram(items, spec);
     case "byYear": return byYear(items, spec);
     case "tagRating": return tagRating(cfg, items, spec);
-    case "statusDonut": return statusDonut(cfg, items, spec, ctx);
+    case "statusDonut": return statusDonut(cfg, items, spec);
     case "moneyDonut": return moneyDonut(cfg, items, spec, ctx);
     case "ratioList": return ratioList(cfg, items, spec, m);
     case "deltaList": return deltaList(cfg, items, spec);

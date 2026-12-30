@@ -21,6 +21,8 @@
   --text: #e8ebe8; --text2: #c8d6cb; --text3: #b7bfb9; --muted2: #9aa39c;
   --muted: #8b938d; --dim: #59605b; --dim2: #3a413c; --accent2: #c2e6cd;
   --accent: #d6d8d6;
+  /* Palettes set these; pages without one fall back to the accent. */
+  --accent3: var(--accent); --accent4: var(--accent);
 
   --onAccent: #0d0f0e; --dateInvert: invert(.7);
   --wa: rgba(255,255,255,.025); --wb: rgba(255,255,255,.04); --wc: rgba(255,255,255,.05);
@@ -30,6 +32,8 @@
 
   /* Negative / destructive (delete, load and sync errors). */
   --neg: #d98f8f;
+  /* Hints and warnings that aren't errors. */
+  --note: #e0b86a;
   /* Floating surfaces (library FAB). Tinted by each collection's --card. */
   --fab-bg: var(--card);
   --fab-accent: var(--accent);
@@ -62,7 +66,7 @@
 }
 
 /* Light swaps the neutral ramp, shared by every palette. A palette only sets
-   --accent, --accent2 and --onAccent in light mode (config/palettes.ts). */
+   the accents (--accent to --accent4) and --onAccent in light mode (config/palettes.ts). */
 :root[data-theme="light"] {
   --bg: #f2f4ef; --surface: #ffffff; --card: #ffffff; --topchip: #eef1ec;
   --inset: #eef1ec; --chip: #e4e8e2; --chip2: #edf0ea;
@@ -74,7 +78,8 @@
   --we: rgba(0,0,0,.1);  --wf: rgba(0,0,0,.11); --wg: rgba(0,0,0,.12); --wh: rgba(0,0,0,.14);
   --wi: rgba(0,0,0,.16); --wj: rgba(0,0,0,.18); --wk: rgba(0,0,0,.2);  --wl: rgba(0,0,0,.26);
 
-  --neg: #b4544f;
+  --neg: #ae4d48;
+  --note: #8a5f10;
   /* The FAB stays dark in light mode so the pastel library icons keep contrast;
      light palettes set --fab-accent to their dark accent for it. */
   --fab-bg: #1b1f1b;
@@ -109,6 +114,7 @@
   --color-accent2: var(--accent2);
   --color-on-accent: var(--onAccent);
   --color-neg: var(--neg);
+  --color-note: var(--note);
   --color-price: var(--price);
   --color-must: var(--must);
   --color-warn: var(--warn);

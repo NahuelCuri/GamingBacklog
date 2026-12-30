@@ -139,7 +139,7 @@ export function budget(t: Trip, cards: TripCard[]) {
   return {
     spent,
     pct: Math.min(100, raw) + "%",
-    color: raw > 100 ? "#d98a8a" : TRIP_ACCENT,
+    color: raw > 100 ? "#d98a8a" : "var(--accent)",
     spentDisp: money(spent, t.currency),
     budgetDisp: money(t.budget, t.currency),
     /** How far past the budget, formatted; "" while within it. */

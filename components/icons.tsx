@@ -42,11 +42,6 @@ const LIBRARY_PATHS: Record<LibraryKey, React.ReactNode> = {
   ),
 };
 
-/** Icon tint on the picker cards (trips uses a lighter teal than its accent). */
-export const LIBRARY_ICON_COLOR: Record<LibraryKey, string> = {
-  games: "#9ce6b0", books: "#d8b98f", movies: "#a9aee0", expenses: "#8ecfd6", trips: "#8ed6cf",
-};
-
 export function LibraryIcon({ lib, size = 23, className }: IconProps & { lib: LibraryKey }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} style={{ display: "block" }} aria-hidden>
