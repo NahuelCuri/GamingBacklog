@@ -107,16 +107,48 @@ Added in review: `--fab-accent`, the dark accent also in light mode, for the lib
 
 `--dim` is not in the test: it is about 3:1 today in every library, and changing it is a separate job.
 
-### C2. One place for library colours
+### C2. Every library colour follows the palette
 
-- Remove `LIBRARIES[].color`, `theme` from the collection configs and the transition's literals. The shell exposes the active palette and colour of each library, for the current mode.
-- Stats and share images use `var(--accent)` instead of `cfg.theme.accent`. Check an exported image, not only the screen.
-- **Status and chart colours in `config/collections/*.ts` are fixed shades of the old accent** (found reviewing C1): on a pink Books library, "Finished", "Paused" and most chart bars would stay tan, and in light mode they are too pale. Replace each with a token:
-  - values equal to a neutral token of that library's palette (`#948873` = muted, `#d8ccbb` = text2, `#453d30` = dim2…) become that token;
-  - in-between shades (`#5b9e73`, `#b08a5a`, `#7d82c0`…) need a new middle accent token in every palette, dark and light, with contrast checked. The existing palettes keep today's dark values where the token allows.
-  - expense reds stay red (`--neg`).
-- The library switcher keeps the dark-mode colours: its button stays dark in light mode.
-- Don't touch the trip map and the trip status colours: the map is always dark, and "Confirmed" teal is a status, not the theme.
+**Goal:** no screen reads a library colour from anywhere but `config/palettes.ts`, so switching a palette recolours all of it. Dark mode with the default palettes looks the same as today, apart from the small shifts listed under "Accepted dark changes".
+
+**Changes**
+
+1. **Two more tokens in every palette, dark and light:** `accent3` (deeper: status dots, chart bars, donut segments) and `accent4` (softer: small text and secondary bars).
+
+   | | mint | sand | iris | sky | teal | pink | gold | graphite |
+   |---|---|---|---|---|---|---|---|---|
+   | dark accent3 | `#5b9e73` | `#b08a5a` | `#7d82c0` | `#5a9ba3` | `#41877f` | `#b96a90` | `#a8954a` | `#868d93` |
+   | dark accent4 | `#7fb894` | `#c3a878` | `#9a9ed0` | `#7fbac1` | `#70b3ac` | `#d08cad` | `#c4b266` | `#a5acb2` |
+   | light accent3 | `#3f8a5e` | `#a27a45` | `#7277c4` | `#3b8a99` | `#3f8f88` | `#c65b93` | `#978032` | `#767e85` |
+   | light accent4 | `#3a7552` | `#80633c` | `#5f64a6` | `#33717d` | `#33756f` | `#a5487a` | `#766329` | `#5f676d` |
+
+   Contrast test, in both modes, on `bg` and `card`: `accent3` ≥ 3 (graphics, not text), `accent4` ≥ 4.5.
+2. **`app/globals.css`:** in `:root`, `--accent3: var(--accent); --accent4: var(--accent);` for pages without a palette. New `--note: #e0b86a`, light `#8a5f10` (hints and warnings that aren't errors), exposed to Tailwind as `--color-note`. Light `--neg` becomes `#ae4d48`. The contrast test covers light `--neg` and `--note` ≥ 4.5 on the light `bg` and `card`.
+3. **`config/collections/*.ts`:** remove the `theme` block (and `Theme` / `theme` from `lib/collection/types.ts`), and replace every fixed colour. Write tokens as plain `var(--x)`: the hex fallbacks in `var(--accent,#9ce6b0)` go too.
+   - games: `#5b9e73` and `#6f9a7d` → accent3; `#7fb894` → accent4; `#8b938d` → muted.
+   - books: `#b08a5a` → accent3; `#c3a878` → accent4; `#948873` and `#8a7a5a` → muted; `#d8ccbb` → text2; `#c3b6a4` → text3; `#6f6250` → dim; `#453d30` → dim2; the "Dropped" text `#6b5f4d` → muted.
+   - movies: `#7d82c0` → accent3; `#9598b0` → muted2; `#83879c` → muted; `#cccedd` → text2; `#b7b9cc` → text3; `#565a72` → dim, but → muted where it is `text`; `#383b4c` → dim2; `#8a6f8f` → muted as `negColor`, accent4 as `barColor`.
+   - expenses: `#d98f8f` and `#e2b0b0` → neg.
+   - the hollow rings (`inset 0 0 0 1.5px #…` in `glow`) → `var(--dim)`.
+   - Any fixed colour not listed here: stop and ask.
+4. **`{accent}`:** the donut segments that use the `{accent}` placeholder use `var(--accent)` directly. Remove `accent` from `StatsContext`, the `accent` parameter of `shareModules`, and the arguments passed for them.
+5. **`lib/collection`:** `share.ts` `#5b9e73` → `var(--accent3)`, `#7fb894` → `var(--accent4)` (they are green in every library today); `library.ts` and `months.ts` `#d98f8f` → `var(--neg)`.
+6. **`#e0b86a`** in `CollectionHeader`, `Goal`, `ItemModal`, `LibraryView` and `StatsView` → the `note` token (`text-note`, `border-note/35`, `bg-note/8`).
+7. **`lib/trips/model.ts`:** only the budget colour (`raw > 100 ? … : TRIP_ACCENT`) → `var(--accent)`. `TRIP_ACCENT` stays for the map, which needs a real colour.
+8. **Library colours outside a library's own pages:**
+   - `config/palettes.ts` exports `NEUTRAL: Record<ThemeMode, { bg: string; accent: string }>` (dark `#0d0f0e` / `#d6d8d6`, light `#f2f4ef` / `#7c847e`; a test checks they equal `globals.css`) and `libraryColors(palettes: Record<LibraryKey, PaletteKey>, mode: ThemeMode): Record<LibraryKey, LibraryColors>` with `LibraryColors = { accent: string; onDark: string; bg: string }`. `accent` is for the mode, `onDark` is always the dark accent, `bg` is the palette's dark bg or the light neutral bg.
+   - `components/shell/useLibraryColors.ts` (new): `useLibraryColors()` returns that for `DEFAULT_PALETTE` and the current mode (`useSyncExternalStore(subscribeTheme, readTheme, () => "dark")`), memoised. Not part of `useShell`: many tests mock it. C4 will feed it the user's choice.
+   - Remove `LIBRARIES[].color` and `LIBRARY_ICON_COLOR`. `LibraryPicker` and `LibrariesSection` use `accent`; the small buttons in `LibraryFab` use `onDark`, on a button that is always dark; `ShellProvider`'s `WipeOverlay` uses `accent` and `bg`, and `NEUTRAL` for home. `TRIPS_BG` goes. The wipe's thin `bar` colours stay.
+   - `LibraryPicker`'s hover wash keeps the hovered library's key in state, not its colour, so it follows a theme change.
+9. **A test that keeps it this way** (`config/palettes.test.ts`): no `#rgb`/`#rrggbb` or `rgb(` in `config/collections/*.ts`, `config/libraries.ts`, `lib/collection/*.ts` (tests excluded). If a remaining use there is legitimate, stop and report it.
+
+Update existing tests and snapshots that name the old colours to the tokens; don't weaken what they check.
+
+**Accepted dark changes:** trips' home tile icon and switcher icon take the trips accent instead of a lighter teal; Movies' "longest in backlog" bar and its below-IMDb bars; Books "Paused" dot and "Dropped" text; the hollow rings; expense value text.
+
+**Don't:** touch the trip map, trip status and card-type colours, trip covers, `lib/admin.ts`, `app/dev`, or `components/ui/Modal.tsx`'s Switch; add a picker, storage or database code; change any existing palette value.
+
+**Verify:** `npm run check`; `npm run verify -- games books movies expenses trips`; open Stats for games, books and movies in dark and light and look at the bars and donuts; export a share image from Stats (html-to-image) and confirm its colours are right, not black or missing. `git checkout tsconfig.json` if verify rewrote it.
 
 ### C3. [opus] `library_palettes` table and store
 
