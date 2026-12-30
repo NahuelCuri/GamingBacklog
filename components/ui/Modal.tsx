@@ -1,11 +1,13 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useDialog } from "@/lib/hooks/useDialog";
 
 /**
  * Centered dialog over a blurred backdrop (legacy settings/modal look).
  * Closes on backdrop click and Escape, traps focus and locks page scroll.
+ * Rendered into `document.body`, so a transformed ancestor can't clip it.
  */
 export function Modal({
   onClose,
@@ -22,9 +24,13 @@ export function Modal({
 
   useDialog(panel, onClose, false);
 
-  return (
+  return createPortal(
     <div
-      onClick={onClose}
+      onClick={(e) => {
+        // React events bubble through a portal: keep this click from whatever is behind.
+        e.stopPropagation();
+        onClose();
+      }}
       className="fixed inset-0 z-(--z-modal) flex items-center justify-center p-6 backdrop-blur-[3px]"
       style={{ background: "rgba(5,6,5,.66)", animation: "gfade .18s ease" }}
     >
@@ -40,7 +46,8 @@ export function Modal({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

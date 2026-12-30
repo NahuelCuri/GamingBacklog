@@ -81,7 +81,7 @@ No database change: everything comes from `<c>_shared`, which already returns on
 
 **Verify:** `npm run check`; `npm run test:db` (local Supabase must be running).
 
-### F2: `Modal` through a portal
+### F2: `Modal` through a portal ✅ (2026-12-30)
 
 **Goal:** a `Modal` opened from inside `<main>` covers the whole window.
 
