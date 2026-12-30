@@ -133,6 +133,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"library_palettes": {
+                  Row: {
+                    "collection": string,"palette": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "collection": string,"palette": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "collection"?: string,"palette"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"library_settings": {
                   Row: {
                     "collection": string,"default_visibility": string,"user_id": string

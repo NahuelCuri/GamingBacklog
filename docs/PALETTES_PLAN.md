@@ -153,11 +153,11 @@ Update existing tests and snapshots that name the old colours to the tokens; don
 
 **Verify:** `npm run check`; `npm run verify -- games books movies expenses trips`; open Stats for games, books and movies in dark and light and look at the bars and donuts; export a share image from Stats (html-to-image) and confirm its colours are right, not black or missing. `git checkout tsconfig.json` if verify rewrote it.
 
-### C3. [opus] `library_palettes` table and store
+### C3. [opus] `library_palettes` table and store ✅ 2026-12-30
 
 **Goal:** the account can remember a palette per library. Nothing on screen uses it yet (C4). Built by the main session: it is a new table with RLS.
 
-**Files:** a new migration (`npx supabase migration new library_palettes`), `lib/db/types.ts` (generated), `lib/palettes/store.ts`, `lib/palettes/store.test.ts`, `lib/palettes/usePaletteStore.ts`, `tests/db/library-palettes.db.test.ts`, and the data-layer lists in `eslint.config.mjs` if the new folder needs listing as `lib/sharing` is.
+**Files:** a new migration (`npx supabase migration new library_palettes`), `lib/db/types.ts` (generated), `lib/palettes/store.ts`, `lib/palettes/store.test.ts`, `lib/palettes/usePaletteStore.ts`, `tests/db/library-palettes.db.test.ts`, and `eslint.config.mjs` (the folder joins the data layer; UI may not import `supabasePaletteStore`).
 
 **Changes**
 

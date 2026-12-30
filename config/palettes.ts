@@ -105,6 +105,9 @@ export const PALETTES: Palette[] = [
   },
 ];
 
+/** For keys read from storage: another version of the app may know other palettes. */
+export const isPaletteKey = (v: unknown): v is PaletteKey => PALETTES.some((p) => p.key === v);
+
 /** What each library looks like until the user picks another. */
 export const DEFAULT_PALETTE: Record<LibraryKey, PaletteKey> = {
   games: "mint",
