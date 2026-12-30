@@ -1,6 +1,6 @@
 # Plan: a palette per library
 
-Status: planned 2026-12-30, not started.
+Status: in progress on `feat/palettes` (started 2026-12-30).
 
 **Goal:** in Settings → Appearance, pick a colour palette for each library (Games, Books, Movies, Expenses, Trips) from a fixed set. The choice follows the account to other devices. Every palette is readable in dark and light.
 
@@ -11,7 +11,7 @@ Status: planned 2026-12-30, not started.
 - **Dark/light stays a separate switch**, saved per device as today. Each palette has values for both.
 - **You see your own palettes everywhere**, also on a friend's profile. Signed-out visitors see the defaults. Palettes are private: nobody else can read your choice.
 - **Home, Settings and sign-in stay neutral.** Home tiles, the library switcher and the page transition use each library's chosen colour.
-- **Defaults are today's colours**, so nobody's dark mode changes on release.
+- **Defaults are today's colours** (user's rule: each library's current colours become a palette, and that palette is its default), so nobody's dark mode changes on release.
 
 ## What exists (2026-12-30)
 
@@ -30,7 +30,7 @@ Status: planned 2026-12-30, not started.
 | `iris` | Iris | Movies today |
 | `sky` | Sky | Expenses today |
 | `teal` | Teal | Trips today |
-| `orchid` | Orchid | new, pink-purple |
+| `pink` | Pink | new |
 | `gold` | Gold | new, yellow |
 | `graphite` | Graphite | new, no hue |
 
@@ -49,11 +49,61 @@ No red or coral: it would read as `--neg` (expenses, errors, delete).
 
 ### C1. Palette tokens and contrast test
 
-- `config/palettes.ts`: `PaletteKey`, `PALETTES`, `DEFAULT_PALETTE: Record<LibraryKey, PaletteKey>`, `paletteCss()`. The five existing palettes copy their dark values exactly.
-- `useCollectionTheme` also sets and clears `data-palette`, using the default for now.
-- Test for every palette and mode: `accent` and `muted` on `bg` and `card`, and `onAccent` on `accent`, at least 4.5:1; `text` at least 7:1. The light `--muted` is 4.48:1 on the page background today and needs a slight nudge.
-- `--dim` is not in the test: it is about 3:1 today in every library, and changing it is a separate job.
-- Verify: dark screenshots of all five libraries match the ones before; light ones show the darker accents.
+**Goal:** the colours of each library come from `config/palettes.ts`. Dark mode looks exactly as before; light mode gets darker, readable accents. No picker yet.
+
+**Files:** `config/palettes.ts` (new), `config/palettes.test.ts` (new), `app/layout.tsx`, `app/globals.css`, `components/shell/useCollectionTheme.ts`, `components/shell/useCollectionTheme.test.tsx` (new).
+
+**Changes**
+
+1. `config/palettes.ts`, pure, no React:
+   - `export type PaletteKey = "mint" | "sand" | "iris" | "sky" | "teal" | "pink" | "gold" | "graphite"`.
+   - `Palette = { key: PaletteKey; name: string; dark: DarkTokens; light: LightTokens }`. `DarkTokens` has the 16 tokens the `data-collection` blocks set today (`bg surface card topchip inset chip chip2 text text2 text3 muted2 muted dim dim2 accent2 accent`) plus `onAccent`. `LightTokens` is `accent accent2 onAccent`.
+   - `export const PALETTES: Palette[]` in the order of the table above, and `export const DEFAULT_PALETTE: Record<LibraryKey, PaletteKey>` (games mint, books sand, movies iris, expenses sky, trips teal).
+   - Dark values of the first five: copy them from `globals.css` unchanged. Mint = the `:root` neutrals with the games accent. `onAccent` is `#0d0f0e`, teal `#06201e`.
+   - Dark values of the new three:
+
+     | Token | pink | gold | graphite |
+     |---|---|---|---|
+     | bg | `#110c0f` | `#0f0e09` | `#0d0e0f` |
+     | surface | `#171115` | `#14130d` | `#121415` |
+     | card | `#191317` | `#16150e` | `#141617` |
+     | topchip | `#1a1418` | `#17160f` | `#151718` |
+     | inset | `#130e11` | `#11100a` | `#0f1011` |
+     | chip | `#281d24` | `#242115` | `#202325` |
+     | chip2 | `#1d161a` | `#1a1810` | `#181a1c` |
+     | text | `#efe6eb` | `#ecebe1` | `#e8eaeb` |
+     | text2 | `#dccbd4` | `#d8d4be` | `#cbd0d4` |
+     | text3 | `#c8b5bf` | `#c2bda6` | `#b8bdc1` |
+     | muted2 | `#ae9aa4` | `#a5a089` | `#9ba0a4` |
+     | muted | `#9a8791` | `#908b75` | `#8b9094` |
+     | dim | `#6e5d66` | `#66624f` | `#5a5f63` |
+     | dim2 | `#473a41` | `#423f31` | `#3a3e41` |
+     | accent2 | `#f6cfe0` | `#efe4b4` | `#dde1e4` |
+     | accent | `#f2a3c7` | `#e6cf73` | `#c6ccd1` |
+     | onAccent | `#0d0f0e` | `#0d0f0e` | `#0d0f0e` |
+
+   - Light values, `onAccent` always `#ffffff`:
+
+     | | mint | sand | iris | sky | teal | pink | gold | graphite |
+     |---|---|---|---|---|---|---|---|---|
+     | accent | `#28754a` | `#8a6028` | `#565cae` | `#1f7080` | `#28766f` | `#b03a78` | `#7d6510` | `#565e64` |
+     | accent2 | `#1e5c39` | `#6d4a1c` | `#434891` | `#175866` | `#1f6b65` | `#8f2b5f` | `#62500c` | `#40474c` |
+
+   - `export function paletteCss(): string`: two rules per palette, declaring `--<token>` for each token:
+     - dark: `:root:not([data-theme="light"])[data-palette="x"], :root:not([data-theme="light"]) [data-palette="x"]`
+     - light: `:root[data-theme="light"][data-palette="x"], :root[data-theme="light"] [data-palette="x"]`
+2. `app/layout.tsx`: render `<style dangerouslySetInnerHTML={{ __html: paletteCss() }} />` in `<head>`.
+3. `app/globals.css`: delete the five `:root[data-collection="…"]` blocks and the light trips override. The `:root` neutrals, the light neutrals and the no-library light accent stay. Light `--muted` becomes `#687069`. Update the header comment and the "Light swaps…" comment to describe the new arrangement.
+4. `useCollectionTheme(key)`: also set `dataset.palette = DEFAULT_PALETTE[key]`, and clear both on unmount only when the library marker is still its own.
+5. Tests:
+   - `palettes.test.ts`: a small WCAG contrast helper inside the test. For each palette: dark `accent`, `accent2` and `muted` on `bg` and `card` ≥ 4.5; dark `text` on `bg` and `card` ≥ 7; `onAccent` on `accent` ≥ 4.5 in both modes; light `accent` and `accent2` on the light `--bg` and `--card` ≥ 4.5. Read the light neutrals out of `globals.css` rather than repeating them, and check light `--muted` ≥ 4.5 and `--text` ≥ 7 on them too. Also: keys are unique, every library's default exists, `paletteCss()` has both rules for every palette.
+   - `useCollectionTheme.test.tsx`: sets both attributes, switches when the key changes, clears both on unmount.
+
+**Don't:** touch `LIBRARIES[].color`, the collection configs' `theme`, `ShellProvider` or any other component (C2); change any dark value of the first five palettes; add a picker or storage; loosen a contrast threshold (if one fails, stop and report it).
+
+**Verify:** `npm run check`, then `npm run verify -- games books movies expenses trips`, then `git checkout tsconfig.json` if verify rewrote it.
+
+`--dim` is not in the test: it is about 3:1 today in every library, and changing it is a separate job.
 
 ### C2. One place for library colours
 
