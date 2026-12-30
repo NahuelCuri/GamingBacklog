@@ -1,6 +1,6 @@
 # Plan: friends on an item
 
-Status: built 2026-12-30 on `feat/friends-line`, not released.
+Status: built and released 2026-12-30.
 
 **Goal:** opening an item in your library shows a line about the friends who have it too, for example "Ana played this · Pablo is playing this", names underlined. Clicking a name shows that friend's version of the item.
 
