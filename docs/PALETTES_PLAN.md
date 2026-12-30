@@ -130,7 +130,8 @@ Added in review: `--fab-accent`, the dark accent also in light mode, for the lib
    - movies: `#7d82c0` → accent3; `#9598b0` → muted2; `#83879c` → muted; `#cccedd` → text2; `#b7b9cc` → text3; `#565a72` → dim, but → muted where it is `text`; `#383b4c` → dim2; `#8a6f8f` → muted as `negColor`, accent4 as `barColor`.
    - expenses: `#d98f8f` and `#e2b0b0` → neg.
    - the hollow rings (`inset 0 0 0 1.5px #…` in `glow`) → `var(--dim)`.
-   - Any fixed colour not listed here: stop and ask.
+   - **Every `oklch()` colour stays**, here and in `lib/collection`, `lib/spending.ts`, `ShareImageDialog` and `StatWidget`: they tell categories apart (bought, pirated, money, accounts, spending categories) and must not move with the palette.
+   - Any other fixed colour not listed here: stop and ask.
 4. **`{accent}`:** the donut segments that use the `{accent}` placeholder use `var(--accent)` directly. Remove `accent` from `StatsContext`, the `accent` parameter of `shareModules`, and the arguments passed for them.
 5. **`lib/collection`:** `share.ts` `#5b9e73` → `var(--accent3)`, `#7fb894` → `var(--accent4)` (they are green in every library today); `library.ts` and `months.ts` `#d98f8f` → `var(--neg)`.
 6. **`#e0b86a`** in `CollectionHeader`, `Goal`, `ItemModal`, `LibraryView` and `StatsView` → the `note` token (`text-note`, `border-note/35`, `bg-note/8`).
@@ -138,7 +139,7 @@ Added in review: `--fab-accent`, the dark accent also in light mode, for the lib
 8. **Library colours outside a library's own pages:**
    - `config/palettes.ts` exports `NEUTRAL: Record<ThemeMode, { bg: string; accent: string }>` (dark `#0d0f0e` / `#d6d8d6`, light `#f2f4ef` / `#7c847e`; a test checks they equal `globals.css`) and `libraryColors(palettes: Record<LibraryKey, PaletteKey>, mode: ThemeMode): Record<LibraryKey, LibraryColors>` with `LibraryColors = { accent: string; onDark: string; bg: string }`. `accent` is for the mode, `onDark` is always the dark accent, `bg` is the palette's dark bg or the light neutral bg.
    - `components/shell/useLibraryColors.ts` (new): `useLibraryColors()` returns that for `DEFAULT_PALETTE` and the current mode (`useSyncExternalStore(subscribeTheme, readTheme, () => "dark")`), memoised. Not part of `useShell`: many tests mock it. C4 will feed it the user's choice.
-   - Remove `LIBRARIES[].color` and `LIBRARY_ICON_COLOR`. `LibraryPicker` and `LibrariesSection` use `accent`; the small buttons in `LibraryFab` use `onDark`, on a button that is always dark; `ShellProvider`'s `WipeOverlay` uses `accent` and `bg`, and `NEUTRAL` for home. `TRIPS_BG` goes. The wipe's thin `bar` colours stay.
+   - Remove `LIBRARIES[].color` and `LIBRARY_ICON_COLOR`. `LibraryPicker` and `LibrariesSection` use `accent`; the small buttons in `LibraryFab` use `onDark`, on a button that is always dark; `ShellProvider`'s `WipeOverlay` uses `accent` and `bg`, and `NEUTRAL` for home. `LibraryFab`'s "All libraries" uses `NEUTRAL.dark.accent`. `TRIPS_BG` goes. The wipe's thin `bar` colours stay.
    - `LibraryPicker`'s hover wash keeps the hovered library's key in state, not its colour, so it follows a theme change.
 9. **A test that keeps it this way** (`config/palettes.test.ts`): no `#rgb`/`#rrggbb` or `rgb(` in `config/collections/*.ts`, `config/libraries.ts`, `lib/collection/*.ts` (tests excluded). If a remaining use there is legitimate, stop and report it.
 
@@ -174,3 +175,4 @@ C3 adds a table, so production needs a backup, then `supabase db push`, then the
 - The trip map's district colour following the palette.
 - Tinted light backgrounds per palette.
 - Raising the contrast of `--dim`.
+- Checking the contrast of the `oklch()` category colours as text in light mode.
