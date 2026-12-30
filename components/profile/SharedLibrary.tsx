@@ -5,18 +5,14 @@
 // links; ItemTable is bound to the owner's CollectionContext, so this doesn't use it.
 import { useMemo, useState } from "react";
 import { COLLECTIONS } from "@/config/collections";
-import { cellValue, detailRows, isEmpty, primaryKey, reviewOf, sorted } from "@/lib/collection";
-import { condMatch } from "@/lib/collection/format";
-import type { Item, TableColumn } from "@/lib/collection/types";
+import { cellValue, isEmpty, primaryKey, sorted } from "@/lib/collection";
+import type { Item } from "@/lib/collection/types";
 import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import type { SharedCollection } from "@/lib/sharing/store";
 import { textInput } from "@/components/ui/Pills";
-import { RichText } from "@/components/ui/RichText";
+import { CellView, colEmpty, SharedItemDetail } from "./SharedItem";
 
 const SEARCH_ABOVE = 12;
-
-const blank = (v: unknown) => isEmpty(v) || (Array.isArray(v) && v.length === 0);
-const colEmpty = (col: TableColumn, item: Item) => blank(item[col.key]) && (!col.of || blank(item[col.of]));
 
 export function SharedLibrary({ collection, items }: { collection: SharedCollection; items: Item[] }) {
   const cfg = COLLECTIONS[collection];
@@ -56,11 +52,6 @@ export function SharedLibrary({ collection, items }: { collection: SharedCollect
       </div>
       {rows.map((item) => {
         const expanded = open === item.id;
-        const fieldRows = cfg.detail.fields.filter((f) => condMatch(f.showWhen, item));
-        const details = detailRows(cfg, item)
-          .map((row, i) => ({ row, raw: item[fieldRows[i].key] }))
-          .filter((d) => !blank(d.raw));
-        const review = reviewOf(cfg, item);
         return (
           <div key={item.id} className={"mb-[2px] overflow-hidden rounded-[9px] " + (expanded ? "bg-wa" : "")}>
             <button
@@ -80,72 +71,10 @@ export function SharedLibrary({ collection, items }: { collection: SharedCollect
                 ›
               </span>
             </button>
-            {expanded && (
-              <div id={"detail-" + item.id} className="grid gap-[26px] px-[14px] pt-4 pb-5" style={{ gridTemplateColumns: isMobile ? "1fr" : review ? "1.7fr 1fr" : "1fr" }}>
-                {review && (
-                  <div>
-                    <div className="mb-2 text-[11px] font-semibold tracking-[.08em] text-dim uppercase">{cfg.reviewLabel}</div>
-                    <div className="max-w-[68ch] text-[13px] leading-[1.65] text-pretty text-text3 italic">
-                      <RichText text={review} />
-                    </div>
-                  </div>
-                )}
-                {details.length > 0 && (
-                  <div className="grid content-start gap-x-4 gap-y-[13px] font-mono" style={{ gridTemplateColumns: "1fr 1fr" }}>
-                    {details.map((d) => (
-                      <div key={d.row.label}>
-                        <div className="mb-1 text-[11px] tracking-[.06em] text-dim uppercase">{d.row.label}</div>
-                        <div className="text-[12.5px] text-text2">{d.row.value}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            {expanded && <SharedItemDetail cfg={cfg} item={item} isMobile={isMobile} id={"detail-" + item.id} />}
           </div>
         );
       })}
     </div>
-  );
-}
-
-function CellView({ cell, col }: { cell: ReturnType<typeof cellValue>; col: TableColumn }) {
-  if (cell.kind === "title") return <span className="block truncate pr-2.5 font-medium tracking-[-.01em]">{cell.text}</span>;
-  if (cell.kind === "tags") {
-    return (
-      <span className="flex max-h-6 flex-wrap gap-[5px] overflow-hidden pr-2.5">
-        {cell.tags.map((t) => (
-          <span key={t} className="rounded-[5px] bg-chip px-[7px] py-[2px] text-[11px] whitespace-nowrap text-muted2">
-            {t}
-          </span>
-        ))}
-      </span>
-    );
-  }
-  if (cell.kind === "status") {
-    return (
-      <span className="flex items-center gap-[7px]">
-        <span className="h-[7px] w-[7px] flex-none rounded-full" style={{ background: cell.meta.dot, boxShadow: cell.meta.glow }} />
-        <span className="text-xs" style={{ color: cell.meta.text }}>
-          {cell.meta.label}
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span
-      className="block font-mono whitespace-nowrap"
-      title={cell.hint}
-      style={{ textAlign: col.right ? "right" : "left", fontSize: cell.strong ? 13 : 12.5, fontWeight: cell.strong ? 600 : 400, color: cell.color, paddingRight: col.right ? (col.kind === "score" ? 14 : 20) : 0 }}
-    >
-      {cell.hint ? (
-        <>
-          <span aria-hidden>{cell.text}</span>
-          <span className="sr-only">{cell.hint}</span>
-        </>
-      ) : (
-        cell.text
-      )}
-    </span>
   );
 }

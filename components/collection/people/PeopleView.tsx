@@ -5,8 +5,8 @@
 // Friends are added by search or by exact handle, and requests are answered here. See docs/SHARING_PLAN.md, S8 and S9.
 import { useMemo, useState, type FormEvent } from "react";
 import { accentButton, secondaryButton } from "@/components/ui/Pills";
-import { withBase } from "@/lib/paths";
 import { buildCard } from "@/lib/sharing/cards";
+import { profileHref } from "@/lib/sharing/links";
 import { SHARED_COLLECTIONS, type Friend, type ProfileReader, type SharedCollection, type SharingStore } from "@/lib/sharing/store";
 import { useFriends, useLibrarySharing, useOwnCard, type FriendsApi, usePeople, useProfile, useProfileSearch } from "@/lib/sharing/useSharing";
 import { useCollectionCtx } from "../CollectionContext";
@@ -27,8 +27,6 @@ export function PeopleView({ store, reader }: { store: SharingStore; reader: Pro
   if (!c) return null;
   return <People store={store} reader={reader} c={c} />;
 }
-
-const profileHref = (handle: string, c: SharedCollection) => withBase(`/u/?h=${handle}&t=${c}`);
 
 function People({ store, reader, c }: { store: SharingStore; reader: ProfileReader; c: SharedCollection }) {
   const { cfg, items } = useCollectionCtx();

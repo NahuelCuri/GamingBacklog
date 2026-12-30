@@ -1,6 +1,6 @@
 # Plan: friends on an item
 
-Status: approved 2026-12-30, being built. Steps F1 to F3 are expanded below.
+Status: built 2026-12-30 on `feat/friends-line`, not released.
 
 **Goal:** opening an item in your library shows a line about the friends who have it too, for example "Ana played this · Pablo is playing this", names underlined. Clicking a name shows that friend's version of the item.
 
@@ -97,7 +97,7 @@ No database change: everything comes from `<c>_shared`, which already returns on
 
 **Verify:** `npm run check` (the existing Goal, import and export dialog tests must still pass unchanged); `npm run verify -- games`.
 
-### F3: the line and the friend's card
+### F3: the line and the friend's card ✅ (2026-12-30)
 
 **Goal:** the line under the review, and the friend's card in a modal.
 
@@ -125,6 +125,8 @@ No database change: everything comes from `<c>_shared`, which already returns on
 **Don't:** add the line to the roulette, the collapsed rows or the docked form; add a request per row; change what friends share.
 
 **Verify:** `npm run check`; `npm run verify -- games books profile`, and the same with `--mobile`. The main session checks it on `dev:local` with the seeded people, at a wide window and at phone width.
+
+Changed in review: a friend's review is headed "Review", not "My thoughts", in the card and on profiles.
 
 ## Later
 
