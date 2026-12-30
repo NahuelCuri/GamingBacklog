@@ -80,7 +80,7 @@ export function findDuplicate(cfg: CollectionConfig, items: Item[], d: Draft): I
   return items.find((g) => g.id !== d.id && String(g[key] || "").trim().toLowerCase() === dt) ?? null;
 }
 
-const titleKey = (cfg: CollectionConfig, g: Item) => String(g[cfg.modal.titleField] || "").trim().replace(/\s+/g, " ").toLowerCase();
+export const titleKey = (cfg: CollectionConfig, g: Item) => String(g[cfg.modal.titleField] || "").trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
  * Titles held by more than one item, as first written (libraries whose title

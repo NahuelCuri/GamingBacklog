@@ -53,6 +53,9 @@ const HANDLE = /^[a-z0-9_]{3,20}$/;
 /** Ids per `setVisibility` request. */
 const VISIBILITY_BATCH = 150;
 
+/** Rows per `sharedItemsOf` request, below the API's row cap of 1000. */
+const SHARED_PAGE = 500;
+
 /** Lowercased, trimmed handle if it fits the database's CHECK, else null. */
 export function normalizeHandle(s: string): string | null {
   const h = s.trim().toLowerCase();
@@ -302,10 +305,19 @@ export function supabaseProfileReader(sb: DB): ProfileReader {
     const out = new Map<string, SharedItem[]>(ownerIds.map((id) => [id, []]));
     if (!ownerIds.length) return out;
     // `*` is fine here: the view is the allow-list.
-    const { data, error } = await sb.from(VIEW[c]).select("*").in("user_id", ownerIds);
-    if (error) throw error;
+    const page = async (from: number) => {
+      const { data, error } = await sb.from(VIEW[c]).select("*").in("user_id", ownerIds).order("user_id").order("id").range(from, from + SHARED_PAGE - 1);
+      if (error) throw error;
+      return data ?? [];
+    };
+    let last = await page(0);
+    const rows = [...last];
+    while (last.length === SHARED_PAGE) {
+      last = await page(rows.length);
+      rows.push(...last);
+    }
     const ctx: RowCtx = c === "games" ? { platforms: await loadPlatforms(sb) } : {};
-    for (const row of data ?? []) {
+    for (const row of rows) {
       if (!isAudience(row.audience)) continue;
       const item = toObj<Item>(c, row, ctx);
       // A column the view doesn't have must not be invented by the readers (owned: false…).

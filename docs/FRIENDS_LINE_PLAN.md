@@ -38,7 +38,7 @@ No database change: everything comes from `<c>_shared`, which already returns on
 | F2 | `Modal` renders through a portal to `document.body`; check the existing dialogs | implementer |
 | F3 | UI: extract the item detail from `SharedLibrary` so the profile and the dialog share it; the line in `ItemTable`; the friend item dialog. Tests, `verify`, a check with seeded people | implementer |
 
-### F1: data
+### F1: data ✅ (2026-12-30)
 
 **Goal:** given your item, know which accepted friends share it with you and what the line says, from one load per library.
 

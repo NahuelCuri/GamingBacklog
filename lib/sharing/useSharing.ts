@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { COLLECTIONS } from "@/config/collections";
 import { useAuth } from "@/lib/auth";
 import type { Item } from "@/lib/collection/types";
 import type { CollectionStore } from "@/lib/data/store";
@@ -29,6 +30,7 @@ import {
   type Visibility,
   SHARED_COLLECTIONS,
 } from "./store";
+import { buildFriendIndex, type FriendIndex } from "./friendItems";
 import { previewShared } from "./preview";
 
 /** The signed-in user's sharing store, or null while signed out or unconfigured. */
@@ -630,4 +632,42 @@ export function useOwnPreview(store: SharingStore | null, items: Record<SharedCo
   if (!ready) return { data: null, error: "Sign in to preview your profile." };
   const current = entry && entry.store === store && entry.stores[0] === games && entry.stores[1] === books && entry.stores[2] === movies && entry.trips === trips ? entry : null;
   return { data: current?.data ?? null, error: current?.error ?? null };
+}
+
+export interface FriendItemsApi {
+  /** Null until loaded; stays null after an error. */
+  index: FriendIndex | null;
+  /** Loads once; more calls do nothing while loading or loaded. After an error the next call tries again. */
+  load(): void;
+}
+
+/** What accepted friends share in one library, loaded on the first `load()` and reused. */
+export function useFriendItems(store: SharingStore | null, reader: ProfileReader | null, c: SharedCollection | null): FriendItemsApi {
+  // A new object whenever the sources change: it tags the index and the request, so old ones never come back.
+  const source = useMemo(() => ({ store, reader, c }), [store, reader, c]);
+  const [entry, setEntry] = useState<{ source: object; index: FriendIndex } | null>(null);
+  const requested = useRef<object | null>(null);
+
+  const load = useCallback(() => {
+    const { store, reader, c } = source;
+    if (!store || !reader || !c || requested.current === source) return;
+    requested.current = source;
+    const fetchIndex = async () => {
+      const friends = await store.friends();
+      const ids = friends.filter((f) => f.status === "accepted").map((f) => f.userId);
+      const items = ids.length ? await reader.sharedItemsOf(c, ids) : new Map<string, SharedItem[]>();
+      return buildFriendIndex(COLLECTIONS[c], friends, items);
+    };
+    fetchIndex().then(
+      (index) => {
+        if (requested.current === source) setEntry({ source, index });
+      },
+      () => {
+        if (requested.current === source) requested.current = null;
+      },
+    );
+  }, [source]);
+
+  const index = entry && entry.source === source ? entry.index : null;
+  return useMemo(() => ({ index, load }), [index, load]);
 }
