@@ -55,11 +55,11 @@ export function LibraryFab({ current }: { current: LibraryKey }) {
         title="Switch library"
         aria-label="Switch library"
         aria-expanded={open}
-        className="flex h-[54px] w-[54px] cursor-pointer items-center justify-center rounded-full text-accent hover:brightness-125"
+        className="flex h-[54px] w-[54px] cursor-pointer items-center justify-center rounded-full text-[var(--fab-accent)] hover:brightness-125"
         style={{
           background: "var(--fab-bg)",
           boxShadow: "var(--shadow-float)",
-          border: "1.5px solid color-mix(in srgb, var(--accent) 45%, transparent)",
+          border: "1.5px solid color-mix(in srgb, var(--fab-accent) 45%, transparent)",
           transition: `transform .3s ${EASE}, filter .2s ease`,
           transform: open ? "rotate(90deg)" : "none",
         }}

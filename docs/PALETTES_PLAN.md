@@ -47,7 +47,9 @@ No red or coral: it would read as `--neg` (expenses, errors, delete).
 
 ## Steps
 
-### C1. Palette tokens and contrast test
+### C1. Palette tokens and contrast test ✅ 2026-12-30
+
+Added in review: `--fab-accent`, the dark accent also in light mode, for the library button, which stays dark there.
 
 **Goal:** the colours of each library come from `config/palettes.ts`. Dark mode looks exactly as before; light mode gets darker, readable accents. No picker yet.
 
@@ -109,6 +111,10 @@ No red or coral: it would read as `--neg` (expenses, errors, delete).
 
 - Remove `LIBRARIES[].color`, `theme` from the collection configs and the transition's literals. The shell exposes the active palette and colour of each library, for the current mode.
 - Stats and share images use `var(--accent)` instead of `cfg.theme.accent`. Check an exported image, not only the screen.
+- **Status and chart colours in `config/collections/*.ts` are fixed shades of the old accent** (found reviewing C1): on a pink Books library, "Finished", "Paused" and most chart bars would stay tan, and in light mode they are too pale. Replace each with a token:
+  - values equal to a neutral token of that library's palette (`#948873` = muted, `#d8ccbb` = text2, `#453d30` = dim2…) become that token;
+  - in-between shades (`#5b9e73`, `#b08a5a`, `#7d82c0`…) need a new middle accent token in every palette, dark and light, with contrast checked. The existing palettes keep today's dark values where the token allows.
+  - expense reds stay red (`--neg`).
 - The library switcher keeps the dark-mode colours: its button stays dark in light mode.
 - Don't touch the trip map and the trip status colours: the map is always dark, and "Confirmed" teal is a status, not the theme.
 
