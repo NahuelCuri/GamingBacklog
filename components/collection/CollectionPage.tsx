@@ -23,7 +23,7 @@ import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import { hasView } from "@/lib/collection/url-state";
 import { useUrlState } from "@/lib/hooks/useUrlState";
 import { SHARED_COLLECTIONS } from "@/lib/sharing/store";
-import { useProfileReader, useSharingStore } from "@/lib/sharing/useSharing";
+import { useFriendItems, useProfileReader, useSharingStore } from "@/lib/sharing/useSharing";
 import { CollectionContext, dockShift, type CollectionCtx } from "./CollectionContext";
 import { CollectionHeader } from "./CollectionHeader";
 import { ItemModal, type ModalState } from "./ItemModal";
@@ -89,7 +89,9 @@ export function CollectionBody({
   const [rawUrl, setUrl] = useUrlState();
   const sharing = useSharingStore();
   const reader = useProfileReader();
-  const peopleAvailable = !!sharing && !!reader && (SHARED_COLLECTIONS as readonly string[]).includes(collection);
+  const shared = SHARED_COLLECTIONS.find((c) => c === collection) ?? null;
+  const peopleAvailable = !!sharing && !!reader && !!shared;
+  const friendItems = useFriendItems(peopleAvailable ? sharing : null, reader, shared);
   const url = useMemo(
     () => (hasView(cfg, rawUrl.view, peopleAvailable) ? rawUrl : { ...rawUrl, view: "library" as const }),
     [cfg, rawUrl, peopleAvailable],
@@ -191,14 +193,14 @@ export function CollectionBody({
 
   const ctx = useMemo<CollectionCtx>(
     () => ({
-      collection, cfg, data, items, actions, goals, money, currency, isMobile, peopleAvailable, url, setUrl, month, setMonth, openAdd, openEdit, removeItem,
+      collection, cfg, data, items, actions, goals, money, currency, isMobile, peopleAvailable, friendItems, url, setUrl, month, setMonth, openAdd, openEdit, removeItem,
       editingId,
       dockOpen: docked,
       setDockSlot: dockable ? setDockSlot : undefined,
       openShare: setShareItem,
       openStatsImage: () => setStatsImage(true),
     }),
-    [collection, cfg, data, items, actions, goals, money, currency, isMobile, peopleAvailable, url, setUrl, month, setMonth, openAdd, openEdit, removeItem, editingId, docked, dockable],
+    [collection, cfg, data, items, actions, goals, money, currency, isMobile, peopleAvailable, friendItems, url, setUrl, month, setMonth, openAdd, openEdit, removeItem, editingId, docked, dockable],
   );
 
   return (

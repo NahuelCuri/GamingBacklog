@@ -1,6 +1,6 @@
 # Plan: spoiler text
 
-Status: P1 and P2 merged into `next` 2026-12-27 (`872f5b5`), not released.
+Status: P1 and P2 done, released 2026-12-29 (`665821e`).
 
 **Goal:** mark part of a review as a spoiler, like Reddit. It shows as a solid bar until you click it.
 

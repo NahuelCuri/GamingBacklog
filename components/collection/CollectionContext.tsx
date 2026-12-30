@@ -7,6 +7,7 @@ import type { CollectionActions } from "@/lib/data/collection-actions";
 import type { CollectionState } from "@/lib/data/collection-state";
 import type { GoalsApi } from "@/lib/hooks/useGoals";
 import type { CurrencyToggle } from "@/lib/hooks/useCurrency";
+import type { FriendItemsApi } from "@/lib/sharing/useSharing";
 import type { MoneyFormat } from "@/lib/spending";
 
 export interface CollectionCtx {
@@ -23,6 +24,8 @@ export interface CollectionCtx {
   isMobile: boolean;
   /** The People tab is available: signed in with a sharing store, in a shareable library. */
   peopleAvailable?: boolean;
+  /** Friends' items in this library, for the line under a review. Loaded on the first `load()`. */
+  friendItems?: FriendItemsApi;
   url: UrlState;
   setUrl(patch: Partial<UrlState> | ((s: UrlState) => Partial<UrlState>)): void;
   /** The ledger month on screen ("YYYY-MM"); new rows default into it. */

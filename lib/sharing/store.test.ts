@@ -1,5 +1,7 @@
+import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { memoryProfileReader, memorySharingStore, normalizeHandle, type Profile, type SharedItem } from "./store";
+import type { Database } from "@/lib/db/types";
+import { memoryProfileReader, memorySharingStore, normalizeHandle, supabaseProfileReader, type Profile, type SharedItem } from "./store";
 
 const person = (handle: string, userId = handle): Profile => ({ userId, handle, displayName: null, isPublic: false });
 
@@ -148,5 +150,25 @@ describe("profile cards (memory)", () => {
     expect((await r.searchProfiles("ZED")).map((x) => x.handle)).toEqual(["bob_x", "zed_one"]);
     expect(await r.searchProfiles("z")).toEqual([]);
     expect(await r.searchProfiles(" z ")).toEqual([]);
+  });
+});
+
+describe("supabaseProfileReader", () => {
+  it("sharedItemsOf reads every page", async () => {
+    const rows = Array.from({ length: 503 }, (_, i) => ({ id: `b${i}`, user_id: "ana", audience: "friends", title: `Book ${i}` }));
+    const asked: string[] = [];
+    // The real client over a fake network: each answer is the page its query asks for.
+    const fetch = async (input: RequestInfo | URL) => {
+      const query = new URL(input instanceof Request ? input.url : input).searchParams;
+      const from = Number(query.get("offset"));
+      const limit = Number(query.get("limit"));
+      asked.push(`${from}-${from + limit - 1} by ${query.get("order")}`);
+      return new Response(JSON.stringify(rows.slice(from, from + limit)), { headers: { "content-type": "application/json" } });
+    };
+    const sb = createClient<Database>("http://localhost:54321", "anon-key", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch } });
+
+    const got = await supabaseProfileReader(sb).sharedItemsOf("books", ["ana"]);
+    expect(got.get("ana")?.map((x) => x.item.id)).toEqual(rows.map((r) => r.id));
+    expect(asked).toEqual(["0-499 by user_id.asc,id.asc", "500-999 by user_id.asc,id.asc"]);
   });
 });

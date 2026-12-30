@@ -1754,7 +1754,7 @@ Done by the `implementer`, reviewed by the main session. `npm run check` 529 tes
 
 ### To fix later (found 2026-12-19, after the S8 release)
 
-- **Sharing dialog opened from the People tab has a clipped backdrop** (goes away with S9b, which stops opening a dialog there; the `Modal` portal is still worth doing for any other dialog under a transform) (seen on production at a wide window).
+- ✅ **Fixed 2026-12-30** (`Modal` renders through a portal to `document.body`; FRIENDS_LINE_PLAN, F2). **Sharing dialog opened from the People tab has a clipped backdrop** (goes away with S9b, which stops opening a dialog there; the `Modal` portal is still worth doing for any other dialog under a transform) (seen on production at a wide window).
   - **Symptom:** the dim and blur cover only a box around the page content, not the whole screen. The dialog runs past that box, and its top slides under the sticky header.
   - **Likely cause:** `PeopleView` renders `LibrarySharingDialog` inside `<main>`, and `<main>` has the `dockShift` class (`translate-x-[…]` in `components/collection/CollectionContext.tsx`). A transform makes an ancestor the containing block for `position: fixed`, so `Modal`'s `fixed inset-0` overlay (`components/ui/Modal.tsx`) sizes to `<main>` instead of the viewport. The same dialog opened from the header's ⋯ menu renders outside `<main>` and looks right.
   - **Fix options:**

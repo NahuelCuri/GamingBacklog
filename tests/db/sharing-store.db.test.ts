@@ -197,6 +197,28 @@ describe("sharing store", () => {
     });
   });
 
+  describe("a big shared library", () => {
+    let P: TestUser;
+
+    beforeAll(async () => {
+      P = await createUser("sst-p");
+    });
+
+    afterAll(async () => {
+      await deleteUsers([P]);
+    });
+
+    it("sharedItemsOf reads past the API's row cap", async () => {
+      await supabaseSharingStore(P.client, P.id).updateProfile({ isPublic: true });
+      const ids = Array.from({ length: 1001 }, () => tid("g"));
+      const inserted = await admin().from("games").insert(ids.map((id, i) => ({ user_id: P.id, id, title: `Game ${i}`, visibility: "public" })));
+      expect(inserted.error).toBeNull();
+      const got = (await supabaseProfileReader(anon()).sharedItemsOf("games", [P.id])).get(P.id) ?? [];
+      expect(got).toHaveLength(ids.length);
+      expect(got.map((x) => x.item.id).sort()).toEqual([...ids].sort());
+    });
+  });
+
   describe("trips", () => {
     let T: string;
     let base: Trip;

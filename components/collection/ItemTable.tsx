@@ -9,6 +9,7 @@ import { cellValue, cornerLink, detailRows, reviewOf, type LibraryFilters, type 
 import type { CollectionConfig, Item } from "@/lib/collection/types";
 import { flash, play } from "@/lib/motion";
 import { useCollectionCtx } from "./CollectionContext";
+import { FriendsLine } from "./FriendsLine";
 
 interface Props {
   view: VisibleRows;
@@ -41,7 +42,7 @@ const ENTER_STEPS = 12;
 const MAX_FLASH = 3;
 
 export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, onTag, onMore }: Props) {
-  const { cfg, isMobile, money, openEdit, openShare, editingId, dockOpen, setDockSlot } = useCollectionCtx();
+  const { cfg, isMobile, money, openEdit, openShare, editingId, dockOpen, setDockSlot, friendItems } = useCollectionCtx();
   // With the form docked, a row click loads that row in it instead of expanding the row.
   const pick = (g: Item) => (dockOpen ? openEdit(g) : onToggle(g.id));
   const { visible, gridCols } = tableGrid(cfg, isMobile);
@@ -56,6 +57,12 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
   // exists on the same render that opens it.)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   if (expandedId && !opened.has(expandedId)) setOpened(new Set(opened).add(expandedId));
+
+  // Friends' items are read when the first row opens; later calls do nothing.
+  const loadFriends = friendItems?.load;
+  useEffect(() => {
+    if (expandedId) loadFriends?.();
+  }, [expandedId, loadFriends]);
 
   // New rows fade in (staggered); an edited row flashes and its status dot pops.
   useLayoutEffect(() => {
@@ -275,6 +282,7 @@ export function ItemTable({ view, sort, onSort, expandedId, onToggle, onDelete, 
                         <div className="max-w-[68ch] text-[13px] leading-[1.65] text-pretty" style={{ color: review ? "var(--text3)" : "var(--dim)", fontStyle: review ? "italic" : "normal" }}>
                           {review ? <RichText text={review} /> : cfg.reviewEmpty}
                         </div>
+                        {friendItems?.index && <FriendsLine item={g} />}
                         <div className="mt-4 flex gap-2">
                           <button type="button" onClick={() => openEdit(g)} className={smallButton + " border-none bg-accent text-on-accent hover:brightness-110"}>
                             Edit
