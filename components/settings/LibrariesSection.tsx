@@ -1,6 +1,7 @@
 "use client";
 
 import { useShell } from "@/components/shell/ShellProvider";
+import { useLibraryColors } from "@/components/shell/useLibraryColors";
 import { Switch } from "@/components/ui/Modal";
 import { LIBRARIES } from "@/config/libraries";
 
@@ -8,12 +9,14 @@ const row = "flex items-center gap-[13px] rounded-xl border bg-card px-[14px] py
 
 export function LibrariesSection() {
   const { libs, toggleLib } = useShell();
+  const colors = useLibraryColors();
   return (
     <div>
       <div className="flex flex-col gap-[9px]">
         {LIBRARIES.map((d) => {
           const on = libs.includes(d.key);
           const last = on && libs.length <= 1;
+          const { accent } = colors[d.key];
           return (
             <button
               key={d.key}
@@ -28,19 +31,19 @@ export function LibrariesSection() {
                 (on ? "" : " opacity-65 hover:opacity-100")
               }
               style={{
-                borderColor: on ? `color-mix(in srgb, ${d.color} 42%, transparent)` : "var(--we)",
+                borderColor: on ? `color-mix(in srgb, ${accent} 42%, transparent)` : "var(--we)",
                 cursor: last ? "not-allowed" : "pointer",
               }}
             >
               <div
                 className="h-[30px] w-[30px] shrink-0 rounded-lg transition-[background] duration-200"
-                style={{ background: on ? d.color : `color-mix(in srgb, ${d.color} 20%, transparent)` }}
+                style={{ background: on ? accent : `color-mix(in srgb, ${accent} 20%, transparent)` }}
               />
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold">{d.label}</div>
                 <div className="text-[11.5px] text-muted">{d.desc}</div>
               </div>
-              <Switch on={on} color={d.color} />
+              <Switch on={on} color={accent} />
             </button>
           );
         })}

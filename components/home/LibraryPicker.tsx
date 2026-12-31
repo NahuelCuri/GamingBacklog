@@ -6,8 +6,9 @@
 // opening one grows its colour from where you clicked.
 import Link from "next/link";
 import { useMemo, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { ArrowUpRightIcon, GearIcon, LIBRARY_ICON_COLOR, LibraryIcon } from "@/components/icons";
+import { ArrowUpRightIcon, GearIcon, LibraryIcon } from "@/components/icons";
 import { useShell } from "@/components/shell/ShellProvider";
+import { useLibraryColors } from "@/components/shell/useLibraryColors";
 import { CountUp } from "@/components/ui/CountUp";
 import { LIBRARIES, type LibraryDef, type LibraryKey } from "@/config/libraries";
 import { useAuth } from "@/lib/auth";
@@ -70,9 +71,10 @@ function moveFocus(e: KeyboardEvent<HTMLUListElement>) {
 export function LibraryPicker() {
   const { libs, navigate } = useShell();
   const { user, signOut } = useAuth();
+  const colors = useLibraryColors();
   const [hover, setHover] = useState<LibraryKey | null>(null);
   // Where the hover wash grows from; starts mid-screen so the first one doesn't sweep in from a corner.
-  const [wash, setWash] = useState(() => ({ x: innerWidth / 2, y: innerHeight / 2, color: LIBRARIES[0].color }));
+  const [wash, setWash] = useState(() => ({ x: innerWidth / 2, y: innerHeight / 2, key: LIBRARIES[0].key }));
 
   // Home only renders client-side (behind AuthGate), so reading storage up front is safe.
   const [memory] = useState(() => readHome(user?.id));
@@ -91,13 +93,14 @@ export function LibraryPicker() {
   const dur = seen ? 260 : 440;
   const riseStyle = (i: number) => ({ "--i": i, animationDuration: dur + "ms" }) as CSSProperties;
 
-  const pal = hover ? wash.color : null;
+  const washColor = colors[wash.key].accent;
+  const pal = hover ? washColor : null;
   const chipBorder = pal ? `color-mix(in srgb, ${pal} 45%, transparent)` : "var(--wd)";
   const date = now.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" });
 
   const enter = (l: LibraryDef, el: HTMLElement) => {
     setHover(l.key);
-    setWash({ ...pointOf(el), color: l.color });
+    setWash({ ...pointOf(el), key: l.key });
   };
   const spot = (e: PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -111,7 +114,7 @@ export function LibraryPicker() {
         aria-hidden
         className="pointer-events-none fixed inset-0"
         style={{
-          background: `radial-gradient(90vmax circle at ${wash.x}px ${wash.y}px, color-mix(in srgb, ${wash.color} 20%, transparent), color-mix(in srgb, ${wash.color} 5%, transparent) 40%, transparent 70%)`,
+          background: `radial-gradient(90vmax circle at ${wash.x}px ${wash.y}px, color-mix(in srgb, ${washColor} 20%, transparent), color-mix(in srgb, ${washColor} 5%, transparent) 40%, transparent 70%)`,
           clipPath: `circle(${hover ? "150vmax" : "0px"} at ${wash.x}px ${wash.y}px)`,
           transition: "clip-path .7s var(--ease-out)",
         }}
@@ -170,6 +173,7 @@ export function LibraryPicker() {
               >
                 <Tile
                   lib={l}
+                  color={colors[l.key].accent}
                   big={big}
                   wide={!big && span.col === 4}
                   summary={memory.libs[l.key]}
@@ -190,6 +194,7 @@ export function LibraryPicker() {
 
 function Tile({
   lib: l,
+  color,
   big,
   wide,
   summary,
@@ -200,6 +205,7 @@ function Tile({
   onOpen,
 }: {
   lib: LibraryDef;
+  color: string;
   big: boolean;
   /** Alone on the last lg row: laid out in a line instead of a tall card. */
   wide: boolean;
@@ -233,7 +239,7 @@ function Tile({
           : "flex-row items-center gap-4 py-4 pr-12 pl-[18px] md:flex-col md:items-start md:gap-0 md:px-5 md:pt-5 md:pb-[18px]" +
             (wide ? " lg:flex-row lg:items-center lg:gap-5 lg:pr-12" : ""))
       }
-      style={{ "--tile": l.color, ...(big ? { padding: "26px 28px" } : {}) } as CSSProperties}
+      style={{ "--tile": color, ...(big ? { padding: "26px 28px" } : {}) } as CSSProperties}
     >
       <span aria-hidden className="tile-glow" />
       <span aria-hidden className="tile-ring" />
@@ -251,8 +257,8 @@ function Tile({
         style={{
           width: big ? 52 : 42,
           height: big ? 52 : 42,
-          color: LIBRARY_ICON_COLOR[l.key],
-          background: `color-mix(in srgb, ${l.color} 14%, transparent)`,
+          color,
+          background: `color-mix(in srgb, ${color} 14%, transparent)`,
           animation: `gpinpop 380ms var(--ease-spring) ${iconDelay}ms both`,
         }}
       >
@@ -261,7 +267,7 @@ function Tile({
 
       <div className={big ? "mt-auto pt-7 md:pt-10" : "min-w-0 md:mt-auto md:w-full md:pt-6" + (wide ? " lg:mt-0 lg:w-auto lg:pt-0" : "")}>
         {big && (
-          <div className="mb-1.5 font-mono text-[11px] font-semibold tracking-[.1em] uppercase" style={{ color: l.color }}>
+          <div className="mb-1.5 font-mono text-[11px] font-semibold tracking-[.1em] uppercase" style={{ color }}>
             Continue
           </div>
         )}
@@ -274,7 +280,7 @@ function Tile({
               <div className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
                 {metrics.map((m) => (
                   <div key={m.label}>
-                    <div className="font-mono text-[26px] leading-none font-semibold tracking-[-.02em]" style={{ color: m.accent ? l.color : "var(--text)" }}>
+                    <div className="font-mono text-[26px] leading-none font-semibold tracking-[-.02em]" style={{ color: m.accent ? color : "var(--text)" }}>
                       <CountUp value={m.value} duration={700} />
                     </div>
                     <div className="mt-1.5 text-[11.5px] text-muted">{m.label}</div>
@@ -288,7 +294,7 @@ function Tile({
           </>
         ) : first ? (
           <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-mono text-[19px] leading-none font-semibold tracking-[-.02em]" style={{ color: first.accent ? l.color : "var(--text)" }}>
+            <span className="font-mono text-[19px] leading-none font-semibold tracking-[-.02em]" style={{ color: first.accent ? color : "var(--text)" }}>
               <CountUp value={first.value} duration={700} />
             </span>
             <span className="text-[12px] text-muted">{first.label}</span>

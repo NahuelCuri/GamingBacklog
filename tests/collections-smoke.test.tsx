@@ -68,7 +68,7 @@ describe.each(KEYS)("%s", (key) => {
   it("stats render every widget", () => {
     wrap(<StatsView />);
     // Widgets with hideWhenEmpty may drop out; everything built must be on screen.
-    const built = buildStats(cfg, items, { accent: cfg.theme.accent });
+    const built = buildStats(cfg, items, {});
     // The goal card heads the right column ("2026Reading goal": year and label).
     const goal = cfg.goal ? [YEAR + cfg.goal.label] : [];
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(

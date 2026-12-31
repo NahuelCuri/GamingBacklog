@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 // the build when Google changed its font file URLs.
 import "@fontsource-variable/hanken-grotesk";
 import "@fontsource-variable/jetbrains-mono";
+import { paletteCss } from "@/config/palettes";
 import { themeInitScript } from "@/lib/theme";
 import { Providers } from "./providers";
 import "./globals.css";
@@ -25,6 +26,7 @@ export default function RootLayout({
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <style dangerouslySetInnerHTML={{ __html: paletteCss() }} />
       </head>
       <body className="antialiased">
         <Providers>{children}</Providers>

@@ -8,7 +8,7 @@ const CARD: [number, string][] = [[8, "17px"], [10, "15px"], [12, "13px"], [99, 
 const CARD_SM: [number, string][] = [[8, "14px"], [11, "12px"], [99, "11px"]];
 const DRILL: [number, string][] = [[6, "24px"], [8, "21px"], [10, "18px"], [12, "16px"], [99, "14px"]];
 
-const NEGATIVE = "#d98f8f";
+const NEGATIVE = "var(--neg)";
 const num = (v: unknown) => Number(v) || 0;
 
 export interface MonthCard {

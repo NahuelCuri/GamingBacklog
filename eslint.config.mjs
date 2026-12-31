@@ -22,6 +22,7 @@ const DATA_LAYER = [
   "lib/trips/store.ts",
   "lib/trips/useTrips.ts",
   "lib/sharing/**",
+  "lib/palettes/**",
 ];
 const DATA_LAYER_MSG =
   "UI code must not call Supabase directly. Add or reuse a function in the data layer (lib/data/store.ts, " +
@@ -127,6 +128,7 @@ const eslintConfig = [
             { name: "@/lib/trips/store", importNames: ["supabaseTripStore"], message: STORE_MSG },
             { name: "@/lib/goals", importNames: ["supabaseGoalStore"], message: STORE_MSG },
             { name: "@/lib/sharing/store", importNames: ["supabaseSharingStore", "supabaseProfileReader"], message: STORE_MSG },
+            { name: "@/lib/palettes/store", importNames: ["supabasePaletteStore"], message: STORE_MSG },
             {
               // Its vocabularies (LANGUAGE_CODES, PLATFORMS…) are fine anywhere; the row mapping is the stores' job.
               name: "@/supabase/functions/_shared/rows",

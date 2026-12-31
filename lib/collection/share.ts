@@ -90,7 +90,6 @@ export function shareModules(
   cfg: CollectionConfig,
   g: Item[],
   selected: Record<string, boolean>,
-  accent: string,
   m: MoneyFormat = usd,
 ): ShareBlock[] {
   g = statItems(cfg, g);
@@ -117,7 +116,7 @@ export function shareModules(
       return rows.length ? { kind: "bar", key: "topRated", title: "Highest rated", rows, style: barStyle({ showRank: true, labelWidth: "150px", valColor: ACC, valWidth: "24px" }) } : null;
     },
     mostPlayed: () => {
-      const rows = byHours.slice(0, 5).map((x) => ({ label: String(x[primary]), val: x[F.hours] + "h", pct: pct(num(x, F.hours), maxHours), barColor: "#5b9e73" }));
+      const rows = byHours.slice(0, 5).map((x) => ({ label: String(x[primary]), val: x[F.hours] + "h", pct: pct(num(x, F.hours), maxHours), barColor: "var(--accent3)" }));
       return rows.length ? { kind: "bar", key: "mostPlayed", title: "Most played · hours", rows, style: barStyle({ labelWidth: "170px", valWidth: "42px" }) } : null;
     },
     scoreDist: () => {
@@ -134,7 +133,7 @@ export function shareModules(
         const count = g.filter((x) => x[sf] === seg.status).length;
         return {
           label: statusMeta(cfg, seg.status).label, val: String(count),
-          barColor: (seg.legendColor || seg.color).replace("{accent}", accent),
+          barColor: seg.legendColor || seg.color,
           pct: (total ? Math.round((count / total) * 100) : 0) + "%",
         };
       });
@@ -175,7 +174,7 @@ export function shareModules(
         const p = String(x[F.platform] || "").trim();
         if (p) c[p] = (c[p] || 0) + 1;
       });
-      const rows = countRows(c, 6).map((r) => ({ ...r, barColor: "#7fb894" }));
+      const rows = countRows(c, 6).map((r) => ({ ...r, barColor: "var(--accent4)" }));
       return rows.length
         ? { kind: "bar", key: "platforms", title: "Platforms", rows, style: barStyle({ labelWidth: "96px", labelSize: "12px", valColor: "var(--muted)", valWidth: "22px", valSize: "11.5px", valWeight: "400" }) }
         : null;

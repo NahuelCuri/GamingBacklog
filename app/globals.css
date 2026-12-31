@@ -5,11 +5,13 @@
 @source not "../.claude";
 
 /* ==========================================================================
-   Theme tokens, ported 1:1 from the legacy app:
-   - neutrals + accent per collection  → each *-config.js `theme`
-   - light neutrals + hairline tokens   → Backlog.dc.html LIGHT_NEUTRALS / themeTokens()
-   Selected with <html data-collection="…" data-theme="dark|light">.
-   No data-collection = home / auth screens, which use a neutral accent.
+   Theme tokens. This file holds the neutral ones:
+   - :root                        → the dark base (home / auth screens)
+   - :root[data-theme="light"]    → the light neutrals + hairline tokens
+   Colour palettes live in config/palettes.ts, rendered into a <style> by
+   app/layout.tsx and selected with data-palette="…" next to
+   <html data-collection="…" data-theme="dark|light">.
+   No data-palette = home / auth screens, which use a neutral accent.
    ========================================================================== */
 
 :root {
@@ -19,6 +21,8 @@
   --text: #e8ebe8; --text2: #c8d6cb; --text3: #b7bfb9; --muted2: #9aa39c;
   --muted: #8b938d; --dim: #59605b; --dim2: #3a413c; --accent2: #c2e6cd;
   --accent: #d6d8d6;
+  /* Palettes set these; pages without one fall back to the accent. */
+  --accent3: var(--accent); --accent4: var(--accent);
 
   --onAccent: #0d0f0e; --dateInvert: invert(.7);
   --wa: rgba(255,255,255,.025); --wb: rgba(255,255,255,.04); --wc: rgba(255,255,255,.05);
@@ -28,8 +32,11 @@
 
   /* Negative / destructive (delete, load and sync errors). */
   --neg: #d98f8f;
+  /* Hints and warnings that aren't errors. */
+  --note: #e0b86a;
   /* Floating surfaces (library FAB). Tinted by each collection's --card. */
   --fab-bg: var(--card);
+  --fab-accent: var(--accent);
   /* Shadows take the page's hue instead of pure black. */
   --shadow-tint: color-mix(in srgb, var(--bg) 40%, #000);
   --shadow-float: 0 6px 20px color-mix(in srgb, var(--shadow-tint) 55%, transparent);
@@ -58,63 +65,29 @@
   color-scheme: dark;
 }
 
-:root[data-collection="games"] { --accent: #9ce6b0; }
-
-:root[data-collection="books"] {
-  --bg: #100d0a; --surface: #16120d; --card: #17130e; --topchip: #181410;
-  --inset: #120f0b; --chip: #241d15; --chip2: #1b160f;
-  --text: #ece7e0; --text2: #d8ccbb; --text3: #c3b6a4; --muted2: #a89a86;
-  --muted: #948873; --dim: #6b5f4d; --dim2: #453d30; --accent2: #ecdcc2;
-  --accent: #d8b98f;
-}
-
-:root[data-collection="movies"] {
-  --bg: #0c0d12; --surface: #12131b; --card: #13141c; --topchip: #14151d;
-  --inset: #0f1016; --chip: #202230; --chip2: #171826;
-  --text: #e7e8ef; --text2: #cccedd; --text3: #b7b9cc; --muted2: #9598b0;
-  --muted: #83879c; --dim: #565a72; --dim2: #383b4c; --accent2: #cbceef;
-  --accent: #a9aee0;
-}
-
-:root[data-collection="expenses"] {
-  --bg: #0b0e0f; --surface: #111517; --card: #121618; --topchip: #131719;
-  --inset: #0e1213; --chip: #1b2225; --chip2: #151b1d;
-  --text: #e6ecec; --text2: #c6d4d5; --text3: #b4c2c3; --muted2: #93a3a4;
-  --muted: #83908f; --dim: #556062; --dim2: #374042; --accent2: #c2e4e6;
-  --accent: #8ecfd6;
-}
-
-:root[data-collection="trips"] {
-  --bg: #0c0e0f; --surface: #0f1213; --card: #14181a; --topchip: #161a1b;
-  --inset: #0c0e0f; --chip: #1d2326; --chip2: #171c1d;
-  --text: #e9edee; --text2: #c6cfcc; --text3: #b4bfbc; --muted2: #9aa7a4;
-  --muted: #8a9693; --dim: #5f6b68; --dim2: #343d3f; --accent2: #9fd8d1;
-  --accent: #5fb8b0; --onAccent: #06201e;
-}
-
-/* Light swaps the neutral ramp only; collection accents stay. Must come after
-   the collection blocks so it wins at equal specificity. */
+/* Light swaps the neutral ramp, shared by every palette. A palette only sets
+   the accents (--accent to --accent4) and --onAccent in light mode (config/palettes.ts). */
 :root[data-theme="light"] {
   --bg: #f2f4ef; --surface: #ffffff; --card: #ffffff; --topchip: #eef1ec;
   --inset: #eef1ec; --chip: #e4e8e2; --chip2: #edf0ea;
   --text: #191d19; --text2: #333b34; --text3: #4a534c; --muted2: #5b645d;
-  --muted: #6a726c; --dim: #969d97; --dim2: #c4c9c4;
+  --muted: #687069; --dim: #969d97; --dim2: #c4c9c4;
 
   --onAccent: #12140f; --dateInvert: invert(0);
   --wa: rgba(0,0,0,.05); --wb: rgba(0,0,0,.07); --wc: rgba(0,0,0,.07); --wd: rgba(0,0,0,.09);
   --we: rgba(0,0,0,.1);  --wf: rgba(0,0,0,.11); --wg: rgba(0,0,0,.12); --wh: rgba(0,0,0,.14);
   --wi: rgba(0,0,0,.16); --wj: rgba(0,0,0,.18); --wk: rgba(0,0,0,.2);  --wl: rgba(0,0,0,.26);
 
-  --neg: #b4544f;
-  /* The FAB stays dark in light mode so the pastel library icons keep contrast. */
+  --neg: #ae4d48;
+  --note: #8a5f10;
+  /* The FAB stays dark in light mode so the pastel library icons keep contrast;
+     light palettes set --fab-accent to their dark accent for it. */
   --fab-bg: #1b1f1b;
   --shadow-tint: color-mix(in srgb, var(--dim) 70%, #000);
 
   color-scheme: light;
 }
 :root[data-theme="light"]:not([data-collection]) { --accent: #7c847e; }
-/* The trips teal is too pale for text and for white labels on a light page. */
-:root[data-theme="light"][data-collection="trips"] { --accent: #2b7f78; --accent2: #1f6b65; --onAccent: #ffffff; }
 
 /* Trip Planner accents. --ink darkens a category colour used as text in light
    mode (see .tp-ink), so the pastel type colours stay readable on white. */
@@ -141,6 +114,7 @@
   --color-accent2: var(--accent2);
   --color-on-accent: var(--onAccent);
   --color-neg: var(--neg);
+  --color-note: var(--note);
   --color-price: var(--price);
   --color-must: var(--must);
   --color-warn: var(--warn);

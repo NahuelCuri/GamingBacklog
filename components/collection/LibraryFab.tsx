@@ -5,22 +5,25 @@
 // It slides away while the page scrolls down (it sat over the last column of
 // the rows) and comes back on any scroll up or at the end of the page.
 import { useEffect, useState } from "react";
-import { FabIcon, LIBRARY_ICON_COLOR } from "@/components/icons";
+import { FabIcon } from "@/components/icons";
 import { useShell } from "@/components/shell/ShellProvider";
+import { useLibraryColors } from "@/components/shell/useLibraryColors";
 import type { LibraryKey } from "@/config/libraries";
+import { NEUTRAL } from "@/config/palettes";
 
-const ITEMS: { key: LibraryKey | "_home"; label: string; color: string }[] = [
-  { key: "_home", label: "All libraries", color: "#d6d8d6" },
-  { key: "games", label: "Games", color: LIBRARY_ICON_COLOR.games },
-  { key: "books", label: "Books", color: LIBRARY_ICON_COLOR.books },
-  { key: "movies", label: "Movies", color: LIBRARY_ICON_COLOR.movies },
-  { key: "expenses", label: "Expenses", color: LIBRARY_ICON_COLOR.expenses },
+const ITEMS: { key: LibraryKey | "_home"; label: string }[] = [
+  { key: "_home", label: "All libraries" },
+  { key: "games", label: "Games" },
+  { key: "books", label: "Books" },
+  { key: "movies", label: "Movies" },
+  { key: "expenses", label: "Expenses" },
 ];
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 
 export function LibraryFab({ current }: { current: LibraryKey }) {
   const { libs, navigate } = useShell();
+  const colors = useLibraryColors();
   const [open, setOpen] = useState(false);
   const [away, setAway] = useState(false);
   useEffect(() => {
@@ -55,11 +58,11 @@ export function LibraryFab({ current }: { current: LibraryKey }) {
         title="Switch library"
         aria-label="Switch library"
         aria-expanded={open}
-        className="flex h-[54px] w-[54px] cursor-pointer items-center justify-center rounded-full text-accent hover:brightness-125"
+        className="flex h-[54px] w-[54px] cursor-pointer items-center justify-center rounded-full text-[var(--fab-accent)] hover:brightness-125"
         style={{
           background: "var(--fab-bg)",
           boxShadow: "var(--shadow-float)",
-          border: "1.5px solid color-mix(in srgb, var(--accent) 45%, transparent)",
+          border: "1.5px solid color-mix(in srgb, var(--fab-accent) 45%, transparent)",
           transition: `transform .3s ${EASE}, filter .2s ease`,
           transform: open ? "rotate(90deg)" : "none",
         }}
@@ -68,6 +71,8 @@ export function LibraryFab({ current }: { current: LibraryKey }) {
       </button>
       {items.map((d, i) => {
         const delay = (open ? i : items.length - 1 - i) * 45;
+        // The button stays dark in light mode.
+        const color = d.key === "_home" ? NEUTRAL.dark.accent : colors[d.key].onDark;
         return (
           <button
             key={d.key}
@@ -83,9 +88,9 @@ export function LibraryFab({ current }: { current: LibraryKey }) {
             className="flex h-[46px] w-[46px] cursor-pointer items-center justify-center rounded-full hover:brightness-125"
             style={{
               background: "var(--fab-bg)",
-              color: d.color,
+              color,
               boxShadow: "var(--shadow-float)",
-              border: d.key === current ? `2px solid ${d.color}` : "1.5px solid var(--wg)",
+              border: d.key === current ? `2px solid ${color}` : "1.5px solid var(--wg)",
               opacity: open ? 1 : 0,
               transform: open ? "translateY(0) scale(1)" : "translateY(16px) scale(.4)",
               pointerEvents: open ? "auto" : "none",

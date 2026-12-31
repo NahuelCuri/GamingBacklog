@@ -18,7 +18,7 @@ describe("category split (dynamic money donut)", () => {
       tx("b2", null, 3),
       tx("s1", " Food ", 5),
     ];
-    const w = buildWidget(cfg, items, spec, { accent: "#8ecfd6" });
+    const w = buildWidget(cfg, items, spec, {});
     if (w?.kind !== "moneyDonut") throw new Error("expected a money donut");
     const labels = w.legend.map((l) => l.label);
     expect(labels.filter((l) => l === "Other")).toHaveLength(1);
@@ -43,7 +43,7 @@ describe("games spending donut", () => {
     { id: "e", platform: "Steam", price: 5 },
   ];
   const donut = (spendYear: string) => {
-    const w = buildWidget(cfg, items, spec, { accent: "#9ce6b0", spendYear });
+    const w = buildWidget(cfg, items, spec, { spendYear });
     if (w?.kind !== "moneyDonut") throw new Error("expected a money donut");
     return w;
   };
@@ -87,7 +87,7 @@ describe("games time and value stats", () => {
   const now = new Date(2026, 9, 1);
   const widget = (title: string) => {
     const spec = [...cfg.stats.left, ...cfg.stats.right].find((w) => w.title === title)!;
-    const w = buildWidget(cfg, items, spec, { accent: "#9ce6b0" }, now);
+    const w = buildWidget(cfg, items, spec, {}, now);
     if (w?.kind !== "barList" && w?.kind !== "trend" && w?.kind !== "diverging") throw new Error("unexpected widget " + w?.kind);
     return w;
   };
@@ -159,7 +159,7 @@ describe("books reading stats", () => {
   ];
   const now = new Date(2026, 9, 1);
   const all = [...cfg.stats.left, ...cfg.stats.right];
-  const widget = (title: string) => buildWidget(cfg, items, all.find((w) => w.title === title)!, { accent: "#d8b98f" }, now);
+  const widget = (title: string) => buildWidget(cfg, items, all.find((w) => w.title === title)!, {}, now);
   const rows = (title: string) => {
     const w = widget(title);
     if (w?.kind !== "barList") throw new Error("expected a bar list");
@@ -214,7 +214,7 @@ describe("movies stats", () => {
   ];
   const now = new Date(2026, 9, 1);
   const all = [...cfg.stats.left, ...cfg.stats.right];
-  const widget = (title: string) => buildWidget(cfg, items, all.find((w) => w.title === title)!, { accent: "#a9aee0" }, now);
+  const widget = (title: string) => buildWidget(cfg, items, all.find((w) => w.title === title)!, {}, now);
   const rows = (title: string) => {
     const w = widget(title);
     if (w?.kind !== "barList" && w?.kind !== "diverging") throw new Error("expected bar rows");

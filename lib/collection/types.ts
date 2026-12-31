@@ -22,13 +22,6 @@ export type Cond =
  */
 export type Selector = "all" | string | { field: string; eq?: unknown; in?: unknown[]; notIn?: unknown[] } | null | undefined;
 
-export type Theme = Record<
-  | "bg" | "surface" | "card" | "topchip" | "inset" | "chip" | "chip2"
-  | "text" | "text2" | "text3" | "muted2" | "muted" | "dim" | "dim2"
-  | "accent" | "accent2",
-  string
->;
-
 export interface StatusDef {
   value: string;
   label: string;
@@ -220,7 +213,6 @@ export interface TagRatingSpec extends WidgetBase {
 export interface StatusDonutSpec extends WidgetBase {
   kind: "statusDonut";
   center: { status: string; label: string };
-  /** `{accent}` in a color is replaced with the active accent. */
   segments: { status: string; color: string; legendColor?: string }[];
 }
 
@@ -391,7 +383,6 @@ export interface CollectionConfig {
   kicker: string;
   noun: string;
   nounPlural: string;
-  theme: Theme;
   /** Aliases so shared stats/share builders work with differently-named fields. */
   fields: { score: string; hours: string; price: string; platform: string };
   addLabel: string;

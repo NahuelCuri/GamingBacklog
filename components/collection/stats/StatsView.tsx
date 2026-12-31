@@ -17,14 +17,14 @@ export function StatsView() {
   // Ledgers open on the current month; all time is one click away.
   const [period, setPeriod] = useState<"month" | "all">(cfg.ledgerMonth ? "month" : "all");
   const allStats = useMemo(
-    () => buildStats(cfg, items, { accent: cfg.theme.accent, spendYear, money }),
+    () => buildStats(cfg, items, { spendYear, money }),
     [cfg, items, spendYear, money],
   );
   const stats = useMemo(() => {
     if (period === "all") return allStats;
     const now = new Date();
     const key = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
-    const month = buildStats(cfg, items.filter((x) => monthKey(x.date) === key), { accent: cfg.theme.accent, spendYear, money });
+    const month = buildStats(cfg, items.filter((x) => monthKey(x.date) === key), { spendYear, money });
     // Trends and the heatmap are about history, so they keep reading all of it.
     const pick = (all: Widget[]) =>
       all.flatMap((w) => (HISTORY.has(w.kind) ? [w] : [...month.left, ...month.right].filter((m) => m.title === w.title)));
@@ -55,8 +55,8 @@ export function StatsView() {
       </div>
 
       {sp && odd.length > 0 && (
-        <div role="note" className="mb-5 rounded-xl border border-[#e0b86a]/35 bg-[#e0b86a]/8 px-4 py-3 text-[13px] leading-[1.55] text-text2">
-          <div className="mb-1.5 font-semibold text-[#e0b86a]">
+        <div role="note" className="mb-5 rounded-xl border border-note/35 bg-note/8 px-4 py-3 text-[13px] leading-[1.55] text-text2">
+          <div className="mb-1.5 font-semibold text-note">
             {odd.length === 1 ? "1 entry looks like a typo" : `${odd.length} entries look like typos`}
           </div>
           <div className="mb-2 text-muted">

@@ -20,7 +20,7 @@ export function ShareImageDialog({ onClose }: { onClose(): void }) {
 
   const years = useMemo(() => shareYears(cfg, items), [cfg, items]);
   const { items: scoped, label: scopeLabel } = scopeItems(cfg, items, scope);
-  const modules = shareModules(cfg, scoped, sel, cfg.theme.accent, money);
+  const modules = shareModules(cfg, scoped, sel, money);
   const anySel = cfg.stats.shareModules.some((m) => sel[m.key]);
   const date = new Date().toLocaleDateString(undefined, { month: "short", year: "numeric" });
 

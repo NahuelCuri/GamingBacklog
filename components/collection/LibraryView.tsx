@@ -214,7 +214,7 @@ export function LibraryView() {
 
       {loaded && dupes.length > 0 && (
         <div role="note" className="mb-[14px] flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-muted">
-          <span className="text-[#e0b86a]">Possible duplicates</span>
+          <span className="text-note">Possible duplicates</span>
           {dupes.map((t) => (
             <button
               key={t}
