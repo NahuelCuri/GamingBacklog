@@ -1,6 +1,7 @@
-// PreToolUse hook (Bash|PowerShell): makes the user confirm commands that touch
-// production, publish, or opt in to production data. The agent can't approve
-// these itself; the reason shown says what is at stake.
+// PreToolUse hook (shell, terminal and file tools): makes the user confirm commands
+// that touch production, publish, or opt in to production data. The agent can't
+// approve these itself; the reason shown says what is at stake.
+// The saved production login is refused outright: only the scripts may open it.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +11,20 @@ try {
   input = JSON.parse(readFileSync(0, "utf8") || "{}");
 } catch {}
 const cmd = String(input.tool_input?.command ?? "");
+
+function decide(permissionDecision, why) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, permissionDecisionReason: `guard-bash: ${why}` },
+    }),
+  );
+  process.exit(0);
+}
+
+const { file_path, path, glob } = input.tool_input ?? {};
+if (/\.dpapi\b|(^|[\\/\s"'])\.backlog\b|\$ProdDbFile\b|\bSet-PgLogin\b/im.test([cmd, file_path, path, glob].join("\n"))) {
+  decide("deny", "The saved production login is off limits. Run scripts/backup-db.ps1, which uses it without showing it.");
+}
 
 /** Newest backup folder (Documents\Backups\backlog\yyyy-MM-dd_HHmm) and its age in days. */
 function newestBackup() {
@@ -39,14 +54,4 @@ const RULES = [
 ];
 
 const hit = RULES.find((r) => r.re.test(cmd));
-if (!hit) process.exit(0);
-
-process.stdout.write(
-  JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "ask",
-      permissionDecisionReason: `guard-bash: ${hit.why()}`,
-    },
-  }),
-);
+if (hit) decide("ask", hit.why());

@@ -17,7 +17,7 @@ Lint enforces the data-layer boundary (UI never imports supabase-js, `getSupabas
 
 ## Judgment calls
 
-- **Production needs the user's go-ahead**: migrations, `supabase db push`, MCP deploy, `npm run dev:prod`, anything with the production URL. Back up first with `scripts/backup-db.ps1`. Backups contain auth tokens: never copy them into the repo or anywhere shared.
+- **Production needs the user's go-ahead**: migrations, `supabase db push`, MCP deploy, `npm run dev:prod`, anything with the production URL. Back up first with `scripts/backup-db.ps1` (it uses the login the user saved with `scripts/save-db-login.ps1`; never open that login or use it for anything else). Backups contain auth tokens: never copy them into the repo or anywhere shared.
 - **RLS**: every new table gets RLS in the same migration, plus `tests/db` cases for owner, other user and anonymous. A policy change without a test isn't done.
 - **Data access** goes through `lib/data/store.ts`, `lib/trips/store.ts` and `supabase/functions/_shared/backlog-tools.ts`. `_shared/` runs in Deno and Node: relative imports only.
 - **Fix the cause.** A failing check means the code is wrong until shown otherwise; don't weaken tests, loosen types or skip pages to get green.
