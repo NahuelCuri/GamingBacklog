@@ -88,7 +88,7 @@ export function SettingsPage({ sharing }: { sharing: SharingStore | null }) {
               <SharingSection store={sharing} />
             </SettingsSection>
           )}
-          <SettingsSection id="appearance" title="Appearance" description="How the app looks on this device.">
+          <SettingsSection id="appearance" title="Appearance" description="Dark or light, and the colours of each library.">
             <AppearanceSection />
           </SettingsSection>
           <SettingsSection id="libraries" title="Libraries" description="Choose which libraries show on your home screen.">

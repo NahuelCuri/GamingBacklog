@@ -1,6 +1,6 @@
 # Plan: a palette per library
 
-Status: in progress on `feat/palettes` (started 2026-12-30).
+Status: C1–C4 built on `feat/palettes` (2026-12-31), not released. The release needs the `library_palettes` migration.
 
 **Goal:** in Settings → Appearance, pick a colour palette for each library (Games, Books, Movies, Expenses, Trips) from a fixed set. The choice follows the account to other devices. Every palette is readable in dark and light.
 
@@ -217,11 +217,11 @@ Update existing tests and snapshots that name the old colours to the tokens; don
 
 **Verify:** `npm run db:reset` (it empties the local database: re-run `npm run db:seed` afterwards), `npm run db:types`, `npm run test:db`, `npm run check`.
 
-### C4. The picker
+### C4. The picker ✅ 2026-12-31
 
 **Goal:** Settings → Appearance lets the user pick a palette per visible library. The choice applies at once everywhere, is saved to the account, opens without a flash on this device, and follows in other tabs.
 
-**Files:** new `lib/palettes/sync.ts`, `lib/palettes/sync.test.ts`, `lib/palettes/usePalettes.tsx`, `components/settings/PalettePicker.tsx`, `components/settings/PalettePicker.test.tsx`; edits to `lib/palettes/store.ts`, `components/shell/useCollectionTheme.ts` (+ its test), `components/shell/useLibraryColors.ts`, `components/settings/AppearanceSection.tsx`, `components/settings/SettingsPage.tsx` (one description), `app/providers.tsx`.
+**Files:** new `lib/palettes/sync.ts`, `lib/palettes/sync.test.ts`, `lib/palettes/usePalettes.tsx` (+ its test), `components/settings/PalettePicker.tsx`, `components/settings/PalettePicker.test.tsx`; edits to `lib/palettes/store.ts`, `components/shell/useCollectionTheme.ts` (+ its test), `components/shell/useLibraryColors.ts`, `components/settings/AppearanceSection.tsx`, `components/settings/SettingsPage.tsx` (one description), `app/providers.tsx`.
 
 **Changes**
 
@@ -237,6 +237,7 @@ Update existing tests and snapshots that name the old colours to the tokens; don
    - `choose(changes)`: clears `error`, merges into `pending`, notifies, then saves. Without a store (signed out, dev preview) it merges into `saved` and is done.
    - Saving is one loop at a time, so quick clicks can't arrive out of order: wait for the load in flight, if any; while `pending` isn't empty, take a copy as the batch, `await store.save(batch)`, move the batch into `saved`, and drop from `pending` the keys whose value is still the batch's. On an error: `pending = {}`, `error = true`, `saved` = a fresh `store.load()` if that works (half of a save may have gone through), else unchanged. A save keeps going after stop.
    - No floating promises: the loop handles its own errors.
+   - `start()` also remembers the user (`backlog:palettesLast`; removed when `uid` is null). While auth is still `"loading"`, the provider uses `lastPaletteUser()`, since library pages render before the session is confirmed and would flash the defaults. (Found in review.)
 3. `lib/palettes/usePalettes.tsx`, client: `PaletteProvider` makes the sync with `useMemo` from `useAuth()`'s user id and `usePaletteStore()`, starts it in an effect, and reads it with `useSyncExternalStore` (server snapshot: the defaults, no error). `usePalettes(): { choices: PaletteChoices; error: boolean; choose(changes: Partial<PaletteChoices>): void }`. The context's default value is the defaults with a `choose` that does nothing, so components rendered without the provider (many tests) keep working.
 4. `app/providers.tsx`: `<PaletteProvider>` inside `AuthProvider`, around `ShellProvider`.
 5. `useCollectionTheme(key)` sets `data-palette` from `usePalettes().choices[key]` and follows changes while mounted. `useLibraryColors()` passes `choices` instead of `DEFAULT_PALETTE`.

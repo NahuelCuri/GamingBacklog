@@ -13,18 +13,22 @@ export interface PaletteStore {
   save(changes: Partial<PaletteChoices>): Promise<void>;
 }
 
+/** The defaults with the pairs this version knows applied: the rest may come from a newer one. */
+export function toChoices(rows: Iterable<readonly [library: string, palette: unknown]>): PaletteChoices {
+  const choices: PaletteChoices = { ...DEFAULT_PALETTE };
+  for (const [name, palette] of rows) {
+    const library = LIBRARY_KEYS.find((k) => k === name);
+    if (library && isPaletteKey(palette)) choices[library] = palette;
+  }
+  return choices;
+}
+
 export function supabasePaletteStore(sb: DB, uid: string): PaletteStore {
   return {
     async load() {
       const { data, error } = await sb.from("library_palettes").select("collection,palette").eq("user_id", uid);
       if (error) throw error;
-      const choices: PaletteChoices = { ...DEFAULT_PALETTE };
-      for (const row of data) {
-        // Rows written by a newer version of the app may name things this one doesn't know.
-        const library = LIBRARY_KEYS.find((k) => k === row.collection);
-        if (library && isPaletteKey(row.palette)) choices[library] = row.palette;
-      }
-      return choices;
+      return toChoices(data.map((row) => [row.collection, row.palette] as const));
     },
     async save(changes) {
       const picked: { user_id: string; collection: LibraryKey; palette: PaletteKey }[] = [];
