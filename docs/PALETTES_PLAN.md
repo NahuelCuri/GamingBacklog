@@ -219,11 +219,44 @@ Update existing tests and snapshots that name the old colours to the tokens; don
 
 ### C4. The picker
 
-- Settings → Appearance: under Theme, a row per visible library with its name, a small preview in its palette, and the 8 swatches as a radio group (arrow keys, names read aloud, a check on the chosen one, not colour alone).
-- Each row has "Apply to all"; "Reset colours" shows when anything differs from the defaults.
-- Applies on click. If saving fails, it goes back to the previous palette and says so.
-- Other open tabs follow, as the theme does.
-- Verify on `dev:local`: every palette in dark and light, desktop and phone, sign out and in as another user, reload without a flash of the old colour.
+**Goal:** Settings → Appearance lets the user pick a palette per visible library. The choice applies at once everywhere, is saved to the account, opens without a flash on this device, and follows in other tabs.
+
+**Files:** new `lib/palettes/sync.ts`, `lib/palettes/sync.test.ts`, `lib/palettes/usePalettes.tsx`, `components/settings/PalettePicker.tsx`, `components/settings/PalettePicker.test.tsx`; edits to `lib/palettes/store.ts`, `components/shell/useCollectionTheme.ts` (+ its test), `components/shell/useLibraryColors.ts`, `components/settings/AppearanceSection.tsx`, `components/settings/SettingsPage.tsx` (one description), `app/providers.tsx`.
+
+**Changes**
+
+1. `lib/palettes/store.ts`: export `toChoices(rows: Iterable<readonly [library: string, palette: unknown]>): PaletteChoices`: starts from a copy of `DEFAULT_PALETTE` and applies the pairs it recognises. `load` uses it; the device copy will too.
+2. `lib/palettes/sync.ts`, no React: one user's choices, on this device and in the account.
+   - `export const palettesKey = (uid: string) => "backlog:palettes:" + uid`.
+   - `export interface PaletteState { choices: PaletteChoices; error: boolean }`.
+   - `export interface PaletteSync { get(): PaletteState; subscribe(cb: () => void): () => void; start(): () => void; choose(changes: Partial<PaletteChoices>): void }`.
+   - `export function paletteSync(uid: string | null, store: PaletteStore | null): PaletteSync`.
+   - Holds `saved: PaletteChoices` (what the account is believed to hold; starts as the device copy, else the defaults) and `pending: Partial<PaletteChoices>` (picked, not saved yet). `choices` is always `{ ...saved, ...pending }`. `get()` returns the same object until something changes (`useSyncExternalStore` needs that).
+   - Device copy: the complete `choices` as JSON under `palettesKey(uid)`, through `lib/storage.ts`, read with `readJSON` + `toChoices`. Written on every change of `choices` made here. Nothing is read or written with a null `uid`.
+   - `start()`: listens to `storage` events for its key (another tab wrote it: `saved` becomes that copy; a removed or unreadable copy is ignored; don't write it back) and loads from the store: on success `saved` is the result, on failure it stays as it is, silently. Returns a stop function that removes the listener; a load that finishes after stop is ignored. Must be safe to start, stop and start again (Strict Mode).
+   - `choose(changes)`: clears `error`, merges into `pending`, notifies, then saves. Without a store (signed out, dev preview) it merges into `saved` and is done.
+   - Saving is one loop at a time, so quick clicks can't arrive out of order: wait for the load in flight, if any; while `pending` isn't empty, take a copy as the batch, `await store.save(batch)`, move the batch into `saved`, and drop from `pending` the keys whose value is still the batch's. On an error: `pending = {}`, `error = true`, `saved` = a fresh `store.load()` if that works (half of a save may have gone through), else unchanged. A save keeps going after stop.
+   - No floating promises: the loop handles its own errors.
+3. `lib/palettes/usePalettes.tsx`, client: `PaletteProvider` makes the sync with `useMemo` from `useAuth()`'s user id and `usePaletteStore()`, starts it in an effect, and reads it with `useSyncExternalStore` (server snapshot: the defaults, no error). `usePalettes(): { choices: PaletteChoices; error: boolean; choose(changes: Partial<PaletteChoices>): void }`. The context's default value is the defaults with a `choose` that does nothing, so components rendered without the provider (many tests) keep working.
+4. `app/providers.tsx`: `<PaletteProvider>` inside `AuthProvider`, around `ShellProvider`.
+5. `useCollectionTheme(key)` sets `data-palette` from `usePalettes().choices[key]` and follows changes while mounted. `useLibraryColors()` passes `choices` instead of `DEFAULT_PALETTE`.
+6. `components/settings/PalettePicker.tsx`, shown by `AppearanceSection` under the Theme row (`mt-[9px]`, same gap between rows). One card per **visible** library (`useShell().libs`, in `LIBRARIES` order), in the style of the Theme row:
+   - First line: a small `aria-hidden` preview, the library's label, the chosen palette's name in `text-muted`, and at the right a text button "Apply to all".
+   - The preview is a box of about 56×40 with `data-palette={chosen}`, so the CSS tokens inside it are that palette's: `bg-bg`, a border, a short line in the text colour and one in `muted`, a small accent pill and a status dot in `accent3`. No colour values in the file.
+   - Second line: `role="radiogroup"` with `aria-label="<Library> palette"` and 8 `role="radio"` buttons in `PALETTES` order, each with `data-palette={p.key}`, `bg-accent text-on-accent`, round, 32px, `aria-label` and `title` = the palette's name, `aria-checked`. The chosen one shows a check icon (reuse one from `components/icons` or `components/ui/Tick.tsx`) and a ring with a gap. They fit on one line on a 390px phone. A visible `focus-visible` style that differs from the chosen ring.
+   - Keyboard: one tab stop per group (the chosen one). Right/Down and Left/Up move, wrap, focus and pick.
+   - "Apply to all" sets that palette on all five libraries, hidden ones too. It is `aria-disabled` (dimmed, does nothing) when they already all have it. Its accessible name starts with its text and says which library: "Apply to all: Games colours".
+   - Under the rows, "Reset colours" as a text button, `aria-disabled` when all five are at their default. (Disabled rather than hidden, so keyboard focus isn't lost after using them.)
+   - When `error`: a `role="alert"` line in `text-neg`: "Couldn't save your colours, so they're back to how they were. Check your connection and try again."
+7. Text: the Appearance section's description becomes "Dark or light, and the colours of each library."; the Theme row's becomes "Dark or light, on this device."; the picker needs no intro text.
+8. Tests:
+   - `sync.test.ts` (jsdom), with a fake store whose promises the test settles: device copy first, then the account's values and the copy updated; bad JSON, unknown libraries and unknown palettes in the copy; failed load keeps the copy with no error; a pick made before the load finishes survives it, and only that pick is saved; two quick picks end on the last and never overlap; failure reverts, sets `error`, fixes the device copy, and the next pick clears the error; another tab's change arrives; null uid touches no storage; start/stop/start.
+   - `useCollectionTheme.test.tsx`: follows a change of palette while mounted.
+   - `PalettePicker.test.tsx`, inside `PaletteProvider` and `ShellProvider`, mocks as in `SettingsPage.test.tsx`: a group per visible library, not for hidden ones; click checks it; arrow keys wrap and only one tab stop; Apply to all and Reset, both disabled states; a failed save shows the alert and goes back.
+
+**Don't:** put colour values in components, use `localStorage` directly, change `config/palettes.ts` values, the migration or the store's `save`, or add a save button or toast.
+
+**Verify:** `npm run check`, then `npm run verify -- settings home games` and `npm run verify -- --mobile settings`, and look at the Settings screenshots. The main session then checks on `dev:local`: palettes in dark and light, phone, a failed save, another tab, sign out and in as another user, and reload without a flash.
 
 ## Release
 
