@@ -1,6 +1,6 @@
 # Plan: a palette per library
 
-Status: C1–C4 built on `feat/palettes` (2026-12-31), not released. The release needs the `library_palettes` migration.
+Status: C1–C4 built and released (2026-12-31), with the `library_palettes` migration.
 
 **Goal:** in Settings → Appearance, pick a colour palette for each library (Games, Books, Movies, Expenses, Trips) from a fixed set. The choice follows the account to other devices. Every palette is readable in dark and light.
 
