@@ -72,6 +72,8 @@ Most of it exists: "How I got it" (`source`) already has Gift, and `purchaseDate
 
 Changed in review: field descriptions in the MCP said "Only when … is undefined" for conditions with a list (also on movies); they now name the options.
 
+Added 2026-12-31: the form and the MCP offer 8 platforms instead of 17 (GOG, EA app, Ubisoft Connect, Battle.net, itch.io, Xbox One, PlayStation 4, iOS and Android are out). The `platforms` table keeps them all, and a game saved with one keeps its button.
+
 ### G3: release [opus]
 
 Each part needs the user's go-ahead.

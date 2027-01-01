@@ -1,6 +1,10 @@
 // Ported from legacy-src/games-config.js (generated, then maintained by hand).
 import type { CollectionConfig } from "@/lib/collection/types";
-import { PLATFORMS, SOURCES, SOURCES_FROM } from "@/supabase/functions/_shared/rows";
+import { SOURCES, SOURCES_FROM } from "@/supabase/functions/_shared/rows";
+
+// What the form offers. The `platforms` table knows more (GOG, PlayStation 4…):
+// a game saved with one of those keeps it.
+const PLATFORMS = ["Steam", "Epic Games", "Xbox app (PC)", "Other PC", "Xbox Series X|S", "PlayStation 5", "Nintendo Switch 2", "Nintendo Switch"];
 
 // Got without paying: left out of the money stats.
 const NOT_PAID = ["Game Pass", "Family Sharing", "Pirated", "Gift"];
@@ -183,7 +187,7 @@ export const games: CollectionConfig = {
       {
         cols: 1,
         more: true,
-        fields: [{ key: "platform", label: "Platform", kind: "enum", options: PLATFORMS.map((p) => p.name) }],
+        fields: [{ key: "platform", label: "Platform", kind: "enum", options: PLATFORMS }],
       },
       {
         cols: 2,

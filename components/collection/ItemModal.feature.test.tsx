@@ -25,9 +25,9 @@ afterEach(() => {
 const priv: Item = { id: "g1", title: "Secret", status: "playing", visibility: "private" };
 const shared: Item = { id: "g2", title: "Shared", status: "playing", visibility: "friends" };
 
-function setup(modal: ModalState, store: SharingStore | null, key: "games" | "expenses" = "games") {
+function setup(modal: ModalState, store: SharingStore | null, key: "games" | "expenses" = "games", more: Item[] = []) {
   current = store;
-  const items = [priv, shared];
+  const items = [priv, shared, ...more];
   render(
     <CollectionContext.Provider
       value={{
@@ -125,5 +125,22 @@ describe("item form: From", () => {
     pick("Family Sharing");
     expect(from()!.value).toBe("");
     screen.getByRole("button", { name: "Bruno", hidden: true });
+  });
+});
+
+describe("item form: a platform no longer offered", () => {
+  const gog: Item = { id: "g3", title: "Old", status: "played", platform: "GOG" };
+
+  it("isn't offered on other games", () => {
+    setup(edit(priv), null, "games", [gog]);
+    fireEvent.click(screen.getByRole("button", { name: /More details/ }));
+    expect(screen.getByRole("button", { name: "Steam" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "GOG" })).toBeNull();
+  });
+
+  it("stays selected on a game that has it", () => {
+    setup(edit(gog), null, "games", [gog]);
+    fireEvent.click(screen.getByRole("button", { name: /More details/ }));
+    expect(screen.getByRole("button", { name: "GOG" }).getAttribute("aria-pressed")).toBe("true");
   });
 });

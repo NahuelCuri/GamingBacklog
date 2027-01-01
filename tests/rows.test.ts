@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COLLECTIONS } from "@/config/collections";
 import { seedTrips } from "@/lib/trips/model";
 import { fromObj, languageCode, languageName, platformName, SEEDED_PLATFORMS, selectList, splitByVisibility, toObj, type Obj, type Table } from "@/supabase/functions/_shared/rows";
 import { KEYS, seed } from "./seeds";
@@ -40,6 +41,9 @@ describe("row mapping", () => {
     expect(fromObj("games", { id: "a", title: "A", platform: "Stadia" }, ctx)).toMatchObject({ platform_id: null, extra: { platform: "Stadia" } });
     expect(trip("games", { id: "a", title: "A", platform: "Stadia" }).platform).toBe("Stadia");
     expect(platformName("ps5")).toBe("PlayStation 5");
+    // Every platform the form offers is one the database knows.
+    const offered = COLLECTIONS.games.modal.groups.flatMap((g) => g.fields).find((f) => f.key === "platform")!.options!;
+    for (const name of offered) expect(platformName(name), name).toBe(name);
     expect(() => fromObj("games", { id: "a", platform: "Steam" })).toThrow(/Platforms/);
   });
 
