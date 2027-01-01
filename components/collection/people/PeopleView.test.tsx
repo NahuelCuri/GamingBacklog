@@ -78,7 +78,7 @@ describe("PeopleView", () => {
     // Played 1, Playing 1 (the private playing game doesn't count), Avg score 7.
     expect(within(you).getByText("Played").previousElementSibling?.textContent).toBe("1");
     expect(within(you).getByText("Avg score").previousElementSibling?.textContent).toBe("7.0");
-    expect(you.getAttribute("href")).toBe("/GamingBacklog/u/?h=me_user&t=games");
+    expect(you.getAttribute("href")).toBe("/GamingBacklog/u/?h=me_user&t=games&from=people");
   });
 
   it("edits your card in place: Edit card opens the editor, Done closes it, no dialog", async () => {
@@ -133,7 +133,7 @@ describe("PeopleView", () => {
     expect(within(a).queryByText("Avg score")).toBeNull();
     expect(within(b).getByText("Playing", { selector: "div" })).toBeTruthy();
     expect(within(b).getByText("Bob Now")).toBeTruthy();
-    expect(a.getAttribute("href")).toBe("/GamingBacklog/u/?h=alice_a&t=games");
+    expect(a.getAttribute("href")).toBe("/GamingBacklog/u/?h=alice_a&t=games&from=people");
   });
 
   it("lists a friend with something current before one with nothing, whatever the name", async () => {
@@ -177,7 +177,7 @@ describe("PeopleView", () => {
       fireEvent.click(within(row).getByRole("button", { name: "Add friend" }));
       await waitFor(() => expect(requestFriend).toHaveBeenCalledWith("carol_c"));
       await within(row).findByText("Request sent");
-      expect(within(row).getByRole("link", { name: "View profile" }).getAttribute("href")).toBe("/GamingBacklog/u/?h=carol_c&t=games");
+      expect(within(row).getByRole("link", { name: "View profile" }).getAttribute("href")).toBe("/GamingBacklog/u/?h=carol_c&t=games&from=people");
     });
 
     it("shows an accepted friend as Friend and an incoming request as Accept", async () => {

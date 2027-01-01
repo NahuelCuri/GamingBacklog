@@ -3,6 +3,7 @@
 // /u/?h=<handle>: someone's shared games, books and movies, read-only. Works signed out.
 // The owner sees their own page as a friend or a visitor would (built in the browser from
 // their own items and rules, since the views never show the owner their own friends view).
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SharedLibrary } from "@/components/profile/SharedLibrary";
 import { SharedTrips } from "@/components/profile/SharedTrips";
@@ -64,6 +65,7 @@ export function ProfilePage({ handle, reader, viewerId, sharing, stores, trips =
   // `&t=<collection>` opens that tab (People cards link here).
   const t = useSearchParam("t");
   const initialTab = SHARED_COLLECTIONS.find((c) => c === t) ?? (t === "trips" ? "trips" : null);
+  const fromPeople = useSearchParam("from") === "people";
 
   const shared = useMemo<{ items: Record<SharedCollection, SharedItem[]>; trips: SharedTrip[] } | null>(() => {
     if (state.status !== "ready") return null;
@@ -87,9 +89,11 @@ export function ProfilePage({ handle, reader, viewerId, sharing, stores, trips =
     body = (
       <div>
         <div className="mb-3 text-sm text-text2">No profile here. It may not exist, or it isn&apos;t shared with you.</div>
-        <a href={withBase("/")} className="text-xs text-accent hover:underline">
-          Back to Backlog
-        </a>
+        {!viewerId && (
+          <a href={withBase("/")} className="text-xs text-accent hover:underline">
+            Back to Backlog
+          </a>
+        )}
       </div>
     );
   } else if (own.error) body = <div className={errorBox}>{own.error}</div>;
@@ -113,14 +117,28 @@ export function ProfilePage({ handle, reader, viewerId, sharing, stores, trips =
   return (
     <div className="min-h-dvh">
       {viewerId ? <TopBar kicker="// profile" /> : <SignedOutHeader />}
-      <main className="mx-auto max-w-[1100px] px-[22px] pb-16">{body}</main>
+      <main className="mx-auto max-w-[1100px] px-[22px] pb-16">
+        {viewerId && <BackLink tab={initialTab} fromPeople={fromPeople} />}
+        {body}
+      </main>
     </div>
+  );
+}
+
+/** Back to where the address says the viewer came from. */
+function BackLink({ tab, fromPeople }: { tab: SharedCollection | "trips" | null; fromPeople: boolean }) {
+  const label = LIBRARIES.find((l) => l.key === tab)?.label ?? "Libraries";
+  const href = !tab ? "/" : `/${tab}/${fromPeople && tab !== "trips" ? "?view=people" : ""}`;
+  return (
+    <Link href={href} className="mb-2 inline-block font-mono text-[12px] text-dim hover:text-text">
+      ← {label}
+    </Link>
   );
 }
 
 function SignedOutHeader() {
   return (
-    <header className="flex flex-wrap items-center gap-2.5 px-[22px] py-[18px]">
+    <header className="mx-auto max-w-[1100px] flex flex-wrap items-center gap-2.5 px-[22px] py-[18px]">
       <a href={withBase("/")} className="flex items-baseline gap-2.5" title="Backlog">
         <span translate="no" className="text-lg font-bold tracking-[-.02em] text-text">
           Backlog

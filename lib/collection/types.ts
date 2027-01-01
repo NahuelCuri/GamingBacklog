@@ -90,6 +90,8 @@ export interface ModalField {
   step?: number;
   options?: string[];
   suggest?: string[];
+  /** combo: how many suggestions to show (12 when not set). Before typing, only values already used. */
+  suggestMax?: number;
   onColor?: string;
   lookup?: LookupConfig;
   /** Warns when this number and `vs` are `times` apart or more, either way (a likely typo). */

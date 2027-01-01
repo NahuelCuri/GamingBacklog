@@ -59,7 +59,7 @@ export function SettingsPage({ sharing }: { sharing: SharingStore | null }) {
   }, [keys]);
 
   return (
-    <main className="mx-auto max-w-[1080px] px-[22px] pb-16">
+    <main className="mx-auto max-w-[1100px] px-[22px] pb-16">
       <div className="mt-2 mb-7 md:mb-9">
         <Link href={settingsReturn.href} className="g-rise mb-2 inline-block font-mono text-[12px] text-dim hover:text-text" style={rise(0)}>
           ← Back to {settingsReturn.label}
