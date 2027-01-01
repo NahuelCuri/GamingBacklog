@@ -1,6 +1,6 @@
 # Plan: small fixes
 
-Status: F1 and F2 built 2026-12-31, not released.
+Status: F1 and F2 built and released 2026-12-31 (`1a15b7c`).
 
 No database change. Decided against: adding Trips to the floating library button (`LibraryFab`).
 
