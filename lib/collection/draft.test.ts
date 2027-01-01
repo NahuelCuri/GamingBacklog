@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
-import { blankDraft, itemFromDraft } from "./draft";
+import { blankDraft, comboSuggestions, itemFromDraft } from "./draft";
+import type { Item, ModalField } from "./types";
 
 describe("itemFromDraft visibility", () => {
   const cfg = COLLECTIONS.games;
@@ -31,5 +32,45 @@ describe("new item's auto date", () => {
   it("caps the day at that month's last", () => {
     expect(date(new Date(2026, 9, 31), "2026-09")).toBe("2026-09-30");
     expect(date(new Date(2026, 9, 31), "2026-02")).toBe("2026-02-28");
+  });
+});
+
+describe("comboSuggestions", () => {
+  const language = COLLECTIONS.books.modal.groups.flatMap((g) => g.fields).find((f) => f.key === "language")!;
+  const books = (...langs: string[]): Item[] => langs.map((l, i) => ({ id: String(i), language: l }));
+  const plain: ModalField = { key: "category", label: "Category", kind: "combo" };
+  const spent = (...categories: string[]): Item[] => categories.map((category, i) => ({ id: String(i), category }));
+
+  it("offers the three languages used most before typing", () => {
+    expect(comboSuggestions(books("Polish", "Spanish", "Polish", "English", "Spanish", "Polish", "Danish", "English"), language, "")).toEqual(["Polish", "English", "Spanish"]);
+  });
+
+  it("offers no unused language before typing", () => {
+    expect(comboSuggestions(books("Spanish", "English", "Spanish"), language, "")).toEqual(["Spanish", "English"]);
+    expect(comboSuggestions([], language, "")).toEqual([]);
+  });
+
+  it("keeps offering unused values where there's no limit", () => {
+    expect(comboSuggestions([], { ...plain, suggest: ["Food", "Rent"] }, "")).toEqual(["Food", "Rent"]);
+  });
+
+  it("offers only languages that start with what's typed", () => {
+    expect(comboSuggestions([], language, "S")).toEqual(["Spanish", "Swedish"]);
+  });
+
+  it("falls back to a match inside the word", () => {
+    expect(comboSuggestions([], language, "guese")).toEqual(["Portuguese"]);
+  });
+
+  it("doesn't offer what's already typed in full", () => {
+    expect(comboSuggestions([], language, "spanish")).toEqual([]);
+  });
+
+  it("matches the start of any word", () => {
+    expect(comboSuggestions(spent("Home rent", "Parenting"), plain, "rent")).toEqual(["Home rent"]);
+  });
+
+  it("offers up to twelve without a limit of its own", () => {
+    expect(comboSuggestions(spent(..."ABCDEFGHIJKLMNO"), plain, "")).toHaveLength(12);
   });
 });

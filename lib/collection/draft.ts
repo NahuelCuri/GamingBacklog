@@ -153,7 +153,10 @@ export function tagSuggestions(items: Item[], field: string, d: Draft): string[]
     .slice(0, 8);
 }
 
-/** Free-text combo suggestions: values used before (plus config seeds), most used first. */
+/**
+ * Free-text combo suggestions: values used before (plus config seeds), most used first.
+ * Typing keeps the values with a word that starts that way, or else those containing it.
+ */
 export function comboSuggestions(items: Item[], f: ModalField, current: unknown): string[] {
   const counts: Record<string, number> = {};
   items.forEach((g) => {
@@ -164,8 +167,12 @@ export function comboSuggestions(items: Item[], f: ModalField, current: unknown)
     if (!(s in counts)) counts[s] = 0;
   });
   const typed = String(current ?? "").trim().toLowerCase();
-  return Object.keys(counts)
-    .filter((v) => v.toLowerCase() !== typed && (!typed || v.toLowerCase().includes(typed)))
+  const containing = Object.keys(counts).filter((v) => v.toLowerCase() !== typed && v.toLowerCase().includes(typed));
+  const starting = containing.filter((v) => (" " + v.toLowerCase()).includes(" " + typed));
+  // With few pills, an unused seed would only be there for its place in the alphabet.
+  const usedOnly = !typed && f.suggestMax !== undefined;
+  return (starting.length ? starting : containing)
+    .filter((v) => !usedOnly || counts[v] > 0)
     .sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))
-    .slice(0, 12);
+    .slice(0, f.suggestMax ?? 12);
 }
