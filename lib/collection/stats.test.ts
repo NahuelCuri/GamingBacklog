@@ -50,8 +50,8 @@ describe("games spending donut", () => {
 
   it("files spending under the purchase year, else the year completed", () => {
     expect(donut("all").yearOptions.map((o) => o.value)).toEqual(["all", "2025", "2024"]);
-    expect(donut("2025").legend.map((l) => l.amount)).toEqual(["$20", "$60", "$70", "$0", "$0"]);
-    expect(donut("2024").legend.map((l) => l.amount)).toEqual(["$10", "$0", "$0", "$0", "$0"]);
+    expect(donut("2025").legend.map((l) => l.amount)).toEqual(["$20", "$60", "$70", "$0", "$0", "$0"]);
+    expect(donut("2024").legend.map((l) => l.amount)).toEqual(["$10", "$0", "$0", "$0", "$0", "$0"]);
   });
 
   it("centers on what was paid, not on piracy or Game Pass", () => {
@@ -60,12 +60,13 @@ describe("games spending donut", () => {
   });
 });
 
-describe("gifted and shared games", () => {
+describe("gifted, shared and free games", () => {
   const cfg = COLLECTIONS.games;
   const items: Item[] = [
     { id: "a", title: "Paid", source: "Bought", price: 20, hours: 10, purchaseDate: "2025-01-01" },
     { id: "b", title: "Present", source: "Gift", sourceFrom: "Marta", price: 40, hours: 10, purchaseDate: "2025-02-01" },
     { id: "c", title: "Borrowed", source: "Family Sharing", sourceFrom: "Bruno", price: 60, hours: 10, purchaseDate: "2024-03-01" },
+    { id: "d", title: "Giveaway", source: "Free", price: 30, hours: 10, purchaseDate: "2023-04-01" },
   ];
   const widget = (title: string) => buildWidget(cfg, items, [...cfg.stats.left, ...cfg.stats.right].find((w) => w.title === title)!, {});
 
@@ -85,7 +86,7 @@ describe("gifted and shared games", () => {
   it("have their own slices in the spending donut", () => {
     const w = widget("Spending");
     if (w?.kind !== "moneyDonut") throw new Error("expected a money donut");
-    expect(w.legend.map((l) => [l.label, l.amount])).toEqual([["Bought", "$20"], ["Pirated", "$0"], ["Game Pass", "$0"], ["Gift", "$40"], ["Family Sharing", "$60"]]);
+    expect(w.legend.map((l) => [l.label, l.amount])).toEqual([["Bought", "$20"], ["Pirated", "$0"], ["Game Pass", "$0"], ["Gift", "$40"], ["Family Sharing", "$60"], ["Free", "$30"]]);
     expect(w.centerValue).toBe("$20");
   });
 

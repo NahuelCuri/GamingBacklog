@@ -1,6 +1,6 @@
 # Plan: friends on an item
 
-Status: F1 to F3 released 2026-12-30. F4 and F5 built 2026-12-31, not released; no database change.
+Status: F1 to F3 released 2026-12-30. F4 and F5 released 2027-01-01.
 
 **Goal:** opening an item in your library shows a line about the friends who have it too, for example "Ana played this · Pablo is playing this", names underlined. Clicking a name shows that friend's version of the item.
 

@@ -1,6 +1,6 @@
 # Plan: gifted and Family Sharing games
 
-Status: G1 and G2 built 2026-12-31. G3 (release) pending: needs a migration on production.
+Status: released 2027-01-01 (database, MCP and site).
 
 **Goal:** record that a game was a gift or comes from a shared library (Steam Family and the like), and who it's from.
 
@@ -74,7 +74,7 @@ Changed in review: field descriptions in the MCP said "Only when … is undefine
 
 Added 2026-12-31: the form and the MCP offer 8 platforms instead of 17 (GOG, EA app, Ubisoft Connect, Battle.net, itch.io, Xbox One, PlayStation 4, iOS and Android are out). The `platforms` table keeps them all, and a game saved with one keeps its button.
 
-### G3: release [opus]
+### G3: release [opus] ✅ (2027-01-01)
 
 Each part needs the user's go-ahead.
 
@@ -82,6 +82,8 @@ Each part needs the user's go-ahead.
 2. Read-only, before the change: how many games are Gift with a price, so the drop in the spending totals is no surprise.
 3. `npx supabase db push --linked --dry-run`, then for real.
 4. Deploy the MCP straight after, then the site. Order matters: an old MCP or an old open tab doesn't know "Family Sharing", and saving such a game there would move the value to `extra`. So add the first ones after all three are out and open tabs are reloaded.
+
+Changed 2027-01-01, after release: Free games no longer count as spent either, and have their own slice.
 
 ## Later
 
