@@ -25,6 +25,12 @@ export function buildFriendIndex(cfg: CollectionConfig, friends: Friend[], items
 
 export const friendName = (f: Friend) => f.displayName || "@" + f.handle;
 
+/** "9/10", the friend's score. Null when there's none, which includes one they don't share. */
+export function friendScore(cfg: CollectionConfig, item: Item): string | null {
+  const v = item[cfg.fields.score];
+  return typeof v === "number" && Number.isFinite(v) ? `${v}/10` : null;
+}
+
 const norm = (v: unknown) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 /** Titles already match; this is what else has to. */

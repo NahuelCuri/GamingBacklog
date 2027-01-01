@@ -15,6 +15,7 @@ import {
 import type { Item } from "@/lib/collection/types";
 import { useReducedMotion } from "@/lib/hooks/useReducedMotion";
 import { useCollectionCtx } from "./CollectionContext";
+import { FriendsLine } from "./FriendsLine";
 
 const DURATION = 4800;
 const ease = (t: number) => 1 - Math.pow(1 - t, 3.4);
@@ -35,7 +36,7 @@ const eyebrow = "text-[10px] font-semibold tracking-[.09em] text-dim uppercase";
 const rise = (i: number) => ({ "--i": i }) as CSSProperties;
 
 export function RouletteView() {
-  const { cfg, items, actions, isMobile, openEdit } = useCollectionCtx();
+  const { cfg, items, actions, isMobile, openEdit, friendItems } = useCollectionCtx();
   const r = cfg.roulette!;
   const primary = primaryKey(cfg);
   const [st, setSt] = useState<RouletteState>(() => defaultRouletteState(cfg));
@@ -64,6 +65,7 @@ export function RouletteView() {
 
   const spin = () => {
     if (blocked) return;
+    friendItems?.load();
     const w = pickRandom(poolItems);
     if (reduced) {
       setReel([]);
@@ -335,6 +337,11 @@ export function RouletteView() {
             {!!String(winner[cfg.detail.reviewField] ?? "").trim() && (
               <div className="g-rise mt-[14px] text-[13px] leading-[1.6] text-text3 italic" style={rise(3)}>
                 <RichText text={String(winner[cfg.detail.reviewField])} />
+              </div>
+            )}
+            {friendItems?.index && (
+              <div className="g-rise" style={rise(3)}>
+                <FriendsLine key={winner.id} item={winner} />
               </div>
             )}
             <div className="g-rise mt-[18px] flex flex-wrap gap-[9px]" style={rise(4)}>
