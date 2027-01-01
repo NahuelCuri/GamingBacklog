@@ -117,3 +117,35 @@ describe.each(SPECS)("RLS: $table", (spec) => {
     expect(mine.data).toHaveLength(1);
   });
 });
+
+describe("games: who it's from", () => {
+  let A: TestUser;
+  let S: TestUser;
+  const id = tid("g");
+
+  beforeAll(async () => {
+    [A, S] = await Promise.all([createUser("from-a"), createUser("from-s")]);
+  });
+
+  afterAll(async () => {
+    await deleteUsers([A, S]);
+  });
+
+  it("the owner saves and reads it; another user and anon don't", async () => {
+    const made = await A.client.from("games").insert({ id, user_id: A.id, title: "Shared game", source: "Family Sharing", source_from: "Ana" });
+    expect(made.error).toBeNull();
+    const own = await A.client.from("games").select("source,source_from").eq("id", id);
+    expect(own.data).toEqual([{ source: "Family Sharing", source_from: "Ana" }]);
+    for (const c of [S.client, anon()]) {
+      expectNoRows(await c.from("games").select("source_from").eq("id", id));
+      expectNoRows(await c.from("games").select("id").eq("source_from", "Ana"));
+    }
+  });
+
+  it("an unknown source, an empty name and one over 100 characters are refused", async () => {
+    for (const bad of [{ source: "Stolen" }, { source_from: "" }, { source_from: "x".repeat(101) }]) {
+      const r = await A.client.from("games").insert({ id: tid("g"), user_id: A.id, title: "Bad", ...bad });
+      expect(r.error?.code, JSON.stringify(bad)).toBe("23514");
+    }
+  });
+});

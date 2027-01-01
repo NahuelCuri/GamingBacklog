@@ -1,6 +1,13 @@
 // Ported from legacy-src/games-config.js (generated, then maintained by hand).
 import type { CollectionConfig } from "@/lib/collection/types";
-import { PLATFORMS } from "@/supabase/functions/_shared/rows";
+import { SOURCES, SOURCES_FROM } from "@/supabase/functions/_shared/rows";
+
+// What the form offers. The `platforms` table knows more (GOG, PlayStation 4…):
+// a game saved with one of those keeps it.
+const PLATFORMS = ["Steam", "Epic Games", "Xbox app (PC)", "Other PC", "Xbox Series X|S", "PlayStation 5", "Nintendo Switch 2", "Nintendo Switch"];
+
+// Got without paying: left out of the money stats.
+const NOT_PAID = ["Game Pass", "Family Sharing", "Pirated", "Gift"];
 
 export const games: CollectionConfig = {
   key: "games",
@@ -15,7 +22,7 @@ export const games: CollectionConfig = {
   reviewEmpty: "No notes yet.",
   emptyTitle: "Your backlog is empty",
   emptySub: "Add your first game to get started.",
-  searchFields: ["title", "tags", "platform", "source", "status", "review"],
+  searchFields: ["title", "tags", "platform", "source", "sourceFrom", "status", "review"],
   tagField: "tags",
   statusField: "status",
   statuses: [
@@ -117,6 +124,7 @@ export const games: CollectionConfig = {
       { key: "owned", label: "Owned", kind: "yesno" },
       { key: "platform", label: "Platform", kind: "text", empty: "—" },
       { key: "source", label: "How I got it", kind: "text", empty: "—" },
+      { key: "sourceFrom", label: "From", kind: "text", empty: "—", showWhen: { field: "source", in: SOURCES_FROM } },
       {
         key: "price",
         label: "Price",
@@ -128,7 +136,7 @@ export const games: CollectionConfig = {
           pulseWhenEmpty: true,
         },
       },
-      { key: "purchaseDate", label: "Purchased", kind: "text", empty: "—" },
+      { key: "purchaseDate", label: "Got it", kind: "text", empty: "—" },
     ],
     cornerLink: { field: "hltb", url: "https://howlongtobeat.com/?q={title}", label: "HLTB ↗", pulseWhenEmpty: true },
   },
@@ -168,19 +176,25 @@ export const games: CollectionConfig = {
       {
         cols: 1,
         more: true,
-        fields: [{ key: "source", label: "How I got it", kind: "enum", options: ["Bought", "Game Pass", "Pirated", "Gift", "Free"] }],
+        fields: [{ key: "source", label: "How I got it", kind: "enum", options: SOURCES }],
       },
       {
         cols: 1,
         more: true,
-        fields: [{ key: "platform", label: "Platform", kind: "enum", options: PLATFORMS.map((p) => p.name) }],
+        showWhen: { field: "source", in: SOURCES_FROM },
+        fields: [{ key: "sourceFrom", label: "From", kind: "combo", placeholder: "Who it's from", suggestMax: 3 }],
+      },
+      {
+        cols: 1,
+        more: true,
+        fields: [{ key: "platform", label: "Platform", kind: "enum", options: PLATFORMS }],
       },
       {
         cols: 2,
         more: true,
         fields: [
           { key: "price", label: "Price", kind: "number", min: 0, step: 0.01 },
-          { key: "purchaseDate", label: "Purchase date", kind: "date" },
+          { key: "purchaseDate", label: "Date I got it", kind: "date" },
         ],
       },
       { cols: 1, more: true, fields: [{ key: "owned", label: "Owned", kind: "toggle", onColor: "var(--accent)" }] },
@@ -188,7 +202,7 @@ export const games: CollectionConfig = {
     numberFields: ["score", "hours", "hltb", "price"],
     yearFields: ["yearCompleted"],
     boolFields: ["owned"],
-    textFields: ["platform", "source", "releaseDate", "purchaseDate", "review"],
+    textFields: ["platform", "source", "sourceFrom", "releaseDate", "purchaseDate", "review"],
   },
   roulette: {
     defaultStatus: "backlog",
@@ -231,7 +245,7 @@ export const games: CollectionConfig = {
       // Hours played against HLTB across games with both: "+12%" is slower than average.
       { kind: "ratio", field: "hours", over: "hltb", label: "Pace vs HLTB" },
       // What each hour cost, over games actually paid for.
-      { kind: "perUnit", field: "price", per: "hours", money: true, match: { field: "source", notIn: ["Game Pass", "Pirated"] }, label: "Cost / hour" },
+      { kind: "perUnit", field: "price", per: "hours", money: true, match: { field: "source", notIn: NOT_PAID }, label: "Cost / hour" },
     ],
     // A quick look; the rest is on the Stats tab.
     strip: [
@@ -245,7 +259,7 @@ export const games: CollectionConfig = {
       {
         kind: "moneySum",
         field: "price",
-        match: { field: "source", notIn: ["Game Pass", "Pirated"] },
+        match: { field: "source", notIn: NOT_PAID },
         label: "spent",
         color: "var(--accent)",
         hideWhenZero: true,
@@ -303,7 +317,7 @@ export const games: CollectionConfig = {
         field: "price",
         per: "hours",
         money: true,
-        match: { field: "source", notIn: ["Game Pass", "Pirated"] },
+        match: { field: "source", notIn: NOT_PAID },
         dir: "asc",
         top: 8,
         suffix: "/h",
@@ -359,7 +373,7 @@ export const games: CollectionConfig = {
         groups: [
           {
             label: "Bought",
-            match: { field: "source", notIn: ["Game Pass", "Pirated"] },
+            match: { field: "source", notIn: NOT_PAID },
             color: "oklch(0.74 0.1 85)",
           },
           {
@@ -372,9 +386,19 @@ export const games: CollectionConfig = {
             match: { field: "source", eq: "Game Pass" },
             color: "oklch(0.68 0.14 155)",
           },
+          {
+            label: "Gift",
+            match: { field: "source", eq: "Gift" },
+            color: "oklch(0.66 0.13 320)",
+          },
+          {
+            label: "Family Sharing",
+            match: { field: "source", eq: "Family Sharing" },
+            color: "oklch(0.68 0.12 250)",
+          },
         ],
         // The ring shows every game's price; the center only what was paid.
-        centerMatch: { field: "source", notIn: ["Game Pass", "Pirated"] },
+        centerMatch: { field: "source", notIn: NOT_PAID },
         // Spending by the year it happened; games without a purchase date use the year completed.
         yearFilter: "purchaseDate",
         yearFallback: "yearCompleted",
@@ -384,7 +408,7 @@ export const games: CollectionConfig = {
         title: "Spending by year",
         dateField: "purchaseDate",
         fallbackField: "yearCompleted",
-        match: { field: "source", notIn: ["Game Pass", "Pirated"] },
+        match: { field: "source", notIn: NOT_PAID },
         period: "year",
         months: 10,
         barColor: "oklch(0.74 0.1 85)",

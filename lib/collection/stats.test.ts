@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
 import { buildWidget, daysBetween, metric, statItems, suspects } from "./stats";
 import { duplicateTitles } from "./draft";
-import { cellValue } from "./library";
+import { cellValue, DEFAULT_FILTERS, matches } from "./library";
 import type { Item, MoneyDonutSpec } from "./types";
 
 describe("category split (dynamic money donut)", () => {
@@ -50,13 +50,47 @@ describe("games spending donut", () => {
 
   it("files spending under the purchase year, else the year completed", () => {
     expect(donut("all").yearOptions.map((o) => o.value)).toEqual(["all", "2025", "2024"]);
-    expect(donut("2025").legend.map((l) => l.amount)).toEqual(["$20", "$60", "$70"]);
-    expect(donut("2024").legend.map((l) => l.amount)).toEqual(["$10", "$0", "$0"]);
+    expect(donut("2025").legend.map((l) => l.amount)).toEqual(["$20", "$60", "$70", "$0", "$0"]);
+    expect(donut("2024").legend.map((l) => l.amount)).toEqual(["$10", "$0", "$0", "$0", "$0"]);
   });
 
   it("centers on what was paid, not on piracy or Game Pass", () => {
     expect(donut("all").centerValue).toBe("$35");
     expect(donut("2025").centerValue).toBe("$20");
+  });
+});
+
+describe("gifted and shared games", () => {
+  const cfg = COLLECTIONS.games;
+  const items: Item[] = [
+    { id: "a", title: "Paid", source: "Bought", price: 20, hours: 10, purchaseDate: "2025-01-01" },
+    { id: "b", title: "Present", source: "Gift", sourceFrom: "Marta", price: 40, hours: 10, purchaseDate: "2025-02-01" },
+    { id: "c", title: "Borrowed", source: "Family Sharing", sourceFrom: "Bruno", price: 60, hours: 10, purchaseDate: "2024-03-01" },
+  ];
+  const widget = (title: string) => buildWidget(cfg, items, [...cfg.stats.left, ...cfg.stats.right].find((w) => w.title === title)!, {});
+
+  it("aren't money spent", () => {
+    const perHour = cfg.stats.summary.find((s) => s.label === "Cost / hour")!;
+    expect(metric(cfg, items, perHour).value).toBe("$2.00");
+    const spent = cfg.stats.strip!.find((s) => s.label === "spent")!;
+    expect(metric(cfg, items, spent).num).toBe(20);
+    const byYear = widget("Spending by year");
+    if (byYear?.kind !== "trend") throw new Error("expected a trend");
+    expect(byYear.bars.map((b) => [b.label, b.amount])).toEqual([["2025", "$20"]]);
+    const best = widget("Best value · cost per hour");
+    if (best?.kind !== "barList") throw new Error("expected a bar list");
+    expect(best.rows.map((r) => r.label)).toEqual(["Paid"]);
+  });
+
+  it("have their own slices in the spending donut", () => {
+    const w = widget("Spending");
+    if (w?.kind !== "moneyDonut") throw new Error("expected a money donut");
+    expect(w.legend.map((l) => [l.label, l.amount])).toEqual([["Bought", "$20"], ["Pirated", "$0"], ["Game Pass", "$0"], ["Gift", "$40"], ["Family Sharing", "$60"]]);
+    expect(w.centerValue).toBe("$20");
+  });
+
+  it("are found by who they're from", () => {
+    expect(items.filter((g) => matches(cfg, g, { ...DEFAULT_FILTERS, q: "marta" })).map((g) => g.id)).toEqual(["b"]);
   });
 });
 

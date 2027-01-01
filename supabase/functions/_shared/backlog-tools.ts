@@ -29,7 +29,7 @@ export interface CollectionSchema {
     suggest?: string[];
     min?: number;
     max?: number;
-    showWhen?: { field: string; eq?: unknown };
+    showWhen?: { field: string; eq?: unknown; in?: string[]; notIn?: string[] };
   }[];
 }
 
@@ -230,7 +230,8 @@ export const FIELD_HINTS: Record<string, string> = {
   "games.hours": "Hours I've played it",
   "games.hltb": "HowLongToBeat main-story estimate, in hours",
   "games.yearCompleted": "Year I finished it, e.g. 2026 (status played)",
-  "games.source": "How I got it (Game Pass = played through the subscription)",
+  "games.source": "How I got it (Game Pass = played through the subscription; Gift = someone gave it to me; Family Sharing = from someone's shared library, e.g. Steam Family)",
+  "games.sourceFrom": "Who gave it or shares it with me",
   "games.price": "What I paid, in US dollars (0 when free)",
   "games.purchaseDate": "When I bought or got it",
   "games.owned": "I own a copy (not just played it somewhere)",
@@ -256,10 +257,16 @@ export const FIELD_HINTS: Record<string, string> = {
   "expenses.account": "Account the money moved to",
 };
 
+/** " (only when type is one of: Series, Anime)" in a field's description. */
+function onlyWhen(w: CollectionSchema["fields"][number]["showWhen"]): string {
+  if (!w) return "";
+  const is = w.in ? `is one of: ${w.in.join(", ")}` : w.notIn ? `isn't one of: ${w.notIn.join(", ")}` : `is ${JSON.stringify(w.eq)}`;
+  return ` (only when ${w.field} ${is})`;
+}
+
 function fieldSchema(s: CollectionSchema, f: CollectionSchema["fields"][number]): JsonSchema {
   const hint = FIELD_HINTS[`${s.key}.${f.key}`] ?? [f.label, f.placeholder && `e.g. ${f.placeholder.replace(/^e\.g\.\s*/i, "")}`].filter(Boolean).join(" — ");
-  const when = f.showWhen ? ` Only when ${f.showWhen.field} is ${JSON.stringify(f.showWhen.eq)}.` : "";
-  const description = hint + when;
+  const description = hint + onlyWhen(f.showWhen);
   if (f.kind === "tags") return { type: "array", items: { type: "string" }, description };
   if (f.kind === "toggle") return { type: "boolean", description };
   if (s.numberFields.includes(f.key)) return { type: "number", description, ...(f.min != null && { minimum: f.min }), ...(f.max != null && { maximum: f.max }) };

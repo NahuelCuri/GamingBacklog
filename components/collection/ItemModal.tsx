@@ -334,6 +334,9 @@ export function ItemModal({
       case "status":
       case "enum": {
         const options = f.kind === "status" ? cfg.statuses.map((s) => ({ value: s.value, label: s.label })) : (f.options || []).map((o) => ({ value: o, label: o }));
+        // A saved value the form no longer offers stays pickable on that item.
+        const saved = f.kind === "enum" ? String(items.find((g) => g.id === draft.id)?.[f.key] ?? "") : "";
+        if (saved && !options.some((o) => o.value === saved)) options.push({ value: saved, label: saved });
         return (
           <>
             <div className={lab}>{f.label}</div>

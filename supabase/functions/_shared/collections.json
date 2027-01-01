@@ -86,10 +86,24 @@
         "options": [
           "Bought",
           "Game Pass",
+          "Family Sharing",
           "Pirated",
           "Gift",
           "Free"
         ]
+      },
+      {
+        "key": "sourceFrom",
+        "label": "From",
+        "kind": "combo",
+        "placeholder": "Who it's from",
+        "showWhen": {
+          "field": "source",
+          "in": [
+            "Gift",
+            "Family Sharing"
+          ]
+        }
       },
       {
         "key": "platform",
@@ -98,21 +112,12 @@
         "options": [
           "Steam",
           "Epic Games",
-          "GOG",
           "Xbox app (PC)",
-          "EA app",
-          "Ubisoft Connect",
-          "Battle.net",
-          "itch.io",
           "Other PC",
           "Xbox Series X|S",
-          "Xbox One",
           "PlayStation 5",
-          "PlayStation 4",
           "Nintendo Switch 2",
-          "Nintendo Switch",
-          "iOS",
-          "Android"
+          "Nintendo Switch"
         ]
       },
       {
@@ -123,7 +128,7 @@
       },
       {
         "key": "purchaseDate",
-        "label": "Purchase date",
+        "label": "Date I got it",
         "kind": "date"
       },
       {

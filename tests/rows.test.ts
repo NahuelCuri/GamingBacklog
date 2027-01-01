@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COLLECTIONS } from "@/config/collections";
 import { seedTrips } from "@/lib/trips/model";
 import { fromObj, languageCode, languageName, platformName, SEEDED_PLATFORMS, selectList, splitByVisibility, toObj, type Obj, type Table } from "@/supabase/functions/_shared/rows";
 import { KEYS, seed } from "./seeds";
@@ -40,7 +41,23 @@ describe("row mapping", () => {
     expect(fromObj("games", { id: "a", title: "A", platform: "Stadia" }, ctx)).toMatchObject({ platform_id: null, extra: { platform: "Stadia" } });
     expect(trip("games", { id: "a", title: "A", platform: "Stadia" }).platform).toBe("Stadia");
     expect(platformName("ps5")).toBe("PlayStation 5");
+    // Every platform the form offers is one the database knows.
+    const offered = COLLECTIONS.games.modal.groups.flatMap((g) => g.fields).find((f) => f.key === "platform")!.options!;
+    for (const name of offered) expect(platformName(name), name).toBe(name);
     expect(() => fromObj("games", { id: "a", platform: "Steam" })).toThrow(/Platforms/);
+  });
+
+  it("games: who a gift or a shared game is from", () => {
+    for (const source of ["Gift", "Family Sharing"]) {
+      const row = fromObj("games", { id: "a", title: "A", source, sourceFrom: " Ana " }, ctx);
+      expect(row).toMatchObject({ source, source_from: "Ana", extra: {} });
+      expect(toObj("games", row, ctx)).toMatchObject({ source, sourceFrom: "Ana" });
+    }
+    for (const source of ["Bought", "", undefined]) {
+      expect(fromObj("games", { id: "a", title: "A", source, sourceFrom: "Ana" }, ctx)).toMatchObject({ source_from: null, extra: {} });
+    }
+    expect(fromObj("games", { id: "a", title: "A", source: "Gift", sourceFrom: "x".repeat(120) }, ctx).source_from).toBe("x".repeat(100));
+    expect(fromObj("games", { id: "a", title: "A", source: "Gift", sourceFrom: "  " }, ctx).source_from).toBeNull();
   });
 
   it("bad values go to extra instead of failing", () => {
@@ -72,7 +89,7 @@ describe("row mapping", () => {
 
   it("select lists quote reserved names", () => {
     expect(selectList("movies")).toContain('"cast"');
-    expect(selectList("games")).toBe("id,title,status,score,hours,hltb,platform_id,source,owned,price,purchase_date,release_date,year_completed,review,tags,visibility,extra");
+    expect(selectList("games")).toBe("id,title,status,score,hours,hltb,platform_id,source,source_from,owned,price,purchase_date,release_date,year_completed,review,tags,visibility,extra");
   });
   describe("visibility", () => {
     it.each(["games", "books", "movies"] as const)("%s: a valid value is written and read back", (t) => {

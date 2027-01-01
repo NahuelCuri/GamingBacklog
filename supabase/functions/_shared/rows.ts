@@ -256,6 +256,12 @@ export function deriveGame<T extends Obj>(g: T): T {
   return g;
 }
 
+/** "How I got it", in the order the form lists it. Same values as games_source_check. */
+export const SOURCES = ["Bought", "Game Pass", "Family Sharing", "Pirated", "Gift", "Free"];
+
+/** The ones that come from a person, kept in `sourceFrom`. */
+export const SOURCES_FROM = ["Gift", "Family Sharing"];
+
 export const SPECS: Record<Table, Spec> = {
   games: {
     // Game Pass with no platform is the Xbox app on PC (every such game was played on PC).
@@ -282,7 +288,8 @@ export const SPECS: Record<Table, Spec> = {
         },
         (r, ctx) => (r.platform_id == null ? undefined : platforms(ctx).find((p) => p.id === r.platform_id)?.name),
       ),
-      oneOf("source", "source", ["Bought", "Game Pass", "Pirated", "Gift", "Free"]),
+      oneOf("source", "source", SOURCES),
+      text("sourceFrom", "source_from", 100),
       bool("owned"),
       num("price", "price", 0, 9999999999.99),
       date("purchaseDate", "purchase_date"),
@@ -292,6 +299,11 @@ export const SPECS: Record<Table, Spec> = {
       list("tags"),
       visibility(),
     ],
+    // Who it's from only means something for a gift or a shared game.
+    post(out) {
+      if (!SOURCES_FROM.includes(String(out.source))) out.source_from = null;
+      return [];
+    },
   },
 
   books: {

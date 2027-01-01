@@ -164,6 +164,22 @@ describe("shared views", () => {
     );
   });
 
+  it("who a game is from never reaches the view, with every field shared", async () => {
+    await reset();
+    const fields = await A.client.from("shareable_fields").select("field").eq("scope", "games").eq("locked", false);
+    expect(fields.error).toBeNull();
+    const all = (fields.data ?? []).map((f) => f.field as string);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all).not.toContain("source_from");
+    await setRules("games", "friends", all);
+    const saved = await A.client.from("games").update({ source: "Gift", source_from: "Ana Secret" }).eq("id", gFr).eq("user_id", A.id).select();
+    expect(saved.data).toHaveLength(1);
+    const row = (await seen(F.client)).get(gFr)!;
+    expect(row).toBeDefined();
+    expect(row).not.toHaveProperty("source_from");
+    expect(JSON.stringify(row)).not.toContain("Ana Secret");
+  });
+
   it("going private again hides items at once", async () => {
     await reset();
     await setProfilePublic(true);
