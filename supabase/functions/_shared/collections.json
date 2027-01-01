@@ -86,10 +86,24 @@
         "options": [
           "Bought",
           "Game Pass",
+          "Family Sharing",
           "Pirated",
           "Gift",
           "Free"
         ]
+      },
+      {
+        "key": "sourceFrom",
+        "label": "From",
+        "kind": "combo",
+        "placeholder": "Who it's from",
+        "showWhen": {
+          "field": "source",
+          "in": [
+            "Gift",
+            "Family Sharing"
+          ]
+        }
       },
       {
         "key": "platform",
@@ -123,7 +137,7 @@
       },
       {
         "key": "purchaseDate",
-        "label": "Purchase date",
+        "label": "Date I got it",
         "kind": "date"
       },
       {

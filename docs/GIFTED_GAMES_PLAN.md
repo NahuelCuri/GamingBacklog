@@ -1,6 +1,6 @@
 # Plan: gifted and Family Sharing games
 
-Status: planned 2026-12-31, not built. Needs a migration on production.
+Status: G1 and G2 built 2026-12-31. G3 (release) pending: needs a migration on production.
 
 **Goal:** record that a game was a gift or comes from a shared library (Steam Family and the like), and who it's from.
 
@@ -24,7 +24,7 @@ Most of it exists: "How I got it" (`source`) already has Gift, and `purchaseDate
 | G2 | Form, details, search, stats, MCP fields | implementer |
 | G3 | Release: backup, migration, MCP, site | [opus], with the user's go-ahead |
 
-### G1: storage [opus]
+### G1: storage [opus] ✅ (2026-12-31)
 
 **Goal:** the database accepts "Family Sharing" and keeps who a game is from.
 
@@ -49,7 +49,7 @@ Most of it exists: "How I got it" (`source`) already has Gift, and `purchaseDate
 
 **Verify:** `npm run db:reset`, `npm run db:types`, `npm run test:db`, `npm run check`, then `npm run db:seed`.
 
-### G2: the app and the MCP
+### G2: the app and the MCP ✅ (2026-12-31)
 
 **Goal:** you can set it, see it, search it, and the money stats leave it out.
 
@@ -69,6 +69,8 @@ Most of it exists: "How I got it" (`source`) already has Gift, and `purchaseDate
 **Don't:** change `derive`, the Owned flag, the sharing settings, or the share image's default fields.
 
 **Verify:** `npm run check`; `npm run verify -- --db games`; `npm run verify -- --mobile games`. On `dev:local`: add a gift with a name and a price, edit it to Bought and back, search the name, and open Stats.
+
+Changed in review: field descriptions in the MCP said "Only when … is undefined" for conditions with a list (also on movies); they now name the options.
 
 ### G3: release [opus]
 

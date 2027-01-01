@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
 import { draftFromItem, blankDraft } from "@/lib/collection";
@@ -83,5 +84,46 @@ describe("item form: Feature on my card", () => {
 
     setup({ mode: "edit", draft: draftFromItem(COLLECTIONS.expenses, { id: "e1", title: "x" }) }, memorySharingStore(), "expenses");
     expect(screen.queryByRole("button", { name: "Feature on my card" })).toBeNull();
+  });
+});
+
+describe("item form: From", () => {
+  const cfg = COLLECTIONS.games;
+  const given = (id: string, sourceFrom: string): Item => ({ id, title: id, status: "backlog", source: "Gift", sourceFrom });
+  const items = [given("a", "Marta"), given("b", "Marta"), given("c", "Bruno")];
+
+  function Form() {
+    const [modal, setModal] = useState<ModalState | null>({ mode: "add", draft: blankDraft(cfg) });
+    if (!modal) return null;
+    return (
+      <CollectionContext.Provider
+        value={{
+          collection: "games", cfg, data: { ...initialCollectionState, status: "ready", items, full: true }, items,
+          actions: null, goals: null, money: usd, isMobile: false, url: DEFAULT_URL_STATE, setUrl: () => {},
+          month: "2026-01", setMonth: vi.fn(), openAdd: vi.fn(), openEdit: vi.fn(), openShare: vi.fn(), openStatsImage: vi.fn(), removeItem: vi.fn(),
+        }}
+      >
+        <ItemModal modal={modal} setModal={setModal} onClose={vi.fn()} />
+      </CollectionContext.Provider>
+    );
+  }
+
+  const from = () => screen.queryByRole<HTMLInputElement>("textbox", { name: "From", hidden: true });
+  const pick = (name: string) => fireEvent.click(screen.getByRole("button", { name, hidden: true }));
+
+  it("shows for a gift or a shared game, suggests used names and clears on Bought", () => {
+    render(<Form />);
+    expect(from()).toBeNull();
+    pick("Gift");
+    expect(from()).not.toBeNull();
+    pick("Marta");
+    expect(from()!.value).toBe("Marta");
+    pick("Family Sharing");
+    expect(from()!.value).toBe("Marta");
+    pick("Bought");
+    expect(from()).toBeNull();
+    pick("Family Sharing");
+    expect(from()!.value).toBe("");
+    screen.getByRole("button", { name: "Bruno", hidden: true });
   });
 });

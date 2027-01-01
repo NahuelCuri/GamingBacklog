@@ -4,6 +4,7 @@ import { SCHEMAS_FILE, schemasJson } from "@/scripts/mcp/schemas";
 import { PRIOS, STATUSES, TYPES } from "@/lib/trips/model";
 import { COLLECTIONS as CONFIGS } from "@/config/collections";
 import { COLLECTIONS, DERIVE, dayIn, monthEnd, FIELD_HINTS, handleRpc, memoryRows, TRIP_CARD_PRIOS, TRIP_CARD_STATUSES, TRIP_CARD_TYPES, type Ctx, type Item } from "@/supabase/functions/_shared/backlog-tools";
+import { fromObj, SEEDED_PLATFORMS } from "@/supabase/functions/_shared/rows";
 
 const ctxWith = (initial: Record<string, Item[]> = {}) => {
   const rows = memoryRows(initial);
@@ -37,6 +38,8 @@ describe("MCP field descriptions", () => {
     const patch = tools.find((t) => t.name === "update_games")!.inputSchema.properties.patch;
     expect(patch.properties!.hltb.description).toMatch(/HowLongToBeat.*hours/);
     expect(patch.required).toBeUndefined();
+    expect(patch.properties!.sourceFrom.description).toBe("Who gave it or shares it with me (only when source is one of: Gift, Family Sharing)");
+    expect(JSON.stringify(tools)).not.toContain("undefined");
     const add = tools.find((t) => t.name === "add_movies")!.inputSchema.properties.items as unknown as { items: { properties: Record<string, { description: string }> } };
     expect(add.items.properties.runtime.description).toMatch(/minutes/);
   });
@@ -124,6 +127,19 @@ describe("MCP tools", () => {
     await call(ctx, "add_games", { items: [{ title: "Hades II", status: "playing", tags: "roguelike, indie" }] });
     const [g] = [...rows.data.games.values()];
     expect(g).toMatchObject({ title: "Hades II", status: "playing", tags: ["roguelike", "indie"], owned: false, score: null });
+  });
+
+  it("adds and updates a Family Sharing game with a name, which Bought drops", async () => {
+    const { rows, ctx } = ctxWith();
+    // memoryRows keeps objects as given; the real store writes them through rows.ts.
+    const stored = () => fromObj("games", [...rows.data.games.values()][0], { platforms: SEEDED_PLATFORMS });
+    expect((await call(ctx, "add_games", { items: [{ title: "Hades", source: "Family Sharing", sourceFrom: " Marta " }] })).isError).toBe(false);
+    expect(stored()).toMatchObject({ source: "Family Sharing", source_from: "Marta" });
+    const [{ id }] = [...rows.data.games.values()];
+    expect((await call(ctx, "update_games", { id, patch: { sourceFrom: "Bruno" } })).isError).toBe(false);
+    expect(stored()).toMatchObject({ source: "Family Sharing", source_from: "Bruno" });
+    expect((await call(ctx, "update_games", { id, patch: { source: "Bought" } })).isError).toBe(false);
+    expect(stored()).toMatchObject({ source: "Bought", source_from: null });
   });
 
   it("lists a month newest first, filtered by text", async () => {
