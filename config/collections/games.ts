@@ -7,7 +7,7 @@ import { SOURCES, SOURCES_FROM } from "@/supabase/functions/_shared/rows";
 const PLATFORMS = ["Steam", "Epic Games", "Xbox app (PC)", "Other PC", "Xbox Series X|S", "PlayStation 5", "Nintendo Switch 2", "Nintendo Switch"];
 
 // Got without paying: left out of the money stats.
-const NOT_PAID = ["Game Pass", "Family Sharing", "Pirated", "Gift"];
+const NOT_PAID = ["Game Pass", "Family Sharing", "Pirated", "Gift", "Free"];
 
 export const games: CollectionConfig = {
   key: "games",
@@ -395,6 +395,11 @@ export const games: CollectionConfig = {
             label: "Family Sharing",
             match: { field: "source", eq: "Family Sharing" },
             color: "oklch(0.68 0.12 250)",
+          },
+          {
+            label: "Free",
+            match: { field: "source", eq: "Free" },
+            color: "oklch(0.72 0.09 200)",
           },
         ],
         // The ring shows every game's price; the center only what was paid.

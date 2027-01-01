@@ -83,6 +83,8 @@ Each part needs the user's go-ahead.
 3. `npx supabase db push --linked --dry-run`, then for real.
 4. Deploy the MCP straight after, then the site. Order matters: an old MCP or an old open tab doesn't know "Family Sharing", and saving such a game there would move the value to `extra`. So add the first ones after all three are out and open tabs are reloaded.
 
+Changed 2027-01-01, after release: Free games no longer count as spent either, and have their own slice.
+
 ## Later
 
 - A "From" list in Stats (who gave you the most).
