@@ -71,7 +71,7 @@ function People({ store, reader, c }: { store: SharingStore; reader: ProfileRead
             <h2 className={heading}>How friends see you</h2>
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1 basis-[290px] sm:max-w-[420px]">
-                <PersonCard cfg={cfg} name={profile.displayName} handle={profile.handle} href={profileHref(profile.handle, c)} card={ownCard} label="You" />
+                <PersonCard cfg={cfg} name={profile.displayName} handle={profile.handle} href={profileHref(profile.handle, c, "people")} card={ownCard} label="You" />
               </div>
               <button type="button" aria-expanded={editing} onClick={() => setEditing((e) => !e)} className={secondaryButton + small}>
                 {editing ? "Done" : "Edit card"}
@@ -102,7 +102,7 @@ function People({ store, reader, c }: { store: SharingStore; reader: ProfileRead
             ) : (
               <div className={grid}>
                 {friendCards.map(({ friend, built }) => (
-                  <PersonCard key={friend.userId} cfg={cfg} name={friend.displayName} handle={friend.handle} href={profileHref(friend.handle, c)} card={built} />
+                  <PersonCard key={friend.userId} cfg={cfg} name={friend.displayName} handle={friend.handle} href={profileHref(friend.handle, c, "people")} card={built} />
                 ))}
               </div>
             )}
@@ -189,7 +189,7 @@ function FindPeople({ reader, friendsApi, c, selfId }: { reader: ProfileReader; 
                   <div className="truncate text-sm font-semibold">{p.displayName || "@" + p.handle}</div>
                   {p.displayName && <div className="truncate font-mono text-xs text-dim">@{p.handle}</div>}
                 </div>
-                <a href={profileHref(p.handle, c)} className="text-xs text-accent hover:underline">
+                <a href={profileHref(p.handle, c, "people")} className="text-xs text-accent hover:underline">
                   View profile
                 </a>
                 <PersonAction entry={entry} onAdd={() => void friendsApi.request(p.handle)} onAccept={() => void friendsApi.respond(p.userId, true)} />

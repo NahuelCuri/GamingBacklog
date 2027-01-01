@@ -1,6 +1,6 @@
 # Plan: small fixes
 
-Status: planned 2026-12-31, not built.
+Status: F1 and F2 built 2026-12-31, not released.
 
 No database change. Decided against: adding Trips to the floating library button (`LibraryFab`).
 
@@ -9,13 +9,13 @@ No database change. Decided against: adding Trips to the floating library button
 | F1 | Language: 3 suggestions at most, best match first | implementer |
 | F2 | Profile page: back link, top bar lined up with the content | implementer |
 
-## F1: fewer language suggestions
+## F1: fewer language suggestions ✅ (2026-12-31)
 
 **Goal:** the Language field in the book form shows at most 3 pills. Today it shows up to 12, and typing "S" also offers "Basque" and "Chinese" because they contain an s.
 
 | Typed | Pills |
 |---|---|
-| nothing | the 3 languages used most in your books |
+| nothing | the 3 languages used most in your books (fewer if you use fewer, none that you don't) |
 | `S` | Spanish, Swedish |
 | `guese` | Portuguese (nothing starts with it, so matches inside the word count) |
 
@@ -23,7 +23,7 @@ No database change. Decided against: adding Trips to the floating library button
 
 **Changes**
 1. `ModalField` gets `suggestMax?: number`, documented as "combo: how many suggestions to show (12 when not set)".
-2. `comboSuggestions`: once something is typed, keep only the values where a word starts with it (case-insensitive; words split on spaces). If there are none, fall back to values containing it, as today. Keep the exclusion of the exact value and the order (most used, then A to Z). Slice to `f.suggestMax ?? 12`.
+2. `comboSuggestions`: once something is typed, keep only the values where a word starts with it (case-insensitive; words split on spaces). If there are none, fall back to values containing it, as today. Keep the exclusion of the exact value and the order (most used, then A to Z). Slice to `f.suggestMax ?? 12`. With `suggestMax` set and nothing typed, leave out seeds nobody used.
 3. The Language field in `books.ts` sets `suggestMax: 3`.
 4. Tests in `draft.test.ts`: the three rows of the table; most used first with nothing typed; a match on a second word ("rent" finds "Home rent"); no `suggestMax` still gives up to 12; the exact value isn't offered.
 
@@ -31,7 +31,7 @@ No database change. Decided against: adding Trips to the floating library button
 
 **Verify:** `npm run check`; `npm run verify -- books`. In the book form, look at Language empty, with `S`, and with `guese`.
 
-## F2: profile page
+## F2: profile page ✅ (2026-12-31)
 
 **Goal:** you can get back from a profile to where you came from, and on a wide window the page reads as one column.
 
@@ -56,4 +56,4 @@ No database change. Decided against: adding Trips to the floating library button
 
 **Don't:** use `history.back()` or `document.referrer` (wrong after a reload or a trip to Settings), change the collection header, the Trips page, or the content width.
 
-**Verify:** `npm run check`; `npm run verify -- --db profile settings`, and again with `--mobile`. On `dev:local` with the seed: Games, People, open a friend, go back, and land on the People tab. Compare the left and right edges of the top bar and the content at 1920 px.
+**Verify:** `npm run check`; `npm run verify -- profile settings`, and again with `--mobile`. On `dev:local` with the seed: Games, People, open a friend, go back, and land on the People tab. Compare the left and right edges of the top bar and the content at 1920 px.

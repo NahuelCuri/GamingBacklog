@@ -88,6 +88,63 @@ describe("ProfilePage", () => {
     });
   });
 
+  describe("back link", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
+    const viewSignedIn = (handle = "owner_x") =>
+      render(
+        <PreviewAuthProvider user={{ id: "viewer", email: "v@example.com" }}>
+          <ProfilePage handle={handle} reader={reader([shared("games", { id: "g1", title: "Hades" }), shared("books", { id: "b1", title: "Dune" })])} viewerId="viewer" sharing={null} stores={noStores} />
+        </PreviewAuthProvider>,
+      );
+    const backLinks = () => screen.queryAllByRole("link", { name: /^←|Back to/ });
+    // next/link drops the trailing slash here: the app's trailingSlash setting isn't loaded in tests.
+    const target = (a: HTMLElement) => (a.getAttribute("href") ?? "").replace(/(?<=.)\/(?=\?|$)/, "");
+
+    it.each([
+      ["t=games&from=people", "← Games", "/games?view=people"],
+      ["t=games", "← Games", "/games"],
+      ["t=trips", "← Trips", "/trips"],
+      ["t=trips&from=people", "← Trips", "/trips"],
+      ["", "← Libraries", "/"],
+      ["t=expenses&from=people", "← Libraries", "/"],
+    ])("for %j is %s to %s", async (query, label, href) => {
+      window.history.replaceState(null, "", "/u/?h=owner_x&" + query);
+      viewSignedIn();
+      await screen.findByRole("tab", { name: /Games/ });
+      expect(backLinks()).toHaveLength(1);
+      expect(backLinks()[0].textContent).toBe(label);
+      expect(target(backLinks()[0])).toBe(href);
+    });
+
+    it("isn't there signed out", async () => {
+      window.history.replaceState(null, "", "/u/?h=owner_x&t=games");
+      view(reader([shared("games", { id: "g1", title: "Hades" })]));
+      await screen.findByText("Hades");
+      expect(backLinks()).toEqual([]);
+    });
+
+    it("stays the same after switching tabs", async () => {
+      window.history.replaceState(null, "", "/u/?h=owner_x&t=games&from=people");
+      viewSignedIn();
+      fireEvent.click(await screen.findByRole("tab", { name: /Books/ }));
+      expect(screen.getByText("Dune")).toBeTruthy();
+      expect(backLinks()[0].textContent).toBe("← Games");
+      expect(target(backLinks()[0])).toBe("/games?view=people");
+    });
+
+    it("is the only way back from a missing profile when signed in", async () => {
+      viewSignedIn("nobody");
+      await screen.findByText(/No profile here/);
+      expect(backLinks().map((a) => a.textContent)).toEqual(["← Libraries"]);
+    });
+
+    it("leaves a missing profile its own way back when signed out", async () => {
+      view(reader([]), "nobody");
+      await screen.findByText(/No profile here/);
+      expect(backLinks().map((a) => a.textContent)).toEqual(["Back to Backlog"]);
+    });
+  });
+
   it("shows the review when a row is expanded", async () => {
     view(reader([shared("games", { id: "g1", title: "Hades", review: "Great run after run." })]));
     const row = await screen.findByRole("button", { name: /Hades/ });

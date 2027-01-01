@@ -16,7 +16,7 @@ export function TopBar({ kicker, children }: { kicker: string; children?: ReactN
   const onSettings = withSlash(usePathname() ?? "") === SETTINGS_PATH;
   const chip = "cursor-pointer rounded-[7px] border border-wd bg-topchip px-2.5 py-[7px] text-xs text-muted hover:text-text";
   return (
-    <header className="flex flex-wrap items-center gap-2.5 px-[22px] py-[18px]">
+    <header className="mx-auto max-w-[1100px] flex flex-wrap items-center gap-2.5 px-[22px] py-[18px]">
       <button type="button" onClick={() => navigate(null)} className="flex cursor-pointer items-baseline gap-2.5" title="Back to libraries">
         <span translate="no" className="text-lg font-bold tracking-[-.02em] text-text">Backlog</span>
         <span className="font-mono text-[11px] text-accent">{kicker}</span>
