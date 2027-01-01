@@ -81,7 +81,7 @@ describe("friends line", () => {
     await open("Hades");
     const name = await nameButton("Ana");
     expect(name.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(name.closest("p")!.textContent).toBe("Ana played this");
+    expect(name.closest("p")!.textContent).toBe("Ana played this, 9/10");
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
@@ -113,6 +113,19 @@ describe("friends line", () => {
     });
     expect(first.getAttribute("aria-expanded")).toBe("true");
     expect(anyName()).toBeNull();
+  });
+
+  it("gives a score only for the friends who share one", async () => {
+    const s = sources([friend("ana", "Ana"), friend("bea", "Bea")], {
+      ana: { id: "a1", title: "Hades", status: "played", score: 7.5 },
+      bea: { id: "b1", title: "Hades", status: "playing" },
+    });
+    renderLibrary("games", mine, s);
+    await open("Hades");
+    const name = await nameButton("Ana");
+    expect(name.closest("p")!.textContent).toBe("Ana played this, 7.5/10 · Bea is playing this");
+    // Not part of the name.
+    expect(name.textContent).toBe("Ana");
   });
 
   it("names two friends, then shows the rest and focuses the first of them", async () => {

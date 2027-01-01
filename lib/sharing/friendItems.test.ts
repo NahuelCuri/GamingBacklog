@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COLLECTIONS } from "@/config/collections";
 import type { Item } from "@/lib/collection/types";
-import { buildFriendIndex, friendName, friendsWith, friendVerb } from "./friendItems";
+import { buildFriendIndex, friendName, friendScore, friendsWith, friendVerb } from "./friendItems";
 import type { Friend, SharedCollection, SharedItem } from "./store";
 
 const friend = (userId: string, over: Partial<Friend> = {}): Friend => ({ userId, handle: userId, displayName: null, status: "accepted", incoming: false, ...over });
@@ -89,6 +89,24 @@ describe("friendVerb", () => {
     for (const c of ["games", "books", "movies"] as const) {
       for (const status of [undefined, null, "", "other", "toString"]) expect(friendVerb(c, status)).toBe("has this");
     }
+  });
+});
+
+describe("friendScore", () => {
+  it.each<[unknown, string | null]>([
+    [9, "9/10"],
+    [7.5, "7.5/10"],
+    [0, "0/10"],
+    [undefined, null],
+    [null, null],
+    ["", null],
+    ["great", null],
+    [NaN, null],
+  ])("games %s", (score, text) => expect(friendScore(COLLECTIONS.games, { id: "1", score })).toBe(text));
+
+  it("movies read the rating", () => {
+    expect(friendScore(COLLECTIONS.movies, { id: "1", rating: 8 })).toBe("8/10");
+    expect(friendScore(COLLECTIONS.movies, { id: "1", score: 8 })).toBeNull();
   });
 });
 

@@ -5,7 +5,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { Item } from "@/lib/collection/types";
 import { play } from "@/lib/motion";
-import { friendName, friendsWith, friendVerb, type FriendItem } from "@/lib/sharing/friendItems";
+import { friendName, friendScore, friendsWith, friendVerb, type FriendItem } from "@/lib/sharing/friendItems";
 import { SHARED_COLLECTIONS } from "@/lib/sharing/store";
 import { useCollectionCtx } from "./CollectionContext";
 import { FriendItemDialog } from "./FriendItemDialog";
@@ -38,22 +38,30 @@ export function FriendsLine({ item }: { item: Item }) {
   return (
     <>
       <p ref={fadeIn} className="mt-3 mb-0 text-[12.5px] text-muted [overflow-wrap:anywhere]">
-        {shown.map((e, i) => (
-          <Fragment key={e.friend.userId}>
-            {i > 0 && " · "}
-            <button
-              ref={i === SHOWN ? firstHidden : undefined}
-              type="button"
-              aria-haspopup="dialog"
-              aria-label={`See ${friendName(e.friend)}'s card for ${title}`}
-              onClick={() => setOpen(e)}
-              className={linkButton + " max-w-full underline underline-offset-2"}
-            >
-              {friendName(e.friend)}
-            </button>{" "}
-            {friendVerb(c, e.item[cfg.statusField])}
-          </Fragment>
-        ))}
+        {shown.map((e, i) => {
+          const score = friendScore(cfg, e.item);
+          return (
+            <Fragment key={e.friend.userId}>
+              {i > 0 && " · "}
+              <button
+                ref={i === SHOWN ? firstHidden : undefined}
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={`See ${friendName(e.friend)}'s card for ${title}`}
+                onClick={() => setOpen(e)}
+                className={linkButton + " max-w-full underline underline-offset-2"}
+              >
+                {friendName(e.friend)}
+              </button>{" "}
+              {friendVerb(c, e.item[cfg.statusField])}
+              {score && (
+                <>
+                  , <span className="whitespace-nowrap text-text2 tabular-nums">{score}</span>
+                </>
+              )}
+            </Fragment>
+          );
+        })}
         {hidden > 0 && (
           <>
             {" · "}
