@@ -43,6 +43,19 @@ describe("row mapping", () => {
     expect(() => fromObj("games", { id: "a", platform: "Steam" })).toThrow(/Platforms/);
   });
 
+  it("games: who a gift or a shared game is from", () => {
+    for (const source of ["Gift", "Family Sharing"]) {
+      const row = fromObj("games", { id: "a", title: "A", source, sourceFrom: " Ana " }, ctx);
+      expect(row).toMatchObject({ source, source_from: "Ana", extra: {} });
+      expect(toObj("games", row, ctx)).toMatchObject({ source, sourceFrom: "Ana" });
+    }
+    for (const source of ["Bought", "", undefined]) {
+      expect(fromObj("games", { id: "a", title: "A", source, sourceFrom: "Ana" }, ctx)).toMatchObject({ source_from: null, extra: {} });
+    }
+    expect(fromObj("games", { id: "a", title: "A", source: "Gift", sourceFrom: "x".repeat(120) }, ctx).source_from).toBe("x".repeat(100));
+    expect(fromObj("games", { id: "a", title: "A", source: "Gift", sourceFrom: "  " }, ctx).source_from).toBeNull();
+  });
+
   it("bad values go to extra instead of failing", () => {
     const row = fromObj("games", { id: "a", title: "A", score: 42, releaseDate: "2024-02-30", status: "nope", hours: "12.5" }, ctx);
     expect(row).toMatchObject({ score: null, release_date: null, status: "backlog", hours: 12.5, extra: { score: 42, releaseDate: "2024-02-30" } });
@@ -72,7 +85,7 @@ describe("row mapping", () => {
 
   it("select lists quote reserved names", () => {
     expect(selectList("movies")).toContain('"cast"');
-    expect(selectList("games")).toBe("id,title,status,score,hours,hltb,platform_id,source,owned,price,purchase_date,release_date,year_completed,review,tags,visibility,extra");
+    expect(selectList("games")).toBe("id,title,status,score,hours,hltb,platform_id,source,source_from,owned,price,purchase_date,release_date,year_completed,review,tags,visibility,extra");
   });
   describe("visibility", () => {
     it.each(["games", "books", "movies"] as const)("%s: a valid value is written and read back", (t) => {
