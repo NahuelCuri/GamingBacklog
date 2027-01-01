@@ -1,6 +1,6 @@
 # Plan: friends on an item
 
-Status: built and released 2026-12-30.
+Status: F1 to F3 built and released 2026-12-30. F4 and F5 planned 2026-12-31, not built; no database change.
 
 **Goal:** opening an item in your library shows a line about the friends who have it too, for example "Ana played this · Pablo is playing this", names underlined. Clicking a name shows that friend's version of the item.
 
@@ -37,6 +37,8 @@ No database change: everything comes from `<c>_shared`, which already returns on
 | F1 | Data: page `sharedItemsOf`; matching and wording as pure functions in `lib/sharing/friendItems.ts`; a `useFriendItems` hook that loads on first use. Tests | implementer |
 | F2 | `Modal` renders through a portal to `document.body`; check the existing dialogs | implementer |
 | F3 | UI: extract the item detail from `SharedLibrary` so the profile and the dialog share it; the line in `ItemTable`; the friend item dialog. Tests, `verify`, a check with seeded people | implementer |
+| F4 | Friends' scores in the line | implementer |
+| F5 | The line in the Roulette result | implementer |
 
 ### F1: data ✅ (2026-12-30)
 
@@ -128,7 +130,36 @@ No database change: everything comes from `<c>_shared`, which already returns on
 
 Changed in review: a friend's review is headed "Review", not "My thoughts", in the card and on profiles.
 
+### F4: scores in the line
+
+**Goal:** the line says what friends thought: "Ana played this, 9/10 · Pablo is playing this".
+
+**Files:** `lib/sharing/friendItems.ts`, `lib/sharing/friendItems.test.ts`, `components/collection/FriendsLine.tsx`, `components/collection/FriendsLine.test.tsx`
+
+**Changes**
+1. `friendItems.ts`: `export function friendScore(cfg: CollectionConfig, item: Item): string | null`. Reads `item[cfg.fields.score]` (`score` in games and books, `rating` in movies). A number gives `"9/10"` or `"7.5/10"`, 0 included; empty or not a number gives null. A score the friend doesn't share isn't in the item, so it's null too.
+2. `FriendsLine`: after the verb, `, 9/10` when there is one, with the score in `text-text2 tabular-nums` and kept on one line. It shows whatever the friend's status is, and isn't part of the name button.
+3. Tests: whole, half, zero, missing and non-numeric scores; movies read `rating`; the line with a score, without one, and with two friends where only one shares it.
+
+**Don't:** change the order (done first, then name), show an average, colour the score, or change what friends share.
+
+**Verify:** `npm run check`. On `dev:local` with the seed: a game a friend scored, and one whose owner doesn't share scores.
+
+### F5: the line in the Roulette
+
+**Goal:** when the Roulette picks something, you see which friends have it and what they thought, before deciding.
+
+**Files:** `components/collection/RouletteView.tsx`, `components/collection/RouletteView.test.tsx` (new)
+
+**Changes**
+1. `spin` calls `friendItems?.load()` (from `useCollectionCtx`) once it isn't blocked. The reel runs for 4.8 s, so the friends are normally there when it stops, and it costs nothing when already loaded.
+2. In the winner panel, between the review and the buttons: `<FriendsLine key={winner.id} item={winner} />` inside a `g-rise` wrapper, only when `friendItems?.index` exists. The key resets "+N more" for the next winner. Nothing shows with no friends, while loading or after an error, as in the Library.
+3. Tests, with reduced motion so the spin is immediate: nothing is loaded before the first spin; the line shows for a winner a friend has and not for one nobody has; a name opens the friend's card and Escape returns to the same winner; no line without `friendItems`; spinning twice loads once.
+
+**Don't:** put friends on the reel cards or in "Recent spins", filter the pool by friends, or change the spin.
+
+**Verify:** `npm run check`; `npm run verify -- games books movies`. On `dev:local` with the seed: hand-pick one game a friend has, spin, open the card, close it, spin again; the same at phone width.
+
 ## Later
 
-- The same line in the Roulette result.
-- Friends' scores in the line.
+- Filter the Roulette pool by what friends liked.
