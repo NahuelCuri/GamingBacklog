@@ -1,6 +1,6 @@
 # Plan: friends on an item
 
-Status: F1 to F3 built and released 2026-12-30. F4 and F5 planned 2026-12-31, not built; no database change.
+Status: F1 to F3 released 2026-12-30. F4 and F5 built 2026-12-31, not released; no database change.
 
 **Goal:** opening an item in your library shows a line about the friends who have it too, for example "Ana played this · Pablo is playing this", names underlined. Clicking a name shows that friend's version of the item.
 
@@ -130,7 +130,7 @@ No database change: everything comes from `<c>_shared`, which already returns on
 
 Changed in review: a friend's review is headed "Review", not "My thoughts", in the card and on profiles.
 
-### F4: scores in the line
+### F4: scores in the line ✅ (2026-12-31)
 
 **Goal:** the line says what friends thought: "Ana played this, 9/10 · Pablo is playing this".
 
@@ -145,7 +145,7 @@ Changed in review: a friend's review is headed "Review", not "My thoughts", in t
 
 **Verify:** `npm run check`. On `dev:local` with the seed: a game a friend scored, and one whose owner doesn't share scores.
 
-### F5: the line in the Roulette
+### F5: the line in the Roulette ✅ (2026-12-31)
 
 **Goal:** when the Roulette picks something, you see which friends have it and what they thought, before deciding.
 
